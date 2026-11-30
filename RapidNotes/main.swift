@@ -61,6 +61,8 @@ struct Shelf: View {
                     Button { desk.note(); field = true } label: { Label("Add note",systemImage:"plus") }.disabled(desk.stamp != nil)
                 }
                 Spacer(minLength:4)
+                NoteDropTarget(desk:desk)
+                    .frame(width:110,height:26)
                 Picker("Text direction",selection:$desk.direction) {
                     ForEach(NoteDirection.allCases,id:\.self) { direction in
                         Text(direction.label).tag(direction)
@@ -120,27 +122,6 @@ struct Shelf: View {
                         }
                     }
             }
-        }
-        .onDrop(of:["public.file-url"], isTargeted:nil) { providers in
-            let files = providers.filter { $0.hasItemConformingToTypeIdentifier("public.file-url") }
-            guard !files.isEmpty else { return false }
-            let group = DispatchGroup()
-            let lock = NSLock()
-            var results = Array<URL?>(repeating:nil,count:files.count)
-            for (index, provider) in files.enumerated() {
-                group.enter()
-                provider.loadItem(forTypeIdentifier:"public.file-url", options:nil) { item, _ in
-                    let url: URL?
-                    if let data = item as? Data { url = URL(dataRepresentation:data,relativeTo:nil) }
-                    else { url = item as? URL }
-                    lock.lock()
-                    results[index] = url
-                    lock.unlock()
-                    group.leave()
-                }
-            }
-            group.notify(queue:.main) { desk.openDroppedFiles(results.compactMap { $0 }) }
-            return true
         }
         .background(paper).tint(accent).preferredColorScheme((1...4).contains(theme) ? .dark:.light)
     }

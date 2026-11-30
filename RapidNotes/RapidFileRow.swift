@@ -49,6 +49,7 @@ struct RapidFileRow: View {
                 }
             RenameLabel(desk:desk,file:file) { desk.open(file) }
                 .frame(maxWidth:.infinity,alignment:.leading)
-        }.padding(6).background(file == desk.page ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))
+        }.onDrag { NSItemProvider(object:file as NSURL) }
+            .padding(6).background(file == desk.page ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))
     }
 }

@@ -1,5 +1,11 @@
 (() => {
-  const bridge = (markdown) => { window.webkit?.messageHandlers?.previewEdited?.postMessage(markdown); const source = document.getElementById('agentmd-source'); if (source) source.textContent = JSON.stringify([markdown]); };
+  const bridge = (markdown) => {
+    const payload = document.body.dataset.rapidNotes === "true"
+      ? {updated:markdown,generation:Number(document.body.dataset.previewGeneration)} : markdown;
+    window.webkit?.messageHandlers?.previewEdited?.postMessage(payload);
+    const source = document.getElementById("agentmd-source");
+    if (source) source.textContent = JSON.stringify([markdown]);
+  };
   const escapeHTML = (value) => String(value ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -121,7 +127,7 @@
         original.textContent = area.value + "\n";
         // Let the canvas decide whether this source is still visually editable.
         queueMicrotask(() => renderMermaidBlocks(block, zoom));
-        const edit = {index, source:area.value}; pendingDiagrams.set(index, edit);
+        const edit = {index, source:area.value, generation:Number(document.body.dataset.previewGeneration)}; pendingDiagrams.set(index, edit);
         clearTimeout(area.syncTimer);
         if (document.body.dataset.rapidNotes === "true") {
           window.webkit?.messageHandlers?.mermaidEdited?.postMessage(edit);
@@ -439,7 +445,7 @@
   const markdown = () => document.body.classList.contains("gherkin-preview")
     ? featureSource(document.body.querySelector(".gherkin-document") || document.body)
     : [...document.body.children]
-    .filter((node) => !node.matches?.("script, .slash-command-menu"))
+    .filter((node) => !node.matches?.("script, style, link, .slash-command-menu"))
     .map(block)
     .filter(Boolean)
     .join("\n\n");
@@ -864,7 +870,12 @@
     slashMenu = document.createElement("div");
     slashMenu.className = "slash-command-menu";
     slashMenu.setAttribute("role", "menu");
-    commands.filter(([label,kind])=>label.toLowerCase().includes(query.toLowerCase())||kind.startsWith(query.toLowerCase())).forEach(([label, kind]) => {
+    const queryText = query.toLowerCase();
+    const rapidNotes = document.body.dataset.rapidNotes === "true";
+    commands.filter(([label, kind]) =>
+      (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
+      (label.toLowerCase().includes(queryText) || kind.startsWith(queryText))
+    ).forEach(([label, kind]) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;

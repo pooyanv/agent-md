@@ -158,7 +158,10 @@ final class Desk: ObservableObject {
         UserDefaults.standard.set(height, forKey:"noteHeight")
         resize?()
     }
-    func select(_ tab: NoteTab) { activeTabID = tab.id }
+    func select(_ tab: NoteTab) {
+        guard activeTabID != tab.id, tabs.contains(where: { $0 === tab }) else { return }
+        activeTabID = tab.id
+    }
     func addTab() {
         guard tabs.count < Self.tabLimit else { return }
         let tab = NoteTab()
@@ -172,24 +175,37 @@ final class Desk: ObservableObject {
         tabs.remove(at:index)
         if wasActive { select(tabs[min(index, tabs.count - 1)]) }
     }
+    static func acceptsDrop(_ url: URL) -> Bool {
+        url.isFileURL && ["md", "markdown"].contains(url.pathExtension.lowercased())
+    }
+
     func openDroppedFiles(_ urls: [URL]) {
-        for url in urls {
-            guard url.isFileURL, ["md","markdown"].contains(url.pathExtension.lowercased()) else { continue }
-            let resolved = url.standardizedFileURL
-            if let existing = tabs.first(where:{ $0.file == resolved }) {
+        var skippedForCapacity = false
+        var readError: Error?
+        for url in urls where Self.acceptsDrop(url) {
+            let file = url.standardizedFileURL
+            if let existing = tabs.first(where: { $0.file?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath() }) {
                 select(existing)
                 continue
             }
-            let current = activeTab
-            if current.file != nil {
-                guard tabs.count < Self.tabLimit else {
-                    report(failureMessage("Close a tab before opening another file."))
-                    return
-                }
-                addTab()
+            let empty = tabs.first { $0.file == nil }
+            guard empty != nil || tabs.count < Self.tabLimit else {
+                skippedForCapacity = true
+                continue
             }
-            open(resolved)
+            do {
+                let text = try String(contentsOf:file,encoding:.utf8)
+                let tab = empty ?? NoteTab()
+                tab.preview = false
+                tab.load(file,text:text)
+                if empty == nil { tabs.append(tab) }
+                select(tab)
+            } catch {
+                if readError == nil { readError = error }
+            }
         }
+        if skippedForCapacity { report(failureMessage("Rapid Notes has three tabs. Close a tab to open another file.")) }
+        else if let readError { report(readError) }
     }
     func open(_ url: URL) {
         let file = url.standardizedFileURL

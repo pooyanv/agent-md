@@ -2571,7 +2571,7 @@ int main(int argc, const char *argv[]) {
             delegate.directionMode = [request[@"direction"] integerValue];
             delegate.darkMode = delegate.themeMode == 1 || delegate.themeMode == 3 || delegate.themeMode == 4;
             delegate.modernNavigation = YES;
-            NSString *html = [delegate previewDocument:[delegate previewHTMLForMode:2] mode:2 generation:1];
+            NSString *html = [delegate previewDocument:[delegate previewHTMLForMode:2] mode:2 generation:[request[@"generation"] unsignedIntegerValue]];
             [[NSFileHandle fileHandleWithStandardOutput] writeData:[html dataUsingEncoding:NSUTF8StringEncoding]];
         }
         return 0;

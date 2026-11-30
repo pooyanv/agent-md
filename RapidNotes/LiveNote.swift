@@ -12,23 +12,25 @@ struct LiveNote: NSViewRepresentable {
         var loadedFile: URL?
         var renderedText = ""
         var rtl: Bool?
+        var generation = 0
         init(desk:Desk, tab:NoteTab) { self.desk = desk; self.tab = tab }
 
         func userContentController(_ userContentController:WKUserContentController, didReceive message:WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, let desk, let tab else { return }
+            guard message.frameInfo.isMainFrame, let desk, let tab,
+                  desk.tabs.contains(where: { $0 === tab }), tab.file == loadedFile,
+                  tab.text == renderedText else { return }
             if message.name == "previewEdited" {
-                let value: String?
-                if let edit = message.body as? [String:Any] {
-                    guard let original = edit["original"] as? String, original == tab.text else { return }
-                    value = edit["updated"] as? String
-                } else { value = message.body as? String }
+                guard let edit = message.body as? [String:Any],
+                      edit["generation"] as? Int == generation else { return }
+                if let original = edit["original"] as? String, original != tab.text { return }
+                let value = edit["updated"] as? String
                 if let value {
                     renderedText = value
-                    desk.select(tab)
                     desk.edit(value,in:tab)
                 }
             } else if message.name == "mermaidEdited",
                       let edit = message.body as? [String:Any],
+                      edit["generation"] as? Int == generation,
                       let source = edit["source"] as? String,
                       let index = edit["index"] as? Int {
                 let text = tab.text as NSString
@@ -42,6 +44,12 @@ struct LiveNote: NSViewRepresentable {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(code,forType:.string)
             }
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let rtl else { return }
+            let direction = rtl ? "rtl" : "ltr"
+            let language = rtl ? "fa" : "en"
+            webView.evaluateJavaScript("document.body.dir='\(direction)';document.body.lang='\(language)';",completionHandler:nil)
         }
         func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction, decisionHandler:@escaping (WKNavigationActionPolicy) -> Void) {
             if action.navigationType == .linkActivated {
@@ -80,56 +88,75 @@ struct LiveNote: NSViewRepresentable {
             }
             return
         }
-        do {
-            let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            let appBundle = Bundle(url:app)
-            let executable = app.appendingPathComponent("Contents/MacOS/" + (appBundle?.object(forInfoDictionaryKey:"CFBundleExecutable") as? String ?? "AgentMD"))
-            let resources = app.appendingPathComponent("Contents/Resources",isDirectory:true)
-            let request = try JSONSerialization.data(withJSONObject:["markdown":tab.text,"path":file.path,"theme":theme,"direction":rtl ? 1 : 2])
-            let process = Process()
-            process.executableURL = executable
-            process.arguments = ["--render-rapid-markdown"]
-            let input = Pipe()
-            let output = Pipe()
-            process.standardInput = input
-            process.standardOutput = output
-            try process.run()
-            input.fileHandleForWriting.write(request)
-            try input.fileHandleForWriting.close()
-            let html = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0, var document = String(data:html,encoding:.utf8) else {
-                throw failureMessage("Could not open Live Edit.")
+        coordinator.generation += 1
+        let generation = coordinator.generation
+        let source = tab.text
+        let theme = self.theme
+        coordinator.loadedFile = file
+        coordinator.renderedText = source
+        coordinator.rtl = rtl
+        web.stopLoading()
+        // Clear the old document before the tab starts displaying a different file.
+        web.loadHTMLString("",baseURL:nil)
+        DispatchQueue.global(qos:.userInitiated).async { [weak web, weak coordinator] in
+            let rendered = Result { try Self.render(source:source,file:file,theme:theme,rtl:rtl,generation:generation) }
+            DispatchQueue.main.async {
+                guard let web, let coordinator, coordinator.generation == generation else { return }
+                switch rendered {
+                case .success(let (document, resources)):
+                    web.loadHTMLString(document,baseURL:resources)
+                case .failure:
+                    web.loadHTMLString("<p>Live Edit could not load. Switch to plain text to continue editing.</p>",baseURL:nil)
+                }
             }
-            for name in ["canvas-navigation.js","vendor/mermaid.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
-                let script = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
-                let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
-                document = document.replacingOccurrences(of:"<script src='\(name)'></script>",with:"<script>\(safe)</script>")
-            }
-            for name in ["workspace.css","json-grid.css"] {
-                let css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
-                document = document.replacingOccurrences(of:"<link rel='stylesheet' href='\(name)'>",with:"<style>\(css)</style>")
-            }
-            let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
-                             "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
-                             "AzarMehr-DS2-Regular.ttf","AzarMehr-DS2-Medium.ttf","AzarMehr-DS2-SemiBold.ttf",
-                             "AzarMehr-DS2-Bold.ttf","AzarMehr-DS2-ExtraBold.ttf","AzarMehr-DS2-Black.ttf","AzarMehr-DS2-ExtraBlack.ttf",
-                             "icons/Phosphor.woff2","icons/Phosphor-Thin.woff2","icons/Phosphor-Light.woff2",
-                             "icons/Phosphor-Bold.woff2","icons/Phosphor-Fill.woff2","icons/Phosphor-Duotone.woff2"]
-            for name in fontNames {
-                let font = try Data(contentsOf:resources.appendingPathComponent(name)).base64EncodedString()
-                let mediaType = name.hasSuffix(".woff2") ? "font/woff2" : "font/ttf"
-                document = document.replacingOccurrences(of:"url('\(name)')",with:"url('data:\(mediaType);base64,\(font)')")
-            }
-            coordinator.loadedFile = file
-            coordinator.renderedText = tab.text
-            coordinator.rtl = rtl
-            web.loadHTMLString(document,baseURL:resources)
-        } catch {
-            coordinator.loadedFile = file
-            coordinator.renderedText = tab.text
-            desk.report(error)
         }
+    }
+
+    private static func render(source:String,file:URL,theme:Int,rtl:Bool,generation:Int) throws -> (String,URL) {
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let executable = Bundle(url:app)?.executableURL ?? app.appendingPathComponent("Contents/MacOS/AgentMD")
+        let resources = app.appendingPathComponent("Contents/Resources",isDirectory:true)
+        let request = try JSONSerialization.data(withJSONObject:[
+            "markdown":source, "path":file.path, "theme":theme, "direction":rtl ? 1 : 2, "generation":generation
+        ])
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = ["--render-rapid-markdown"]
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        try input.fileHandleForReading.close()
+        try output.fileHandleForWriting.close()
+        input.fileHandleForWriting.write(request)
+        try input.fileHandleForWriting.close()
+        let html = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, var document = String(data:html,encoding:.utf8) else {
+            throw failureMessage("Could not open Live Edit.")
+        }
+        for name in ["canvas-navigation.js","vendor/mermaid.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
+            let script = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
+            let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
+            document = document.replacingOccurrences(of:"<script src='\(name)'></script>",with:"<script>\(safe)</script>")
+        }
+        for name in ["workspace.css","json-grid.css"] {
+            let css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
+            document = document.replacingOccurrences(of:"<link rel='stylesheet' href='\(name)'>",with:"<style>\(css)</style>")
+        }
+        let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
+                         "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
+                         "AzarMehr-DS2-Regular.ttf","AzarMehr-DS2-Medium.ttf","AzarMehr-DS2-SemiBold.ttf",
+                         "AzarMehr-DS2-Bold.ttf","AzarMehr-DS2-ExtraBold.ttf","AzarMehr-DS2-Black.ttf","AzarMehr-DS2-ExtraBlack.ttf",
+                         "icons/Phosphor.woff2","icons/Phosphor-Thin.woff2","icons/Phosphor-Light.woff2",
+                         "icons/Phosphor-Bold.woff2","icons/Phosphor-Fill.woff2","icons/Phosphor-Duotone.woff2"]
+        for name in fontNames {
+            let font = try Data(contentsOf:resources.appendingPathComponent(name)).base64EncodedString()
+            let mediaType = name.hasSuffix(".woff2") ? "font/woff2" : "font/ttf"
+            document = document.replacingOccurrences(of:"url('\(name)')",with:"url('data:\(mediaType);base64,\(font)')")
+        }
+        return (document, resources)
     }
     static func dismantleNSView(_ web:WKWebView, coordinator:Coordinator) {
         let controller = web.configuration.userContentController
