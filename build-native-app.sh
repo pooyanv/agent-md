@@ -29,8 +29,12 @@ codesign --force --sign - "$APP_DIR/Contents/MacOS/AgentMDMCP"
 RAPID_DIR="$APP_DIR/Contents/Helpers/Rapid Notes.app"
 mkdir -p "$RAPID_DIR/Contents/MacOS"
 for ARCH in arm64 x86_64; do
+  clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -arch "$ARCH" -DAGENTMD_RAPID_RENDERER \
+    -c "$ROOT_DIR/NativeFallback/main.m" -o "$BIN_DIR/RapidRenderer-$ARCH.o"
   xcrun swiftc -O -target "$ARCH-apple-macosx14.0" -module-cache-path "$MODULES_DIR" \
-    "$ROOT_DIR"/RapidNotes/*.swift -o "$BIN_DIR/RapidNotes-$ARCH"
+    -import-objc-header "$ROOT_DIR/RapidNotes/MarkdownRenderer.h" \
+    -framework Cocoa -framework WebKit -framework AVFoundation -framework UniformTypeIdentifiers \
+    "$ROOT_DIR"/RapidNotes/*.swift "$BIN_DIR/RapidRenderer-$ARCH.o" -o "$BIN_DIR/RapidNotes-$ARCH"
 done
 lipo -create "$BIN_DIR/RapidNotes-arm64" "$BIN_DIR/RapidNotes-x86_64" -output "$RAPID_DIR/Contents/MacOS/RapidNotes"
 sed "s/com.agentmark.viewer/$BUNDLE_ID/g" "$ROOT_DIR/RapidNotes/Info.plist" > "$RAPID_DIR/Contents/Info.plist"
@@ -85,8 +89,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.13</string>
-    <key>CFBundleVersion</key><string>84</string>
+    <key>CFBundleShortVersionString</key><string>1.3.14</string>
+    <key>CFBundleVersion</key><string>85</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

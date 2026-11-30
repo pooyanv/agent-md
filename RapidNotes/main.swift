@@ -136,6 +136,7 @@ final class Host: NSObject, NSApplicationDelegate {
     let desk = Desk()
     let status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
     var panel: ShelfPanel!
+    private var panelTheme: Int?
     var library: NSWindow?
     var monitors: [Any] = []
     private var scrollTap: CFMachPort?
@@ -340,7 +341,10 @@ final class Host: NSObject, NSApplicationDelegate {
         let id = UUID()
         revealID = id
         let theme = min(6, max(0, parent["AgentMD.theme"] as? Int ?? 0))
-        panel.contentView = NSHostingView(rootView: Shelf(desk: desk, theme: theme, hide: { [weak self] in self?.hide() }))
+        if panelTheme != theme || panel.contentView == nil {
+            panel.contentView = NSHostingView(rootView: Shelf(desk: desk, theme: theme, hide: { [weak self] in self?.hide() }))
+            panelTheme = theme
+        }
         let target = targetFrame(on: screen)
         let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let start = NSRect(x: target.minX, y: screen.frame.maxY, width: target.width, height: target.height)

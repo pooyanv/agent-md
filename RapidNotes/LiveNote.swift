@@ -112,38 +112,17 @@ struct LiveNote: NSViewRepresentable {
         }
     }
 
-    private static func render(source:String,file:URL,theme:Int,rtl:Bool,generation:Int) throws -> (String,URL) {
-        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let executable = Bundle(url:app)?.executableURL ?? app.appendingPathComponent("Contents/MacOS/AgentMD")
-        let resources = app.appendingPathComponent("Contents/Resources",isDirectory:true)
-        let request = try JSONSerialization.data(withJSONObject:[
-            "markdown":source, "path":file.path, "theme":theme, "direction":rtl ? 1 : 2, "generation":generation
-        ])
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["--render-rapid-markdown"]
-        let input = Pipe()
-        let output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        try process.run()
-        try input.fileHandleForReading.close()
-        try output.fileHandleForWriting.close()
-        input.fileHandleForWriting.write(request)
-        try input.fileHandleForWriting.close()
-        let html = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, var document = String(data:html,encoding:.utf8) else {
-            throw failureMessage("Could not open Live Edit.")
-        }
+    private static let resources = Bundle.main.bundleURL.deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Contents/Resources",isDirectory:true)
+
+    private static let bundledAssets = Result {
+        let resources = Self.resources
+        var replacements = [String:String]()
         for name in ["canvas-navigation.js","vendor/mermaid.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
             let script = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
             let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
-            document = document.replacingOccurrences(of:"<script src='\(name)'></script>",with:"<script>\(safe)</script>")
-        }
-        for name in ["workspace.css","json-grid.css"] {
-            let css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
-            document = document.replacingOccurrences(of:"<link rel='stylesheet' href='\(name)'>",with:"<style>\(css)</style>")
+            replacements["<script src='\(name)'></script>"] = "<script>\(safe)</script>"
         }
         let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
                          "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
@@ -154,8 +133,35 @@ struct LiveNote: NSViewRepresentable {
         for name in fontNames {
             let font = try Data(contentsOf:resources.appendingPathComponent(name)).base64EncodedString()
             let mediaType = name.hasSuffix(".woff2") ? "font/woff2" : "font/ttf"
-            document = document.replacingOccurrences(of:"url('\(name)')",with:"url('data:\(mediaType);base64,\(font)')")
+            replacements["url('\(name)')"] = "url('data:\(mediaType);base64,\(font)')"
         }
+        for name in ["workspace.css","json-grid.css"] {
+            var css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
+            for (url,font) in replacements where url.hasPrefix("url(") && css.contains(url) {
+                css = css.replacingOccurrences(of:url,with:font)
+            }
+            replacements["<link rel='stylesheet' href='\(name)'>"] = "<style>\(css)</style>"
+        }
+        let pattern = replacements.keys.sorted().map(NSRegularExpression.escapedPattern(for:)).joined(separator:"|")
+        return (try NSRegularExpression(pattern:pattern),replacements)
+    }
+
+    private static func render(source:String,file:URL,theme:Int,rtl:Bool,generation:Int) throws -> (String,URL) {
+        let html = AgentMDRenderRapidMarkdown(source,file,resources,theme,rtl ? 1 : 2,UInt(generation))
+        let (expression,replacements) = try bundledAssets.get()
+        var document = ""
+        var position = html.startIndex
+        let endOfInitialStyle = html.range(of:"</style>")?.lowerBound ?? html.startIndex
+        for match in expression.matches(in:html,range:NSRange(html.startIndex...,in:html)) {
+            guard let range = Range(match.range,in:html) else { continue }
+            let key = String(html[range])
+            guard !key.hasPrefix("url(") || range.lowerBound < endOfInitialStyle,
+                  let replacement = replacements[key] else { continue }
+            document += html[position..<range.lowerBound]
+            document += replacement
+            position = range.upperBound
+        }
+        document += html[position...]
         return (document, resources)
     }
     static func dismantleNSView(_ web:WKWebView, coordinator:Coordinator) {

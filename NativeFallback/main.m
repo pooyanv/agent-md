@@ -259,6 +259,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 @property(nonatomic,assign) BOOL darkMode;
 @property(nonatomic,assign) NSInteger themeMode;
 @property(nonatomic,assign) NSInteger directionMode;
+@property(nonatomic,copy) NSString *renderMarkdown;
+@property(nonatomic,strong) NSURL *renderResources;
 @property(nonatomic,strong) NSPopUpButton *themePopup;
 @property(nonatomic,strong) NSPopUpButton *directionPopup;
 @property(nonatomic,strong) NSPanel *findPanel;
@@ -1644,7 +1646,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 - (BOOL)documentIsRTL {
     if (self.directionMode == 1) return YES;
     if (self.directionMode == 2) return NO;
-    return [self.editor.string rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\u0600\u0601\u0602\u0603\u0604\u0605\u0606\u0607\u0608\u0609\u060A\u060B\u060C\u060D\u060E\u060F\u0610\u0611\u0612\u0613\u0614\u0615\u0616\u0617\u0618\u0619\u061A\u061B\u061C\u061D\u061E\u061F\u0620\u0621\u0622\u0623\u0624\u0625\u0626\u0627\u0628\u0629\u062A\u062B\u062C\u062D\u062E\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0639\u063A\u063B\u063C\u063D\u063E\u063F\u0640\u0641\u0642\u0643\u0644\u0645\u0646\u0647\u0648\u0649\u064A\u067E\u0686\u0698\u06AF\u06CC\u06F0\u06F9"]].location != NSNotFound;
+    return [(self.renderMarkdown ?: self.editor.string) rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\u0600\u0601\u0602\u0603\u0604\u0605\u0606\u0607\u0608\u0609\u060A\u060B\u060C\u060D\u060E\u060F\u0610\u0611\u0612\u0613\u0614\u0615\u0616\u0617\u0618\u0619\u061A\u061B\u061C\u061D\u061E\u061F\u0620\u0621\u0622\u0623\u0624\u0625\u0626\u0627\u0628\u0629\u062A\u062B\u062C\u062D\u062E\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0639\u063A\u063B\u063C\u063D\u063E\u063F\u0640\u0641\u0642\u0643\u0644\u0645\u0646\u0647\u0648\u0649\u064A\u067E\u0686\u0698\u06AF\u06CC\u06F0\u06F9"]].location != NSNotFound;
 }
 
 - (NSString *)documentLanguage {
@@ -1736,11 +1738,11 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     }];
 }
 - (NSString *)previewDocument:(NSString *)html mode:(NSInteger)mode generation:(NSUInteger)generation {
-    NSData *sourceData = [NSJSONSerialization dataWithJSONObject:@[self.editor.string] options:0 error:nil];
+    NSData *sourceData = [NSJSONSerialization dataWithJSONObject:@[self.renderMarkdown ?: self.editor.string] options:0 error:nil];
     NSString *sourceJSON = [[[NSString alloc] initWithData:sourceData encoding:NSUTF8StringEncoding] stringByReplacingOccurrencesOfString:@"</" withString:@"<\\/"];
     NSString *document = [html stringByAppendingFormat:@"<link rel='stylesheet' href='workspace.css'><link rel='stylesheet' href='json-grid.css'><script src='json-table.js'></script><script type='application/json' id='agentmd-source'>%@</script><script>document.body.dataset.previewGeneration='%lu'</script><script src='canvas-geometry.js'></script><script src='canvas-shapes.js'></script><script src='canvas-editor.js'></script>", sourceJSON, (unsigned long)generation];
     document = [document stringByAppendingFormat:@"<script>document.body.dataset.diagramEditable='%@'</script>", mode != 1 ? @"true" : @"false"];
-    NSColor *accent = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    NSColor *accent = self.renderMarkdown ? nil : [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (accent) document = [document stringByAppendingFormat:@"<script>document.body.style.setProperty('--system-accent','rgb(%.0f,%.0f,%.0f)')</script>",accent.redComponent*255,accent.greenComponent*255,accent.blueComponent*255];
     return document;
 }
@@ -2248,7 +2250,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     [self loadPreviewHTML:[self previewHTMLForMode:self.mode]];
 }
 - (NSString *)previewHTMLForMode:(NSInteger)mode {
-    NSString *renderSource = [self isMermaidDocument] ? [NSString stringWithFormat:@"```mermaid\n%@\n```", self.editor.string] : self.editor.string;
+    NSString *source = self.renderMarkdown ?: self.editor.string;
+    NSString *renderSource = [self isMermaidDocument] ? [NSString stringWithFormat:@"```mermaid\n%@\n```", source] : source;
     NSArray *lines = [renderSource componentsSeparatedByString:@"\n"];
     NSMutableString *html = [NSMutableString stringWithFormat:@"<html><meta name='color-scheme' content='light dark'><style>@font-face{font-family:'Fraunces Local';src:url('Fraunces-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Inter Local';src:url('Inter-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Cascadia Mono Local';src:url('CascadiaCode-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Thin.ttf') format('truetype');font-weight:100}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraLight.ttf') format('truetype');font-weight:200}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Light.ttf') format('truetype');font-weight:300}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Medium.ttf') format('truetype');font-weight:500}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-SemiBold.ttf') format('truetype');font-weight:600}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Bold.ttf') format('truetype');font-weight:700}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBold.ttf') format('truetype');font-weight:800}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Black.ttf') format('truetype');font-weight:900}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBlack.ttf') format('truetype');font-weight:950}body{font-size:17px;line-height:1.65;max-width:850px;margin:auto;padding:44px}h1,h2,h3{line-height:1.2}pre{border:1px solid;border-radius:9px;padding:16px;overflow-x:auto;white-space:"];
     [html appendString:self.codeWrap ? @"pre-wrap" : @"pre"];
@@ -2556,26 +2559,24 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 }
 @end
 
+#ifdef AGENTMD_RAPID_RENDERER
+#import "../RapidNotes/MarkdownRenderer.h"
+
+NSString *AgentMDRenderRapidMarkdown(NSString *source, NSURL *file, NSURL *resources,
+                                    NSInteger theme, NSInteger direction, NSUInteger generation) {
+    AgentMarkDelegate *renderer = [AgentMarkDelegate new];
+    renderer.renderMarkdown = source;
+    renderer.fileURL = file;
+    renderer.renderResources = resources;
+    renderer.themeMode = theme;
+    renderer.directionMode = direction;
+    renderer.darkMode = theme == 1 || theme == 3 || theme == 4;
+    renderer.modernNavigation = YES;
+    return [renderer previewDocument:[renderer previewHTMLForMode:2] mode:2 generation:generation];
+}
+#else
 int main(int argc, const char *argv[]) {
-    if (argc > 1 && strcmp(argv[1], "--render-rapid-markdown") == 0) {
-        @autoreleasepool {
-            [NSApplication sharedApplication];
-            NSData *data = [[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];
-            NSDictionary *request = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if (![request isKindOfClass:NSDictionary.class] || ![request[@"markdown"] isKindOfClass:NSString.class]) return 1;
-            AgentMarkDelegate *delegate = [AgentMarkDelegate new];
-            delegate.editor = [NSTextView new];
-            delegate.editor.string = request[@"markdown"];
-            delegate.fileURL = [NSURL fileURLWithPath:request[@"path"] ?: @"/Untitled.md"];
-            delegate.themeMode = [request[@"theme"] integerValue];
-            delegate.directionMode = [request[@"direction"] integerValue];
-            delegate.darkMode = delegate.themeMode == 1 || delegate.themeMode == 3 || delegate.themeMode == 4;
-            delegate.modernNavigation = YES;
-            NSString *html = [delegate previewDocument:[delegate previewHTMLForMode:2] mode:2 generation:[request[@"generation"] unsignedIntegerValue]];
-            [[NSFileHandle fileHandleWithStandardOutput] writeData:[html dataUsingEncoding:NSUTF8StringEncoding]];
-        }
-        return 0;
-    }
     @autoreleasepool { NSApplication *app = NSApplication.sharedApplication; AgentMarkDelegate *delegate = [AgentMarkDelegate new]; app.delegate = delegate; app.activationPolicy = NSApplicationActivationPolicyRegular; [app run]; }
     return 0;
 }
+#endif

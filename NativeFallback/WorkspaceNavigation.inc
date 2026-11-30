@@ -499,8 +499,12 @@
 - (NSString *)customPageIconForURL:(NSURL *)url {
     if (!url) return nil;
     NSString *key = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;
-    [NSUserDefaults.standardUserDefaults synchronize];
-    return [NSUserDefaults.standardUserDefaults dictionaryForKey:@"AgentMD.pageIcons"][key];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (self.renderResources) {
+        NSString *identifier = [NSBundle.mainBundle.bundleIdentifier stringByReplacingOccurrencesOfString:@".rapidnotes" withString:@""];
+        if (identifier.length) defaults = [[NSUserDefaults alloc] initWithSuiteName:identifier];
+    }
+    return [defaults dictionaryForKey:@"AgentMD.pageIcons"][key];
 }
 
 - (NSString *)leadingPageEmoji:(NSString *)title {
@@ -560,7 +564,7 @@
     static NSDictionary *catalog;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSURL *directory = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"icons" isDirectory:YES];
+        NSURL *directory = [(self.renderResources ?: NSBundle.mainBundle.resourceURL) URLByAppendingPathComponent:@"icons" isDirectory:YES];
         NSData *data = [NSData dataWithContentsOfURL:[directory URLByAppendingPathComponent:@"catalog.json"]];
         catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"icons"] : @{};
         for (NSString *name in @[@"Phosphor",@"Phosphor-Thin",@"Phosphor-Light",@"Phosphor-Bold",@"Phosphor-Fill",@"Phosphor-Duotone"]) {
