@@ -179,6 +179,7 @@ final class Desk: ObservableObject {
         catch { report(error) }
     }
     func refreshNotes() {
+        iconRevision += 1
         scan()
         for tab in tabs where tab.text == tab.savedText {
             guard let file = tab.file, let text = try? String(contentsOf:file,encoding:.utf8), text != tab.text else { continue }
@@ -203,6 +204,7 @@ final class Desk: ObservableObject {
     func icon(for url: URL) -> String {
         _ = iconRevision
         let key = url.standardizedFileURL.resolvingSymlinksInPath().path
+        iconDefaults?.synchronize()
         if let icon = iconDefaults?.dictionary(forKey:"AgentMD.pageIcons")?[key] as? String { return icon }
         let title = url.deletingPathExtension().lastPathComponent
         if let first = title.first, first.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { return String(first) }
@@ -213,9 +215,11 @@ final class Desk: ObservableObject {
     func setIcon(_ icon: String?, for url: URL) {
         guard let defaults = iconDefaults else { return }
         let key = url.standardizedFileURL.resolvingSymlinksInPath().path
+        defaults.synchronize()
         var icons = defaults.dictionary(forKey:"AgentMD.pageIcons") as? [String:String] ?? [:]
         icons[key] = icon
         defaults.set(icons,forKey:"AgentMD.pageIcons")
+        defaults.synchronize()
         iconRevision += 1
     }
     func rename(_ url: URL, to raw: String) -> Bool {

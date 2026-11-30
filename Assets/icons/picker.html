@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+@font-face{font-family:ph-regular;src:url(Phosphor.woff2)}
+@font-face{font-family:ph-bold;src:url(Phosphor-Bold.woff2)}
+@font-face{font-family:ph-light;src:url(Phosphor-Light.woff2)}
+@font-face{font-family:ph-thin;src:url(Phosphor-Thin.woff2)}
+@font-face{font-family:ph-fill;src:url(Phosphor-Fill.woff2)}
+@font-face{font-family:ph-duotone;src:url(Phosphor-Duotone.woff2)}
+[hidden]{display:none!important}*{box-sizing:border-box}body{font:13px -apple-system,BlinkMacSystemFont,sans-serif;margin:0;color:CanvasText;background:Canvas}
+header{padding:12px;border-bottom:1px solid color-mix(in srgb,CanvasText 15%,transparent);display:grid;gap:8px}
+.toolbar{display:flex;align-items:center;gap:7px}input[type=search]{min-width:0;flex:1}button,input,select{font:inherit}
+button,select,input[type=search]{border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:6px;background:transparent;color:inherit;padding:6px}
+button{cursor:pointer}button:focus-visible{outline:2px solid Highlight}button[aria-pressed=true]{background:Highlight;color:HighlightText}
+select{max-width:120px}input[type=color]{width:30px;height:29px;padding:1px;border:0;background:transparent}
+#grid{height:235px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));align-content:start;gap:2px;padding:8px}
+#grid button{height:38px;border:0;display:grid;place-items:center;font-size:24px;padding:0}
+#grid button:hover{background:color-mix(in srgb,CanvasText 10%,transparent)}
+.duo{position:relative;display:inline-grid;place-items:center}.duo>*{grid-area:1/1}.duo .back{opacity:.2}
+footer{padding:7px 12px;border-top:1px solid color-mix(in srgb,CanvasText 15%,transparent);display:flex;justify-content:space-between;align-items:center}
+#status{color:GrayText}
+</style>
+</head>
+<body>
+<header>
+<div class="toolbar"><button id="emoji" aria-pressed="true">Emoji</button><button id="icons" aria-pressed="false">Phosphor</button><input id="search" type="search" placeholder="Search icons" aria-label="Search icons"></div>
+<div class="toolbar" id="options" hidden><label for="style">Style</label><select id="style"><option value="regular">Regular</option><option value="thin">Thin</option><option value="light">Light</option><option value="bold">Bold</option><option value="fill">Fill</option><option value="duotone">Duotone</option></select><label for="color">Color</label><input id="color" type="color" value="#00a693"></div>
+</header>
+<div id="grid" role="list" aria-label="Icons"></div>
+<footer><span id="status"></span><button id="reset">Use default</button></footer>
+<script src="catalog.js"></script>
+<script src="picker.js"></script>
+</body>
+</html>

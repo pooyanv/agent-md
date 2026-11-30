@@ -851,8 +851,13 @@
     });
     document.body.appendChild(slashMenu);
     const rect = range.getBoundingClientRect();
-    slashMenu.style.left = `${Math.max(12, rect.left)}px`;
-    slashMenu.style.top = `${Math.min(window.innerHeight - 310, rect.bottom + 6)}px`;
+    const availableHeight = Math.max(32, window.innerHeight - 16);
+    const menuHeight = Math.min(310, availableHeight);
+    const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8));
+    slashMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - slashMenu.offsetWidth - 8))}px`;
+    slashMenu.style.top = `${top}px`;
+    slashMenu.style.boxSizing = "border-box";
+    slashMenu.style.maxHeight = `${Math.max(32, window.innerHeight - top - 8)}px`;
   };
   const checkSlash = () => {
     if (!editable() || document.body.classList.contains("gherkin-preview")) return dismissSlashMenu();
@@ -866,7 +871,76 @@
 
   document.body.addEventListener("input", (event) => { if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return; sync(); checkSlash(); });
   document.body.addEventListener('beforeinput', event => {
-    if (event.inputType !== 'insertParagraph' || !event.cancelable || event.isComposing) return;
+    if (!editable() || !event.cancelable || event.isComposing || document.body.classList.contains("gherkin-preview")) return;
+    const selection = window.getSelection();
+    if (!selection?.isCollapsed || !selection.rangeCount || selection.anchorNode?.nodeType !== Node.TEXT_NODE) return;
+    const node = selection.anchorNode;
+    const offset = selection.anchorOffset;
+    const before = node.nodeValue.slice(0, offset);
+    let container = node.parentElement?.closest("p,div,h1,h2,h3,h4,li,blockquote,pre");
+    if (!container && node.parentElement === document.body) container = document.body;
+    if (!container || node.parentElement?.closest("pre,code,.mermaid-block,.diagram-editor,.inline-json-grid")) return;
+    const entireBlock = container === document.body ? node.nodeValue === before : container.textContent === before;
+
+    if (event.inputType === "insertText" && (event.data === "`" || event.data === "*")) {
+      const pattern = event.data === "`" ? /(?:^|[^`])(`([^`\n]+))$/ : /(?:^|[^*])(\*\*([^*\n]+)\*)$/;
+      const match = before.match(pattern);
+      if (!match) return;
+      const marker = match[1];
+      const text = match[2];
+      const range = document.createRange();
+      range.setStart(node, offset - marker.length);
+      range.setEnd(node, offset);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      event.preventDefault();
+      document.execCommand("insertHTML", false, event.data === "`" ? `<code>${escapeHTML(text)}</code>` : `<strong>${escapeHTML(text)}</strong>`);
+      sync();
+      return;
+    }
+    if (event.inputType === "insertText" && event.data === " " && entireBlock) {
+      const headings = before.match(/^(#{1,4})$/);
+      if (headings || /^[-*+]$/.test(before) || /^\d+[.)]$/.test(before) || before === ">") {
+        event.preventDefault();
+        if (container === document.body) {
+          const paragraph = document.createElement("p");
+          node.before(paragraph);
+          paragraph.appendChild(node);
+          container = paragraph;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(container);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.execCommand("delete");
+        if (headings) document.execCommand("formatBlock", false, "h" + headings[1].length);
+        else if (before === ">") document.execCommand("formatBlock", false, "blockquote");
+        else document.execCommand(/^\d/.test(before) ? "insertOrderedList" : "insertUnorderedList");
+        sync();
+        return;
+      }
+    }
+    if (event.inputType === "insertParagraph" && /^```[a-z0-9_-]*$/i.test(before) && entireBlock) {
+      event.preventDefault();
+      const language = before.slice(3).toLowerCase();
+      const wrapper = document.createElement("div");
+      wrapper.className = "code-wrap";
+      wrapper.innerHTML = '<button contenteditable="false" class="copy-code">Copy</button><pre spellcheck="false"></pre>';
+      const pre = wrapper.querySelector("pre");
+      if (language) pre.classList.add("language-" + language);
+      if (container === document.body) node.replaceWith(wrapper);
+      else container.replaceWith(wrapper);
+      installCodeLanguageMenu(pre);
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      sync();
+    }
+  });
+  document.body.addEventListener('beforeinput', event => {
+    if (event.defaultPrevented || event.inputType !== 'insertParagraph' || !event.cancelable || event.isComposing) return;
     const code = selectionElement()?.closest('.code-wrap pre');
     if (!code?.isContentEditable) return;
     event.preventDefault();

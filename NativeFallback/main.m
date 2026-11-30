@@ -173,6 +173,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 @property(nonatomic,assign) NSUInteger readRequest, readOffset, readPosition;
 @property(nonatomic,assign) BOOL readSpeedChangedWhilePaused;
 @property(nonatomic,strong) NSWindow *jsonTableWindow;
+@property(nonatomic,strong) NSWindow *iconPickerWindow;
+@property(nonatomic,strong) NSURL *iconPickerURL;
 @property(nonatomic,strong) NSWindow *window;
 @property(nonatomic,strong) NSTextView *editor;
 @property(nonatomic,strong) WKWebView *preview;
@@ -996,10 +998,12 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     NSString *symbol = node.directory ? @"folder" : ([node.url.pathExtension.lowercaseString isEqualToString:@"feature"] ? @"curlybraces" : @"doc.text");
     cell.imageView.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
     cell.imageView.contentTintColor = self.modernNavigation ? self.pageInk : nil;
-    NSString *pageIcon = self.modernNavigation && !node.directory ? [self pageIconForURL:node.url] : nil;
-    cell.pageIconLabel.stringValue = pageIcon ?: @"";
-    cell.pageIconLabel.hidden = !pageIcon.length;
-    cell.imageView.hidden = pageIcon.length > 0;
+    NSString *pageIcon = !node.directory ? [self pageIconForURL:node.url] : nil;
+    NSImage *phosphor = [self phosphorImageForIcon:pageIcon size:16];
+    cell.pageIconLabel.stringValue = phosphor ? @"" : (pageIcon ?: @"");
+    cell.pageIconLabel.hidden = !pageIcon.length || phosphor != nil;
+    if (phosphor) cell.imageView.image = phosphor;
+    cell.imageView.hidden = pageIcon.length > 0 && phosphor == nil;
     return cell;
 }
 - (void)hideFileRow:(NSButton *)sender {
@@ -2412,8 +2416,16 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
                 if (page.isFileURL && [@[@"md",@"markdown",@"mmd",@"feature"] containsObject:page.pathExtension.lowercaseString] &&
                     ([self isURLInVault:page] || (self.fileURL && [self resourceURL:page isInside:self.fileURL.URLByDeletingLastPathComponent]))) {
                     NSString *icon = [self pageIconForURL:page] ?: @"📄";
-                    NSString *safeIcon = [[self escape:icon] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
-                    iconAttribute = [NSString stringWithFormat:@" data-page-icon=\"%@\"", safeIcon];
+                    NSDictionary *ph = [self phosphorInfo:icon];
+                    if (ph) {
+                        NSArray *codes = ph[@"codes"];
+                        NSString *first = [self characterForIconCode:codes.firstObject];
+                        NSString *second = codes.count > 1 ? [self characterForIconCode:codes[1]] : @"";
+                        iconAttribute = [NSString stringWithFormat:@" data-page-icon=\"%@\" data-phosphor=\"%@\" data-icon-second=\"%@\" style=\"--ph-color:#%@\"",first,ph[@"style"],second,ph[@"color"]];
+                    } else {
+                        NSString *safeIcon = [[self escape:icon] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
+                        iconAttribute = [NSString stringWithFormat:@" data-page-icon=\"%@\"", safeIcon];
+                    }
                 }
                 [html appendFormat:@"<a href=\"%@\" data-markdown-href=\"%@\"%@>%@</a>", href, markdownHref, iconAttribute, label];
                 index = NSMaxRange(match.range);
@@ -2465,6 +2477,15 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqualToString:@"iconPicked"]) {
+        if (message.webView != self.iconPickerWindow.contentView || !message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
+        NSString *icon = message.body;
+        [self setPageIcon:icon.length ? icon : nil forURL:self.iconPickerURL];
+        [self.iconPickerWindow close];
+        self.iconPickerURL = nil;
+        [self updatePreview];
+        return;
+    }
     if ([message.name isEqualToString:@"exportJSONTable"]) {
         if (message.webView == self.jsonTableWindow.contentView && message.frameInfo.isMainFrame && [message.body isKindOfClass:NSString.class]) {
             [self saveJSONTableHTML:message.body];

@@ -100,6 +100,17 @@ struct LiveNote: NSViewRepresentable {
                 let css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
                 document = document.replacingOccurrences(of:"<link rel='stylesheet' href='\(name)'>",with:"<style>\(css)</style>")
             }
+            let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
+                             "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
+                             "AzarMehr-DS2-Regular.ttf","AzarMehr-DS2-Medium.ttf","AzarMehr-DS2-SemiBold.ttf",
+                             "AzarMehr-DS2-Bold.ttf","AzarMehr-DS2-ExtraBold.ttf","AzarMehr-DS2-Black.ttf","AzarMehr-DS2-ExtraBlack.ttf",
+                             "icons/Phosphor.woff2","icons/Phosphor-Thin.woff2","icons/Phosphor-Light.woff2",
+                             "icons/Phosphor-Bold.woff2","icons/Phosphor-Fill.woff2","icons/Phosphor-Duotone.woff2"]
+            for name in fontNames {
+                let font = try Data(contentsOf:resources.appendingPathComponent(name)).base64EncodedString()
+                let mediaType = name.hasSuffix(".woff2") ? "font/woff2" : "font/ttf"
+                document = document.replacingOccurrences(of:"url('\(name)')",with:"url('data:\(mediaType);base64,\(font)')")
+            }
             coordinator.loadedFile = file
             coordinator.renderedText = tab.text
             web.loadHTMLString(document,baseURL:resources)

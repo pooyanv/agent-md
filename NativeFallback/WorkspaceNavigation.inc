@@ -288,7 +288,16 @@
         if (hasOverflow && index > 0 && index < titles.count - 3) continue;
         if (index + 1 == titles.count) {
             NSString *icon = [self pageIconForURL:self.fileURL];
-            NSTextField *current = [self label:icon.length ? [NSString stringWithFormat:@"%@ %@",icon,title] : title size:12 weight:NSFontWeightSemibold];
+            NSImage *iconImage = [self phosphorImageForIcon:icon size:14];
+            NSTextField *current = [self label:icon.length && !iconImage ? [NSString stringWithFormat:@"%@ %@",icon,title] : title size:12 weight:NSFontWeightSemibold];
+            if (iconImage) {
+                NSTextAttachment *attachment = [NSTextAttachment new];
+                attachment.image = iconImage;
+                attachment.bounds = NSMakeRect(0,-2,14,14);
+                NSMutableAttributedString *label = [[NSAttributedString attributedStringWithAttachment:attachment] mutableCopy];
+                [label appendAttributedString:[[NSAttributedString alloc] initWithString:[@" " stringByAppendingString:title] attributes:@{NSFontAttributeName:[NSFont systemFontOfSize:12 weight:NSFontWeightSemibold],NSForegroundColorAttributeName:self.pageAccent ?: NSColor.labelColor}]];
+                current.attributedStringValue = label;
+            }
             current.textColor = self.pageAccent ?: NSColor.labelColor;
             current.toolTip = title;
             current.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -490,6 +499,7 @@
 - (NSString *)customPageIconForURL:(NSURL *)url {
     if (!url) return nil;
     NSString *key = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;
+    [NSUserDefaults.standardUserDefaults synchronize];
     return [NSUserDefaults.standardUserDefaults dictionaryForKey:@"AgentMD.pageIcons"][key];
 }
 
@@ -529,18 +539,63 @@
     NSString *key = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;
     if (!key) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults synchronize];
     NSMutableDictionary *icons = [[defaults dictionaryForKey:@"AgentMD.pageIcons"] mutableCopy] ?: [NSMutableDictionary dictionary];
     if (icon.length) icons[key] = icon;
     else [icons removeObjectForKey:key];
     [defaults setObject:icons forKey:@"AgentMD.pageIcons"];
+    [defaults synchronize];
     [self.vaultOutline reloadDataForRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, self.vaultOutline.numberOfRows)]
                                  columnIndexes:[NSIndexSet indexSetWithIndex:0]];
     self.pagePathState = nil;
     [self refreshPagePath];
 }
 
-- (NSArray<NSString *> *)pageEmojiLibrary {
-    return @[@"📄",@"📝",@"📚",@"📘",@"📌",@"📎",@"🗂️",@"📁",@"📋",@"📅",@"💡",@"⭐",@"❤️",@"✅",@"🎯",@"🚀",@"💼",@"🏠",@"👤",@"👥",@"🩺",@"💊",@"🧠",@"🔬",@"📊",@"💻",@"⚙️",@"🔒",@"🌍",@"🌱",@"☀️",@"🎉",@"🔥",@"💬",@"📞",@"🎙️",@"🎵",@"📷",@"🖼️",@"🎨",@"🍀",@"🐱",@"🐶",@"🦋",@"🍎",@"☕",@"⚡",@"🔖",@"🏷️",@"🔗",@"❗",@"❓",@"💰",@"🛠️"];
+- (NSDictionary *)phosphorInfo:(NSString *)icon {
+    if (![icon hasPrefix:@"ph:"]) return nil;
+    NSArray *parts = [icon componentsSeparatedByString:@":"];
+    if (parts.count != 4 || ![@[@"regular",@"thin",@"light",@"bold",@"fill",@"duotone"] containsObject:parts[1]]) return nil;
+    NSRegularExpression *hex = [NSRegularExpression regularExpressionWithPattern:@"^[0-9a-fA-F]{6}$" options:0 error:nil];
+    if ([hex numberOfMatchesInString:parts[2] options:0 range:NSMakeRange(0,[parts[2] length])] != 1) return nil;
+    static NSDictionary *catalog;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *directory = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"icons" isDirectory:YES];
+        NSData *data = [NSData dataWithContentsOfURL:[directory URLByAppendingPathComponent:@"catalog.json"]];
+        catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"icons"] : @{};
+        for (NSString *name in @[@"Phosphor",@"Phosphor-Thin",@"Phosphor-Light",@"Phosphor-Bold",@"Phosphor-Fill",@"Phosphor-Duotone"]) {
+            CTFontManagerRegisterFontsForURL((__bridge CFURLRef)[directory URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"ttf"]],kCTFontManagerScopeProcess,NULL);
+        }
+    });
+    NSArray *codes = catalog[parts[3]][parts[1]];
+    if (![codes isKindOfClass:NSArray.class] || !codes.count) return nil;
+    return @{@"style":parts[1],@"color":parts[2],@"codes":codes};
+}
+- (NSString *)characterForIconCode:(NSNumber *)code {
+    unichar value = code.unsignedShortValue;
+    return [NSString stringWithCharacters:&value length:1];
+}
+- (NSImage *)phosphorImageForIcon:(NSString *)icon size:(CGFloat)size {
+    NSDictionary *info = [self phosphorInfo:icon];
+    if (!info) return nil;
+    NSString *style = info[@"style"];
+    NSString *name = [style isEqualToString:@"regular"] ? @"Phosphor" : [@"Phosphor-" stringByAppendingString:style.capitalizedString];
+    NSFont *font = [NSFont fontWithName:name size:size];
+    if (!font) return nil;
+    unsigned int rgb = 0;
+    [[NSScanner scannerWithString:info[@"color"]] scanHexInt:&rgb];
+    NSColor *color = [NSColor colorWithSRGBRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(size,size)];
+    [image lockFocus];
+    NSArray *codes = info[@"codes"];
+    for (NSUInteger i = 0; i < codes.count; i++) {
+        NSString *glyph = [self characterForIconCode:codes[i]];
+        NSDictionary *attributes = @{NSFontAttributeName:font,NSForegroundColorAttributeName:(codes.count > 1 && i == 0 ? [color colorWithAlphaComponent:0.2] : color)};
+        NSSize bounds = [glyph sizeWithAttributes:attributes];
+        [glyph drawAtPoint:NSMakePoint((size-bounds.width)/2,(size-bounds.height)/2) withAttributes:attributes];
+    }
+    [image unlockFocus];
+    return image;
 }
 - (void)choosePageIconFromRow:(NSButton *)sender {
     NSInteger row = [self.vaultOutline rowForView:sender];
@@ -548,29 +603,22 @@
     if (!item || item.directory) return;
     [self showPageIconPickerForURL:item.url];
 }
-- (void)selectPageEmoji:(NSButton *)sender {
-    [NSApp stopModalWithCode:1000 + sender.tag];
-}
 - (void)showPageIconPickerForURL:(NSURL *)url {
     if (!url) return;
-    NSArray<NSString *> *icons = self.pageEmojiLibrary;
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Choose an icon";
-    [alert addButtonWithTitle:@"Cancel"];
-    [alert addButtonWithTitle:@"Use default"];
-    NSView *grid = [[NSView alloc] initWithFrame:NSMakeRect(0,0,320,245)];
-    for (NSUInteger i = 0; i < icons.count; i++) {
-        NSButton *button = [NSButton buttonWithTitle:icons[i] target:self action:@selector(selectPageEmoji:)];
-        button.tag = (NSInteger)i;
-        button.bordered = NO;
-        button.font = [NSFont systemFontOfSize:21];
-        button.frame = NSMakeRect((i % 8) * 40, 210 - (i / 8) * 35, 38, 34);
-        [grid addSubview:button];
+    self.iconPickerURL = url;
+    if (!self.iconPickerWindow) {
+        WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+        [config.userContentController addScriptMessageHandler:self name:@"iconPicked"];
+        WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,410,360) configuration:config];
+        self.iconPickerWindow = [[NSWindow alloc] initWithContentRect:web.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+        self.iconPickerWindow.title = @"Choose an icon";
+        self.iconPickerWindow.releasedWhenClosed = NO;
+        self.iconPickerWindow.contentView = web;
+        [self.iconPickerWindow center];
     }
-    alert.accessoryView = grid;
-    NSModalResponse response = [alert runModal];
-    if (response == NSAlertSecondButtonReturn) [self setPageIcon:nil forURL:url];
-    else if (response >= 1000 && response - 1000 < icons.count) [self setPageIcon:icons[response - 1000] forURL:url];
+    NSURL *directory = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"icons" isDirectory:YES];
+    [(WKWebView *)self.iconPickerWindow.contentView loadFileURL:[directory URLByAppendingPathComponent:@"picker.html"] allowingReadAccessToURL:directory];
+    [self.iconPickerWindow makeKeyAndOrderFront:nil];
 }
 - (void)choosePageIcon:(id)sender {
     NSURL *url = [sender isKindOfClass:NSMenuItem.class] ? [self contextVaultFile].url : self.fileURL;

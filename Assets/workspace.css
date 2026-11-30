@@ -700,3 +700,17 @@ body:is(.dark,.evening) .read-word-highlight {
   background: #F7D35038;
   box-shadow: inset 0 -2px #F7D350;
 }
+
+@font-face{font-family:Phosphor;src:url('icons/Phosphor.woff2')}
+@font-face{font-family:Phosphor-Thin;src:url('icons/Phosphor-Thin.woff2')}
+@font-face{font-family:Phosphor-Light;src:url('icons/Phosphor-Light.woff2')}
+@font-face{font-family:Phosphor-Bold;src:url('icons/Phosphor-Bold.woff2')}
+@font-face{font-family:Phosphor-Fill;src:url('icons/Phosphor-Fill.woff2')}
+@font-face{font-family:Phosphor-Duotone;src:url('icons/Phosphor-Duotone.woff2')}
+a[data-phosphor]::before{color:var(--ph-color);font-family:Phosphor}
+a[data-phosphor="thin"]::before{font-family:Phosphor-Thin}
+a[data-phosphor="light"]::before{font-family:Phosphor-Light}
+a[data-phosphor="bold"]::before{font-family:Phosphor-Bold}
+a[data-phosphor="fill"]::before{font-family:Phosphor-Fill}
+a[data-phosphor="duotone"]::before{font-family:Phosphor-Duotone;opacity:.2}
+a[data-phosphor="duotone"]::after{content:attr(data-icon-second);font-family:Phosphor-Duotone;color:var(--ph-color);margin-inline-start:-1.35em;margin-inline-end:.35em}
