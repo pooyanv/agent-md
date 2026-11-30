@@ -32,6 +32,8 @@ body.dark { --json-heading: #866C8D; --json-text: #D8D5E0; }
 body.evening { --json-heading: #E5AC82; --json-text: #A5A69B; }
 body.slate { --json-heading: #38BDF8; --json-text: #E2E8F0; }
 body.macos { --json-heading: var(--system-accent, #64A8FF); --json-text: #F2F2F7; }
+body.lavender { --json-heading: #5B4D9A; --json-text: #11111A; }
+body.paper { --json-heading: #AC380E; --json-text: #252821; }
 body.clean { --json-heading: #080808; --json-text: #33363A; }
 body.notion-light { --json-heading: #28678C; --json-text: #373632; }
 #result { --json-heading: var(--accent); --json-text: var(--ink); }
@@ -98,7 +100,7 @@ body.notion-light { --json-heading: #28678C; --json-text: #373632; }
   font: 400 22px/1.3 'JSON Fraunces', Georgia, serif;
   overflow-wrap: anywhere;
 }
-:root:is([data-theme=notion], [data-theme=macos], [data-theme=clean]) #table-title.json-report-title,
+:root:is([data-theme=notion], [data-theme=macos], [data-theme=clean], [data-theme=paper]) #table-title.json-report-title,
 .json-report-title.sans {
   font-family: 'JSON Inter', system-ui, sans-serif;
   font-weight: 700;

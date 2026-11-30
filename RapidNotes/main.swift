@@ -33,8 +33,8 @@ struct Shelf: View {
             desk.naming = false
         } catch { desk.nameError = error.localizedDescription }
     }
-    var paper: Color { color([0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5][theme]) }
-    var accent: Color { color([0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808][theme]) }
+    var paper: Color { color([0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa][theme]) }
+    var accent: Color { color([0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x5b4d9a,0xac380e][theme]) }
     func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action:action) { Image(systemName:name).frame(width:22,height:22) }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
@@ -317,7 +317,7 @@ final class Host: NSObject, NSApplicationDelegate {
             window.setFrameAutosaveName("RapidRecordingsLibrary")
             library = window
         }
-        let theme = min(6, max(0, parent["AgentMD.theme"] as? Int ?? 0))
+        let theme = min(8, max(0, parent["AgentMD.theme"] as? Int ?? 0))
         library?.contentView = NSHostingView(rootView: RecordingsView(desk:desk, theme:theme))
         NSApp.activate(ignoringOtherApps:true)
         library?.makeKeyAndOrderFront(nil)
@@ -335,7 +335,7 @@ final class Host: NSObject, NSApplicationDelegate {
         hideAfterReveal = false
         let id = UUID()
         revealID = id
-        let theme = min(6, max(0, parent["AgentMD.theme"] as? Int ?? 0))
+        let theme = min(8, max(0, parent["AgentMD.theme"] as? Int ?? 0))
         if panelTheme != theme || panel.contentView == nil {
             panel.contentView = NSHostingView(rootView: Shelf(desk: desk, theme: theme, hide: { [weak self] in self?.hide() }))
             panelTheme = theme

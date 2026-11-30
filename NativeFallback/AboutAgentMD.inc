@@ -6,7 +6,7 @@
         @[@"Visual canvas", @"Create and edit Mermaid flowcharts. Double-click text to edit it. Add shapes, tables, and labels. Select several items and choose colors and fonts. Route connectors with curves or right angles, adjust arrowheads and line handles, and color Yes and No lines automatically. Pan, zoom, fit, or open the canvas in full screen."],
         @[@"JSON to Table", @"Open Tools > JSON to Table. Paste JSON or open a local JSON file, then expand objects and arrays inside the table."],
 
-        @[@"Themes and sharing", @"Choose Housh UI, Deep Dreams, Khesht, Midnight Slate, macOS Dark, Notion, or Clean. Use automatic or manual text direction for English, Persian, and Arabic. Export the themed Read view as HTML. Use macOS Quick Look for Markdown and Mermaid previews."]
+        @[@"Themes and sharing", @"Choose Housh UI, Deep Dreams, Khesht, Midnight Slate, macOS Dark, Notion, Clean, Lavender, or Paper. Use automatic or manual text direction for English, Persian, and Arabic. Export the themed Read view as HTML. Use macOS Quick Look for Markdown and Mermaid previews."]
     ];
     NSMutableAttributedString *content = [NSMutableAttributedString new];
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];

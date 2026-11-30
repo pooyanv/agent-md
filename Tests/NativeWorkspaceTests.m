@@ -287,7 +287,7 @@ int main(int argc, const char *argv[]) {
         NSDictionary *afterPosition=javascript(app,@"window.agentMDViewState()");
         check([afterPosition[@"anchor"] isEqual:position[@"anchor"]] && fabs([afterPosition[@"offset"] doubleValue]-[position[@"offset"] doubleValue])<3,@"Editing above the viewport keeps the same preview reading position");
         app.themeMode=3; [app applyTheme]; [app updatePreview]; waitForPreview(app,YES); pump(.2);
-        check(app.themePopup.numberOfItems==7,@"The theme menu retains all prior themes and adds Clean");
+        check(app.themePopup.numberOfItems==9,@"The theme menu includes Lavender and Paper");
         NSString *slateColor=javascript(app,@"getComputedStyle(document.body).backgroundColor");
         check([slateColor isEqualToString:@"rgb(15, 23, 42)"],[NSString stringWithFormat:@"Midnight Slate uses its dark surface: %@",slateColor]);
         source(app,@"# Canvas\n\n",NSMakeRange(10,0)); [app updatePreview]; waitForPreview(app,YES);
@@ -483,7 +483,7 @@ int main(int argc, const char *argv[]) {
         [app.findPanel orderOut:nil];
         app.themeMode=4;[app applyTheme];[app updatePreview];waitForPreview(app,YES);
         check([javascript(app,@"getComputedStyle(document.body).backgroundColor") isEqualToString:@"rgb(30, 30, 30)"],@"macOS Dark uses the native-style charcoal surface");
-        check([app.themePopup.itemTitles isEqualToArray:@[@"Housh UI",@"Deep Dreams",@"Khesht",@"Midnight Slate",@"macOS Dark",@"Notion",@"Clean"]],@"All previous themes remain available");
+        check([app.themePopup.itemTitles isEqualToArray:@[@"Housh UI",@"Deep Dreams",@"Khesht",@"Midnight Slate",@"macOS Dark",@"Notion",@"Clean",@"Lavender",@"Paper"]],@"All previous themes remain available");
         source(app, @"# Level One\n\n## Level Two\n\n### Level Three\n\n#### Level Four\n", NSMakeRange(0,0));
         for (NSInteger theme = 0; theme <= 5; theme++) {
             app.themeMode = theme;

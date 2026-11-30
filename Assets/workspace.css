@@ -745,3 +745,121 @@ body:not(.dark):not(.evening) blockquote::before {
   display: inline-block;
   margin-inline-end: .6em;
 }
+
+@font-face {
+  font-family: 'Estedad Local';
+  src: url('Estedad-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+}
+body.lavender {
+  --theme-canvas: #FCFBFF;
+  --theme-paper: #FFFFFF;
+  --theme-muted: #5B5A68;
+  --theme-line: #DEDDE7;
+  --theme-tint: #E7E5F2;
+  --theme-accent: #5B4D9A;
+  --theme-focus: #267F83;
+  --theme-radius: 20px;
+  --theme-control-radius: 999px;
+  --theme-heading: 'Fraunces Local', Georgia, serif;
+  --theme-body: 'Inter Local', -apple-system, sans-serif;
+  --theme-ink: #11111A;
+}
+body.paper {
+  --theme-canvas: #F7F6F2;
+  --theme-paper: #FFFEFA;
+  --theme-muted: #656A5D;
+  --theme-line: #DEDFD5;
+  --theme-tint: #EEEDE7;
+  --theme-accent: #AC380E;
+  --theme-focus: #AC380E;
+  --theme-radius: 16px;
+  --theme-control-radius: 9px;
+  --theme-heading: -apple-system, sans-serif;
+  --theme-body: -apple-system, sans-serif;
+  --theme-ink: #252821;
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) {
+  background: var(--theme-paper);
+  color: var(--theme-ink);
+  font-family: var(--theme-body);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(h1,h2,h3,h4,h5,h6) {
+  font-family: var(--theme-heading);
+  color: var(--theme-ink);
+}
+body.lavender:not(.dark):not(.evening) :is(h1,h2,h3,h4) {
+  letter-spacing: -.035em;
+}
+body.paper:not(.dark):not(.evening) :is(h1,h2,h3,h4) {
+  font-weight: 650;
+}
+body.lavender[dir=rtl]:not(.dark):not(.evening),
+body.lavender[dir=rtl]:not(.dark):not(.evening) :is(h1,h2,h3,h4,p,li,blockquote,td,th) {
+  font-family: 'Estedad Local', Tahoma, sans-serif !important;
+  letter-spacing: normal;
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(a,code:not(pre code),th) {
+  color: var(--theme-accent);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) code:not(pre code) {
+  background: var(--theme-tint);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(blockquote,.slash-command-menu) {
+  background: var(--theme-canvas);
+  color: var(--theme-ink);
+  border: 1px solid var(--theme-line);
+  border-radius: var(--theme-radius);
+  box-shadow: none;
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) blockquote::before {
+  color: var(--theme-accent);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(table,td,th) {
+  border-color: var(--theme-line);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) .notion-table th {
+  background: var(--theme-tint);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) .code-wrap[data-code-language] {
+  --code-surface: var(--theme-canvas);
+  --code-header: var(--theme-tint);
+  --code-border: var(--theme-line);
+  --code-ink: var(--theme-ink);
+  --code-muted: var(--theme-muted);
+  --code-key: var(--theme-accent);
+  --code-keyword: var(--theme-accent);
+  --code-string: #327551;
+  --code-number: #AC380E;
+  --code-literal: #5B4D9A;
+  border-radius: var(--theme-radius);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) .code-wrap::after,
+body:is(.lavender,.paper):not(.dark):not(.evening) .code-language-menu {
+  color: var(--theme-muted);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(.copy-code,.json-table-toggle,.slash-command-menu button,.diagram-toolbar button) {
+  border-radius: var(--theme-control-radius);
+}
+body.paper:not(.dark):not(.evening) :is(.copy-code,.json-table-toggle,.diagram-toolbar button) {
+  border-color: var(--theme-line);
+  box-shadow: 0 1px 0 var(--theme-line);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) .slash-command-menu button:is(:hover,:focus-visible) {
+  color: var(--theme-accent);
+  background: var(--theme-tint);
+}
+body:is(.lavender,.paper):not(.dark):not(.evening) :is(button,select,a):focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+body:is(.lavender,.paper) .mermaid-block[data-visual-canvas=true] {
+  --canvas-board: var(--theme-canvas);
+  --canvas-card: var(--theme-paper);
+  --canvas-ink: var(--theme-ink);
+  --canvas-border: var(--theme-line);
+  --canvas-dot: var(--theme-line);
+  --canvas-edge: var(--theme-muted);
+  --canvas-tint: var(--theme-tint);
+  --canvas-accent: var(--theme-accent);
+}

@@ -338,14 +338,14 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     [self launchRapidNotesInBackground:NO];
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    for (NSString *fontName in @[@"Inter-Variable.ttf", @"CascadiaCode-Regular.ttf", @"AzarMehr-DS2-Thin.ttf", @"AzarMehr-DS2-ExtraLight.ttf", @"AzarMehr-DS2-Light.ttf", @"AzarMehr-DS2-Regular.ttf", @"AzarMehr-DS2-Medium.ttf", @"AzarMehr-DS2-SemiBold.ttf", @"AzarMehr-DS2-Bold.ttf", @"AzarMehr-DS2-ExtraBold.ttf", @"AzarMehr-DS2-Black.ttf", @"AzarMehr-DS2-ExtraBlack.ttf"]) {
+    for (NSString *fontName in @[@"Inter-Variable.ttf", @"Estedad-Variable.ttf", @"CascadiaCode-Regular.ttf", @"AzarMehr-DS2-Thin.ttf", @"AzarMehr-DS2-ExtraLight.ttf", @"AzarMehr-DS2-Light.ttf", @"AzarMehr-DS2-Regular.ttf", @"AzarMehr-DS2-Medium.ttf", @"AzarMehr-DS2-SemiBold.ttf", @"AzarMehr-DS2-Bold.ttf", @"AzarMehr-DS2-ExtraBold.ttf", @"AzarMehr-DS2-Black.ttf", @"AzarMehr-DS2-ExtraBlack.ttf"]) {
         NSURL *fontURL = [NSBundle.mainBundle URLForResource:fontName.stringByDeletingPathExtension withExtension:fontName.pathExtension];
         if (fontURL) CTFontManagerRegisterFontsForURL((__bridge CFURLRef)fontURL, kCTFontManagerScopeProcess, NULL);
     }
     [self buildMenu];
     self.mode = 2;
     self.themeMode = [NSUserDefaults.standardUserDefaults integerForKey:@"AgentMD.theme"];
-    if (self.themeMode < 0 || self.themeMode > 6) self.themeMode = 0;
+    if (self.themeMode < 0 || self.themeMode > 8) self.themeMode = 0;
     self.directionMode = 0;
     self.slashRange = NSMakeRange(NSNotFound, 0);
     self.window = [[AgentMDWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1120, 760) styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable) backing:NSBackingStoreBuffered defer:NO];
@@ -478,7 +478,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     NSTextField *themeLabel = [self label:@"Theme" size:11 weight:NSFontWeightRegular];
     [tools addArrangedSubview:themeLabel];
     self.themePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    [self.themePopup addItemsWithTitles:@[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean"]];
+    [self.themePopup addItemsWithTitles:@[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper"]];
     self.themePopup.target = self;
     self.themePopup.action = @selector(changeTheme:);
     self.themePopup.accessibilityLabel = @"Theme";
@@ -1586,11 +1586,25 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
         body = [self colorWithHex:0x33363A];
         accent = title = [self colorWithHex:0x080808];
     }
+    if (self.themeMode == 7) {
+        canvas = [self colorWithHex:0xFCFBFF];
+        surface = [self colorWithHex:0xFFFFFF];
+        body = [self colorWithHex:0x11111A];
+        accent = title = [self colorWithHex:0x5B4D9A];
+    }
+    if (self.themeMode == 8) {
+        canvas = [self colorWithHex:0xF7F6F2];
+        surface = [self colorWithHex:0xFFFEFA];
+        body = title = [self colorWithHex:0x252821];
+        accent = [self colorWithHex:0xAC380E];
+    }
     for (NSView *view in @[self.window.contentView, self.headerView, self.toolsView, self.pagePathBar]) {
         view.wantsLayer = YES;
         view.layer.backgroundColor = (view == self.window.contentView ? canvas : surface).CGColor;
     }
     NSColor *sidebarColor = self.themeMode == 5 ? [self colorWithHex:0xF5F5F0] : surface;
+    if (self.themeMode == 7) sidebarColor = canvas;
+    if (self.themeMode == 8) sidebarColor = [self colorWithHex:0xEEEDE7];
     self.vaultSidebar.layer.backgroundColor = sidebarColor.CGColor;
     self.vaultOutline.backgroundColor = sidebarColor;
     self.tabSurface = sidebarColor;
@@ -1601,6 +1615,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     self.pageInk = body;
     self.pageAccent = self.themeMode == 1 ? body : accent;
     self.pageSelectionColor = [surface blendedColorWithFraction:0.17 ofColor:accent] ?: surface;
+    if (self.themeMode == 7) self.pageSelectionColor = [self colorWithHex:0xE7E5F2];
+    if (self.themeMode == 8) self.pageSelectionColor = [self colorWithHex:0xE5E3D8];
     [self refreshDocumentTabs];
     self.pagesHeading.textColor = body;
     self.workspacePicker.contentTintColor = accent;
@@ -1658,7 +1674,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     BOOL rtl = [self documentIsRTL];
     self.editor.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
     self.editor.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    NSFont *font = rtl ? [NSFont fontWithName:@"AzarMehr-DS2" size:16] : [NSFont fontWithName:@"Cascadia Code" size:14];
+    NSFont *font = rtl ? [NSFont fontWithName:(self.themeMode == 7 ? @"Estedad" : @"AzarMehr-DS2") size:16] : [NSFont fontWithName:@"Cascadia Code" size:14];
     self.editor.font = font ?: (rtl ? [NSFont systemFontOfSize:16] : [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightRegular]);
 }
 
@@ -2262,6 +2278,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     BOOL featureDocument = [self isFeatureDocument];
     if (self.themeMode == 5) themeClass = @" notion-light";
     if (self.themeMode == 6) themeClass = @" clean";
+    if (self.themeMode == 7) themeClass = @" lavender";
+    if (self.themeMode == 8) themeClass = @" paper";
     NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
     NSString *affordanceCSS = @"body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;color:#00A693;background:#E6ECD8;font-weight:400;padding:3px 7px;border-radius:7px}.table-add-glyph{position:relative}.table-add-glyph::after{opacity:0;position:absolute;z-index:5;display:grid;place-items:center;pointer-events:none;font:400 15px/1 'Cascadia Mono Local','Cascadia Code',monospace;white-space:nowrap;border-radius:17px;transition:opacity 120ms ease}.add-column:hover .table-add-glyph::after{content:'Add a column';left:34px;top:-1px;height:30px;padding:0 15px}.add-row:hover .table-add-glyph::after{content:'Add a row';left:50%;top:34px;height:30px;padding:0 15px;transform:translateX(-50%)}body:not(.dark):not(.evening) .table-add-glyph::after{color:#00A693;background:#E6ECD8}.dark{background:#23212A!important;color:#D8D5E0!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#C5A6FF!important}.dark a{color:#B9A1FF!important}.dark code{background:#35313F!important;color:#F5F2FF!important}.dark blockquote{background:#2D2938!important;border-color:#8E47FF!important;color:#D8D5E0!important}.dark pre{background:#1F1D26!important;border-color:#464052!important;color:#D8D5E0!important}.dark th{background:#2D2938!important;color:#C5A6FF!important}.dark td,.dark th{border-color:#464052!important}.dark .table-add-glyph{background:#23212A;border-color:#464052;color:#B9A1FF}.dark .table-add-glyph::after{color:#B9A1FF;background:#2D2938}.evening{background:#191919!important;color:#EEEAE5!important}.evening h1,.evening h2,.evening h3,.evening h4{color:#DB7A56!important}.evening h1{font-size:48px;letter-spacing:-0.02em}.evening a{color:#DB7A56!important}.evening code{background:#292522!important;color:#F2EFEA!important}.evening blockquote{background:#211F1D!important;border-color:#DB7A56!important;color:#EEEAE5!important}.evening pre{background:#1C1B1A!important;border-color:#3A3531!important;color:#EEEAE5!important}.evening th{background:#24211F!important;color:#DB7A56!important}.evening td,.evening th{border-color:#3A3531!important}.evening .table-add-glyph{background:#191919;border-color:#3A3531;color:#DB7A56}.evening .table-add-glyph::after{color:#DB7A56;background:#24211F}[dir='rtl']{direction:rtl;text-align:right;font-family:'AzarMehr DS2','Tahoma',sans-serif}[dir='rtl'] code,[dir='rtl'] pre,[dir='rtl'] table,[dir='rtl'] .notion-table{direction:ltr;text-align:left}[dir='rtl'] .notion-table{font-family:'Inter Local',Inter,sans-serif}";
     affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 43px 35px 0}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];

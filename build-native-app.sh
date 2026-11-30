@@ -43,6 +43,7 @@ cp "$ROOT_DIR/Assets/Fraunces-Variable.ttf" "$APP_DIR/Contents/Resources/Fraunce
 cp "$ROOT_DIR/Assets/Fraunces-OFL.txt" "$APP_DIR/Contents/Resources/Fraunces-OFL.txt"
 cp "$ROOT_DIR/Assets/Inter-Variable.ttf" "$APP_DIR/Contents/Resources/Inter-Variable.ttf"
 cp "$ROOT_DIR/Assets/CascadiaCode-Regular.ttf" "$APP_DIR/Contents/Resources/CascadiaCode-Regular.ttf"
+cp "$ROOT_DIR/Assets/Estedad-Variable.ttf" "$ROOT_DIR/Assets/Estedad-OFL.txt" "$APP_DIR/Contents/Resources/"
 for font_file in "$ROOT_DIR"/Assets/AzarMehr-DS2-*.ttf; do
   cp "$font_file" "$APP_DIR/Contents/Resources/$(basename "$font_file")"
 done
@@ -89,8 +90,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.15</string>
-    <key>CFBundleVersion</key><string>86</string>
+    <key>CFBundleShortVersionString</key><string>1.3.16</string>
+    <key>CFBundleVersion</key><string>87</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>
