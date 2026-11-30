@@ -765,6 +765,31 @@
     return range.startContainer?.nodeType === Node.TEXT_NODE ? range : null;
   };
   const dismissSlashMenu = () => { slashMenu?.remove(); slashMenu = null; savedRange = null; };
+  const placeCaret = (target, atStart = false) => {
+    if (!target.childNodes.length) target.appendChild(document.createElement("br"));
+    document.body.focus({preventScroll:true});
+    const range = document.createRange();
+    if (target.firstChild?.nodeName === "BR") range.setStart(target, 0);
+    else {
+      range.selectNodeContents(target);
+      range.collapse(atStart);
+    }
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+  const exitCodeBlock = (code) => {
+    const wrapper = code.closest(".code-wrap");
+    const existing = wrapper.nextElementSibling;
+    if (existing?.matches("p,div:not([class])") && !existing.textContent.trim() && !existing.querySelector("img,table,hr")) {
+      placeCaret(existing,true);
+    } else {
+      const paragraph = document.createElement("p");
+      wrapper.after(paragraph);
+      placeCaret(paragraph,true);
+    }
+    selectionElement()?.scrollIntoView({block:"nearest"});
+  };
   const insertElement = (kind) => {
     if (!savedRange) return;
     const range = savedRange.cloneRange();
@@ -814,8 +839,11 @@
       element.dataset.codeLanguage = "Plain text";
       element.innerHTML = `<button contenteditable="false" class="copy-code">Copy</button><pre class="language-"></pre>`;
     }
-    if (blockNode && blockNode !== document.body && blockNode.parentElement) blockNode.after(element);
-    else range.insertNode(element);
+    if (blockNode && blockNode !== document.body && blockNode.parentElement) {
+      if (element.matches("h1,h2,h3,h4") && blockNode.matches("p,div:not([class]),h1,h2,h3,h4") &&
+          !blockNode.textContent.trim() && !blockNode.querySelector("img,hr,table")) blockNode.replaceWith(element);
+      else blockNode.after(element);
+    } else range.insertNode(element);
     if (element.matches(".code-wrap")) installCodeLanguageMenu(element.querySelector("pre"));
     let target = element.querySelector?.("li,a,pre,td") || element;
     if (kind === "divider") {
@@ -824,13 +852,8 @@
       element.after(paragraph);
       target = paragraph;
     }
-    const next = document.createRange();
-    next.selectNodeContents(target);
-    next.collapse(false);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(next);
     dismissSlashMenu();
+    placeCaret(target);
     if (kind === "mermaid") { renderMermaidBlocks(); installDiagramControls(); document.dispatchEvent(new Event('agentmd-diagrams-created')); }
     sync();
   };
@@ -860,7 +883,8 @@
     slashMenu.style.maxHeight = `${Math.max(32, window.innerHeight - top - 8)}px`;
   };
   const checkSlash = () => {
-    if (!editable() || document.body.classList.contains("gherkin-preview")) return dismissSlashMenu();
+    if (!editable() || document.body.classList.contains("gherkin-preview") ||
+        selectionElement()?.closest("pre,code,.code-wrap")) return dismissSlashMenu();
     const range = selectionRange();
     if (!range) return dismissSlashMenu();
     const before = range.startContainer.nodeValue.slice(0, range.startOffset);
@@ -947,7 +971,14 @@
     document.execCommand('insertLineBreak');
   });
   document.body.addEventListener('keydown',event=>{
-    if(!slashMenu || event.isComposing)return;
+    if (event.isComposing) return;
+    const code = selectionElement()?.closest(".code-wrap pre");
+    if (editable() && code && event.key === "Enter" && event.metaKey) {
+      event.preventDefault();
+      exitCodeBlock(code);
+      return;
+    }
+    if (!slashMenu) return;
     const buttons=[...slashMenu.querySelectorAll('button')];
     if(!buttons.length)return;
     if(event.key==='Enter'){event.preventDefault();(slashMenu.contains(document.activeElement)?document.activeElement:buttons[0]).click();}
@@ -957,6 +988,16 @@
     }
   });
   document.body.addEventListener("keyup", (event) => { if (event.key === "Escape") dismissSlashMenu(); else if(!slashMenu?.contains(document.activeElement)) checkSlash(); });
+  document.body.addEventListener("mousedown", (event) => {
+    if (!editable() || event.target !== document.body || event.button !== 0) return;
+    const code = [...document.querySelectorAll(".code-wrap")].at(-1);
+    const last = [...document.body.children].filter(node => !node.matches("script,style,link,.slash-command-menu")).at(-1);
+    if (code !== last || !code || event.clientY <= code.getBoundingClientRect().bottom) return;
+    const pre = code.querySelector("pre:not([hidden])");
+    if (!pre) return;
+    event.preventDefault();
+    exitCodeBlock(pre);
+  });
   document.body.addEventListener("click", (event) => {
     if (slashMenu && !event.target.closest(".slash-command-menu")) dismissSlashMenu();
     const link=event.target.closest('a');

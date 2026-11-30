@@ -26,7 +26,31 @@ final class NoteTab: ObservableObject, Identifiable {
     }
 }
 
+enum NoteDirection: Int, CaseIterable {
+    case auto, rtl, ltr
+
+    var label: String {
+        switch self {
+        case .auto: return "Auto"
+        case .rtl: return "RTL"
+        case .ltr: return "LTR"
+        }
+    }
+
+    func isRTL(_ text: String) -> Bool {
+        switch self {
+        case .rtl: return true
+        case .ltr: return false
+        case .auto:
+            return text.range(of:"[\\p{Arabic}\\p{Hebrew}]",options:.regularExpression) != nil
+        }
+    }
+}
+
 final class Desk: ObservableObject {
+    @Published var direction = NoteDirection(rawValue:UserDefaults.standard.integer(forKey:"noteDirection")) ?? .auto {
+        didSet { UserDefaults.standard.set(direction.rawValue,forKey:"noteDirection") }
+    }
     @Published var naming = false
     @Published var filename = ""
     @Published var nameError = ""

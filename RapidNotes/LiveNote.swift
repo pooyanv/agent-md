@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 struct LiveNote: NSViewRepresentable {
-    let desk: Desk
+    @ObservedObject var desk: Desk
     @ObservedObject var tab: NoteTab
     let theme: Int
 
@@ -11,6 +11,7 @@ struct LiveNote: NSViewRepresentable {
         var tab: NoteTab?
         var loadedFile: URL?
         var renderedText = ""
+        var rtl: Bool?
         init(desk:Desk, tab:NoteTab) { self.desk = desk; self.tab = tab }
 
         func userContentController(_ userContentController:WKUserContentController, didReceive message:WKScriptMessage) {
@@ -69,13 +70,22 @@ struct LiveNote: NSViewRepresentable {
     func updateNSView(_ web:WKWebView, context:Context) {
         guard let file = tab.file else { return }
         let coordinator = context.coordinator
-        guard coordinator.loadedFile != file || coordinator.renderedText != tab.text else { return }
+        let rtl = desk.direction.isRTL(tab.text)
+        guard coordinator.loadedFile != file || coordinator.renderedText != tab.text else {
+            if coordinator.rtl != rtl {
+                coordinator.rtl = rtl
+                let direction = rtl ? "rtl" : "ltr"
+                let language = rtl ? "fa" : "en"
+                web.evaluateJavaScript("document.body.dir='\(direction)';document.body.lang='\(language)';",completionHandler:nil)
+            }
+            return
+        }
         do {
             let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             let appBundle = Bundle(url:app)
             let executable = app.appendingPathComponent("Contents/MacOS/" + (appBundle?.object(forInfoDictionaryKey:"CFBundleExecutable") as? String ?? "AgentMD"))
             let resources = app.appendingPathComponent("Contents/Resources",isDirectory:true)
-            let request = try JSONSerialization.data(withJSONObject:["markdown":tab.text,"path":file.path,"theme":theme])
+            let request = try JSONSerialization.data(withJSONObject:["markdown":tab.text,"path":file.path,"theme":theme,"direction":rtl ? 1 : 2])
             let process = Process()
             process.executableURL = executable
             process.arguments = ["--render-rapid-markdown"]
@@ -113,6 +123,7 @@ struct LiveNote: NSViewRepresentable {
             }
             coordinator.loadedFile = file
             coordinator.renderedText = tab.text
+            coordinator.rtl = rtl
             web.loadHTMLString(document,baseURL:resources)
         } catch {
             coordinator.loadedFile = file

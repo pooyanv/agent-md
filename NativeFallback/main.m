@@ -484,7 +484,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     NSTextField *directionLabel = [self label:@"Text" size:11 weight:NSFontWeightRegular];
     [tools addArrangedSubview:directionLabel];
     self.directionPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    [self.directionPopup addItemsWithTitles:@[@"Auto", @"Persian · فارسی", @"Arabic · العربية", @"English · LTR"]];
+    [self.directionPopup addItemsWithTitles:@[@"Auto", @"RTL", @"LTR"]];
     self.directionPopup.target = self;
     self.directionPopup.action = @selector(changeDirection:);
     self.directionPopup.accessibilityLabel = @"Document language and direction";
@@ -1642,14 +1642,13 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 }
 
 - (BOOL)documentIsRTL {
-    if (self.directionMode == 1 || self.directionMode == 2) return YES;
-    if (self.directionMode == 3) return NO;
+    if (self.directionMode == 1) return YES;
+    if (self.directionMode == 2) return NO;
     return [self.editor.string rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\u0600\u0601\u0602\u0603\u0604\u0605\u0606\u0607\u0608\u0609\u060A\u060B\u060C\u060D\u060E\u060F\u0610\u0611\u0612\u0613\u0614\u0615\u0616\u0617\u0618\u0619\u061A\u061B\u061C\u061D\u061E\u061F\u0620\u0621\u0622\u0623\u0624\u0625\u0626\u0627\u0628\u0629\u062A\u062B\u062C\u062D\u062E\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0639\u063A\u063B\u063C\u063D\u063E\u063F\u0640\u0641\u0642\u0643\u0644\u0645\u0646\u0647\u0648\u0649\u064A\u067E\u0686\u0698\u06AF\u06CC\u06F0\u06F9"]].location != NSNotFound;
 }
 
 - (NSString *)documentLanguage {
     if (self.directionMode == 1) return @"fa";
-    if (self.directionMode == 2) return @"ar";
     return [self documentIsRTL] ? @"fa" : @"en";
 }
 
@@ -2569,6 +2568,7 @@ int main(int argc, const char *argv[]) {
             delegate.editor.string = request[@"markdown"];
             delegate.fileURL = [NSURL fileURLWithPath:request[@"path"] ?: @"/Untitled.md"];
             delegate.themeMode = [request[@"theme"] integerValue];
+            delegate.directionMode = [request[@"direction"] integerValue];
             delegate.darkMode = delegate.themeMode == 1 || delegate.themeMode == 3 || delegate.themeMode == 4;
             delegate.modernNavigation = YES;
             NSString *html = [delegate previewDocument:[delegate previewHTMLForMode:2] mode:2 generation:1];

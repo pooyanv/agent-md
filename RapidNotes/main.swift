@@ -61,6 +61,11 @@ struct Shelf: View {
                     Button { desk.note(); field = true } label: { Label("Add note",systemImage:"plus") }.disabled(desk.stamp != nil)
                 }
                 Spacer(minLength:4)
+                Picker("Text direction",selection:$desk.direction) {
+                    ForEach(NoteDirection.allCases,id:\.self) { direction in
+                        Text(direction.label).tag(direction)
+                    }
+                }.labelsHidden().fixedSize().accessibilityLabel("Text direction")
                 Toggle("System sound",isOn:$desk.system).toggleStyle(.switch).controlSize(.small).disabled(desk.capturing || desk.busy)
             }.padding(.horizontal,16).frame(height:44)
             if desk.capturing, let stamp = desk.stamp {

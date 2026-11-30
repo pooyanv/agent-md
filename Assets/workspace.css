@@ -714,3 +714,26 @@ a[data-phosphor="bold"]::before{font-family:Phosphor-Bold}
 a[data-phosphor="fill"]::before{font-family:Phosphor-Fill}
 a[data-phosphor="duotone"]::before{font-family:Phosphor-Duotone;opacity:.2}
 a[data-phosphor="duotone"]::after{content:attr(data-icon-second);font-family:Phosphor-Duotone;color:var(--ph-color);margin-inline-start:-1.35em;margin-inline-end:.35em}
+
+/* Keep the code surface and line numbers inside a single frame. */
+body .code-wrap:has(pre[class]) {
+  direction: ltr;
+  text-align: left;
+  background: var(--code-surface) !important;
+  overflow: hidden;
+}
+body .code-wrap > pre[class] {
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  outline: none;
+}
+body .code-wrap[data-code-lines]::after {
+  direction: ltr;
+  padding-inline-end: 5px;
+}
+
+body.live-editor {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding-bottom: max(40px, 2.5em);
+}

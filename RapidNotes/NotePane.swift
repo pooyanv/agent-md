@@ -54,7 +54,7 @@ struct NotePane: View {
 }
 
 struct NoteEditor: NSViewRepresentable {
-    let desk: Desk
+    @ObservedObject var desk: Desk
     @ObservedObject var tab: NoteTab
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -115,6 +115,9 @@ struct NoteEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? EditorView else { return }
         if editor.string != tab.text { editor.string = tab.text }
+        let rtl = desk.direction.isRTL(tab.text)
+        editor.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+        editor.alignment = rtl ? .right : .left
         if context.coordinator.focusRequest != tab.focusRequest {
             context.coordinator.focusRequest = tab.focusRequest
             guard desk.activeTab === tab else { return }
