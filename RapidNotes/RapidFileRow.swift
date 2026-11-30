@@ -9,25 +9,42 @@ final class PickerState: ObservableObject { @Published var choosing = false }
 struct RenameLabel: View {
     @ObservedObject var desk: Desk
     let file: URL
+    var openInTab: (() -> Void)? = nil
+    var hideShelf: (() -> Void)? = nil
     let select: () -> Void
     @StateObject private var state = RenameState()
     @FocusState private var focused: Bool
+    private func beginRename() {
+        state.value = file.deletingPathExtension().lastPathComponent
+        state.editing = true
+    }
+
     var body: some View {
         Group {
             if state.editing {
                 TextField("File name",text:$state.value)
                     .focused($focused)
+                    .onAppear { focused = true }
                     .onSubmit { if desk.rename(file,to:state.value) { state.editing = false } }
                     .onExitCommand { state.editing = false }
             } else {
                 Text(file.deletingPathExtension().lastPathComponent).lineLimit(1)
                     .contentShape(Rectangle())
                     .onTapGesture(count:2) {
-                        state.value = file.deletingPathExtension().lastPathComponent
-                        state.editing = true
-                        focused = true
+                        if let openInTab { openInTab() } else { beginRename() }
                     }
                     .onTapGesture { select() }
+                    .contextMenu {
+                        if let openInTab {
+                            Button("Open in New Tab",action:openInTab)
+                            Button("Rename",action:beginRename)
+                            if let hideShelf {
+                                Button("Open in Agent MD") { desk.openInAgentMD(file,didOpen:hideShelf) }
+                                Divider()
+                                Button("Move to Trash",role:.destructive) { desk.moveToTrash(file) }
+                            }
+                        }
+                    }
             }
         }
     }
@@ -37,6 +54,7 @@ struct RapidFileRow: View {
     @ObservedObject var desk: Desk
     let file: URL
     let accent: Color
+    let hideShelf: () -> Void
     @StateObject private var picker = PickerState()
     var body: some View {
         HStack(spacing:6) {
@@ -47,7 +65,9 @@ struct RapidFileRow: View {
                     IconPicker { icon in desk.setIcon(icon.isEmpty ? nil : icon,for:file); picker.choosing = false }
                         .frame(width:410,height:370)
                 }
-            RenameLabel(desk:desk,file:file) { desk.open(file) }
+            RenameLabel(desk:desk,file:file,openInTab:{ desk.openDroppedFiles([file]) },hideShelf:hideShelf) {
+                desk.open(file)
+            }
                 .frame(maxWidth:.infinity,alignment:.leading)
         }.onDrag { NSItemProvider(object:file as NSURL) }
             .padding(6).background(file == desk.page ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))

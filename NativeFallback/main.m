@@ -2327,7 +2327,14 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
         else if ([line hasPrefix:@"### "]) [html appendFormat:@"<h3>%@</h3>", [self inlineHTML:[line substringFromIndex:4]]];
         else if ([line hasPrefix:@"## "]) [html appendFormat:@"<h2>%@</h2>", [self inlineHTML:[line substringFromIndex:3]]];
         else if ([line hasPrefix:@"# "]) [html appendFormat:@"<h1>%@</h1>", [self inlineHTML:[line substringFromIndex:2]]];
-        else if ([line hasPrefix:@"> "]) [html appendFormat:@"<blockquote>%@</blockquote>", [self inlineHTML:[line substringFromIndex:2]]];
+        else if ([line hasPrefix:@"> "]) {
+            [html appendString:@"<blockquote>"];
+            [html appendString:[self inlineHTML:[line substringFromIndex:2]]];
+            while (lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"> "]) {
+                [html appendFormat:@"<br>%@", [self inlineHTML:[lines[++lineIndex] substringFromIndex:2]]];
+            }
+            [html appendString:@"</blockquote>"];
+        }
         else if ([line hasPrefix:@"- [ ] "]) [html appendFormat:@"<ul class='task-list'><li><input type='checkbox' disabled><span>%@</span></li></ul>", [self inlineHTML:[line substringFromIndex:6]]];
         else if ([line hasPrefix:@"- [x] "] || [line hasPrefix:@"- [X] "]) [html appendFormat:@"<ul class='task-list'><li><input type='checkbox' checked disabled><span>%@</span></li></ul>", [self inlineHTML:[line substringFromIndex:6]]];
         else if ([line hasPrefix:@"- "]) [html appendFormat:@"<li>%@</li>", [self inlineHTML:[line substringFromIndex:2]]];

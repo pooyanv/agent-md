@@ -61,13 +61,7 @@ struct Shelf: View {
                     Button { desk.note(); field = true } label: { Label("Add note",systemImage:"plus") }.disabled(desk.stamp != nil)
                 }
                 Spacer(minLength:4)
-                NoteDropTarget(desk:desk)
-                    .frame(width:110,height:26)
-                Picker("Text direction",selection:$desk.direction) {
-                    ForEach(NoteDirection.allCases,id:\.self) { direction in
-                        Text(direction.label).tag(direction)
-                    }
-                }.labelsHidden().fixedSize().accessibilityLabel("Text direction")
+                TabDirectionPicker(tab:desk.activeTab).id(desk.activeTab.id)
                 Toggle("System sound",isOn:$desk.system).toggleStyle(.switch).controlSize(.small).disabled(desk.capturing || desk.busy)
             }.padding(.horizontal,16).frame(height:44)
             if desk.capturing, let stamp = desk.stamp {
@@ -99,7 +93,7 @@ struct Shelf: View {
                             if !desk.nameError.isEmpty { Text(desk.nameError).font(.caption).foregroundStyle(.red) }
                         }
                         ScrollView { LazyVStack(alignment:.leading,spacing:3) { ForEach(desk.files,id:\.self) { file in
-                            RapidFileRow(desk:desk, file:file, accent:accent)
+                            RapidFileRow(desk:desk, file:file, accent:accent, hideShelf:hide)
                         } } }
                     }.padding(12).frame(minWidth:170,idealWidth:225,maxWidth:330)
                     HSplitView {
@@ -108,6 +102,7 @@ struct Shelf: View {
                                 .frame(minWidth:140, maxWidth:.infinity, maxHeight:.infinity)
                         }
                     }.frame(minWidth:140, maxWidth:.infinity)
+                    .modifier(NoteTabDrop(desk:desk))
                 }.frame(maxHeight:.infinity)
                 NoteHeightHandle(desk:desk)
                     .frame(height:11)

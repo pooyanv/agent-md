@@ -53,6 +53,18 @@ struct NotePane: View {
     }
 }
 
+struct TabDirectionPicker: View {
+    @ObservedObject var tab: NoteTab
+
+    var body: some View {
+        Picker("Text direction for current tab",selection:$tab.direction) {
+            ForEach(NoteDirection.allCases,id:\.self) { direction in
+                Text(direction.label).tag(direction)
+            }
+        }.labelsHidden().fixedSize().accessibilityLabel("Text direction for current tab")
+    }
+}
+
 struct NoteEditor: NSViewRepresentable {
     @ObservedObject var desk: Desk
     @ObservedObject var tab: NoteTab
@@ -115,7 +127,7 @@ struct NoteEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? EditorView else { return }
         if editor.string != tab.text { editor.string = tab.text }
-        let rtl = desk.direction.isRTL(tab.text)
+        let rtl = tab.direction.isRTL(tab.text)
         editor.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
         editor.alignment = rtl ? .right : .left
         if context.coordinator.focusRequest != tab.focusRequest {

@@ -78,7 +78,7 @@ struct LiveNote: NSViewRepresentable {
     func updateNSView(_ web:WKWebView, context:Context) {
         guard let file = tab.file else { return }
         let coordinator = context.coordinator
-        let rtl = desk.direction.isRTL(tab.text)
+        let rtl = tab.direction.isRTL(tab.text)
         guard coordinator.loadedFile != file || coordinator.renderedText != tab.text else {
             if coordinator.rtl != rtl {
                 coordinator.rtl = rtl

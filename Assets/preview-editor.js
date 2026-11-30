@@ -427,7 +427,7 @@
     if (node.tagName === "H2") return `## ${value}`;
     if (node.tagName === "H3") return `### ${value}`;
     if (node.tagName === "H4") return `#### ${value}`;
-    if (node.tagName === "BLOCKQUOTE") return value.split("\n").map((line) => `> ${line}`).join("\n");
+    if (node.tagName === "BLOCKQUOTE") return value ? value.split("\n").map((line) => `> ${line}`).join("\n") : "";
     if (node.tagName === "LI") {
       const checked = node.querySelector('input[type="checkbox"]')?.checked || value.startsWith("☑");
       const clean = value.replace(/^[☐☑]\s*/, "");
@@ -784,8 +784,9 @@
     selection.removeAllRanges();
     selection.addRange(range);
   };
-  const exitCodeBlock = (code) => {
-    const wrapper = code.closest(".code-wrap");
+  const escapableBlocks = ".code-wrap,blockquote,.notion-table,table,.mermaid-block,.gherkin-block";
+  const exitBlock = (wrapper) => {
+    if (wrapper.matches("table") && wrapper.closest(".notion-table")) wrapper = wrapper.closest(".notion-table");
     const existing = wrapper.nextElementSibling;
     if (existing?.matches("p,div:not([class])") && !existing.textContent.trim() && !existing.querySelector("img,table,hr")) {
       placeCaret(existing,true);
@@ -796,7 +797,7 @@
     }
     selectionElement()?.scrollIntoView({block:"nearest"});
   };
-  const insertElement = (kind) => {
+  const insertElement = (kind, language = "") => {
     if (!savedRange) return;
     const range = savedRange.cloneRange();
     const node = range.startContainer;
@@ -816,8 +817,8 @@
     let element;
     if (/^h[1-4]$/.test(kind)) {
       element = document.createElement(kind);
-    } else if (kind === "bulleted" || kind === "task") {
-      const list = document.createElement("ul");
+    } else if (kind === "bulleted" || kind === "numbered" || kind === "task") {
+      const list = document.createElement(kind === "numbered" ? "ol" : "ul");
       if (kind === "task") list.className = "task-list";
       const item = document.createElement("li");
       if (kind === "task") item.textContent = "☐ ";
@@ -832,7 +833,6 @@
       element.innerHTML = `<a href="https://">link text</a>`;
     } else if (kind === "callout") {
       element = document.createElement("blockquote");
-      element.textContent = "Note";
     } else if (kind === "divider") {
       element = document.createElement("hr");
       element.className = "markdown-divider";
@@ -842,11 +842,12 @@
     } else {
       element = document.createElement("div");
       element.className = "code-wrap";
-      element.dataset.codeLanguage = "Plain text";
-      element.innerHTML = `<button contenteditable="false" class="copy-code">Copy</button><pre class="language-"></pre>`;
+      element.dataset.codeLanguage = codeLanguages[language] || "Plain text";
+      element.innerHTML = `<button contenteditable="false" class="copy-code" aria-label="Copy code">Copy</button><pre spellcheck="false"></pre>`;
+      element.querySelector("pre").classList.add("language-" + language);
     }
     if (blockNode && blockNode !== document.body && blockNode.parentElement) {
-      if (element.matches("h1,h2,h3,h4") && blockNode.matches("p,div:not([class]),h1,h2,h3,h4") &&
+      if (element.matches("h1,h2,h3,h4,.code-wrap,blockquote,ul,ol") && blockNode.matches("p,div:not([class]),h1,h2,h3,h4") &&
           !blockNode.textContent.trim() && !blockNode.querySelector("img,hr,table")) blockNode.replaceWith(element);
       else blockNode.after(element);
     } else range.insertNode(element);
@@ -935,58 +936,38 @@
     }
     if (event.inputType === "insertText" && event.data === " " && entireBlock) {
       const headings = before.match(/^(#{1,4})$/);
-      if (headings || /^[-*+]$/.test(before) || /^\d+[.)]$/.test(before) || before === ">") {
+      const kind = headings ? "h" + headings[1].length :
+        before === ">" ? "callout" :
+        /^[-*+]$/.test(before) ? "bulleted" :
+        /^\d+[.)]$/.test(before) ? "numbered" : null;
+      if (kind) {
         event.preventDefault();
-        if (container === document.body) {
-          const paragraph = document.createElement("p");
-          node.before(paragraph);
-          paragraph.appendChild(node);
-          container = paragraph;
-        }
-        const range = document.createRange();
-        range.selectNodeContents(container);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        document.execCommand("delete");
-        if (headings) document.execCommand("formatBlock", false, "h" + headings[1].length);
-        else if (before === ">") document.execCommand("formatBlock", false, "blockquote");
-        else document.execCommand(/^\d/.test(before) ? "insertOrderedList" : "insertUnorderedList");
-        sync();
+        savedRange = selection.getRangeAt(0).cloneRange();
+        savedSlashLength = before.length;
+        insertElement(kind);
         return;
       }
     }
     if (event.inputType === "insertParagraph" && /^```[a-z0-9_-]*$/i.test(before) && entireBlock) {
       event.preventDefault();
-      const language = before.slice(3).toLowerCase();
-      const wrapper = document.createElement("div");
-      wrapper.className = "code-wrap";
-      wrapper.innerHTML = '<button contenteditable="false" class="copy-code">Copy</button><pre spellcheck="false"></pre>';
-      const pre = wrapper.querySelector("pre");
-      if (language) pre.classList.add("language-" + language);
-      if (container === document.body) node.replaceWith(wrapper);
-      else container.replaceWith(wrapper);
-      installCodeLanguageMenu(pre);
-      const range = document.createRange();
-      range.selectNodeContents(pre);
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      sync();
+      savedRange = selection.getRangeAt(0).cloneRange();
+      savedSlashLength = before.length;
+      insertElement("code", before.slice(3).toLowerCase());
     }
   });
   document.body.addEventListener('beforeinput', event => {
     if (event.defaultPrevented || event.inputType !== 'insertParagraph' || !event.cancelable || event.isComposing) return;
-    const code = selectionElement()?.closest('.code-wrap pre');
-    if (!code?.isContentEditable) return;
+    const block = selectionElement()?.closest(".code-wrap pre,blockquote");
+    if (!block?.isContentEditable) return;
     event.preventDefault();
     document.execCommand('insertLineBreak');
   });
   document.body.addEventListener('keydown',event=>{
     if (event.isComposing) return;
-    const code = selectionElement()?.closest(".code-wrap pre");
-    if (editable() && code && event.key === "Enter" && event.metaKey) {
+    const block = selectionElement()?.closest(escapableBlocks);
+    if (editable() && block && event.key === "Enter" && event.metaKey) {
       event.preventDefault();
-      exitCodeBlock(code);
+      exitBlock(block);
       return;
     }
     if (!slashMenu) return;
@@ -1001,13 +982,12 @@
   document.body.addEventListener("keyup", (event) => { if (event.key === "Escape") dismissSlashMenu(); else if(!slashMenu?.contains(document.activeElement)) checkSlash(); });
   document.body.addEventListener("mousedown", (event) => {
     if (!editable() || event.target !== document.body || event.button !== 0) return;
-    const code = [...document.querySelectorAll(".code-wrap")].at(-1);
-    const last = [...document.body.children].filter(node => !node.matches("script,style,link,.slash-command-menu")).at(-1);
-    if (code !== last || !code || event.clientY <= code.getBoundingClientRect().bottom) return;
-    const pre = code.querySelector("pre:not([hidden])");
-    if (!pre) return;
+    const previous = [...document.body.children].reverse().find(node =>
+      !node.matches("script,style,link,.slash-command-menu") && node.getBoundingClientRect().bottom <= event.clientY
+    );
+    if (!previous?.matches(escapableBlocks)) return;
     event.preventDefault();
-    exitCodeBlock(pre);
+    exitBlock(previous);
   });
   document.body.addEventListener("click", (event) => {
     if (slashMenu && !event.target.closest(".slash-command-menu")) dismissSlashMenu();

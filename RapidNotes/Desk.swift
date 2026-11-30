@@ -15,6 +15,7 @@ final class NoteTab: ObservableObject, Identifiable {
     @Published var file: URL?
     @Published var text = ""
     @Published var preview = false
+    @Published var direction: NoteDirection = .auto
     @Published var focusRequest = UUID()
     var savedText = ""
     var pendingSave: DispatchWorkItem?
@@ -48,9 +49,6 @@ enum NoteDirection: Int, CaseIterable {
 }
 
 final class Desk: ObservableObject {
-    @Published var direction = NoteDirection(rawValue:UserDefaults.standard.integer(forKey:"noteDirection")) ?? .auto {
-        didSet { UserDefaults.standard.set(direction.rawValue,forKey:"noteDirection") }
-    }
     @Published var naming = false
     @Published var filename = ""
     @Published var nameError = ""
@@ -227,7 +225,12 @@ final class Desk: ObservableObject {
         }
     }
     func openInAgentMD(_ tab: NoteTab, didOpen: @escaping () -> Void) {
-        guard save(tab), let file = tab.file else { return }
+        guard let file = tab.file else { return }
+        openInAgentMD(file, didOpen:didOpen)
+    }
+
+    func openInAgentMD(_ file: URL, didOpen: @escaping () -> Void) {
+        if let tab = tabs.first(where: { $0.file == file.standardizedFileURL }), !save(tab) { return }
         let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         NSWorkspace.shared.open([file], withApplicationAt:app, configuration:.init()) { [weak self] _, error in
             DispatchQueue.main.async {
@@ -262,6 +265,25 @@ final class Desk: ObservableObject {
         defaults.synchronize()
         iconRevision += 1
     }
+    func moveToTrash(_ file: URL) {
+        let alert = NSAlert()
+        alert.messageText = "Move this note to Trash?"
+        alert.informativeText = file.lastPathComponent
+        alert.addButton(withTitle:"Cancel")
+        alert.addButton(withTitle:"Move to Trash")
+        alert.window.level = .modalPanel
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+
+        let openTab = tabs.first { $0.file == file.standardizedFileURL }
+        if let openTab, !save(openTab) || openTab.file != file.standardizedFileURL { return }
+        do {
+            try fm.trashItem(at:file,resultingItemURL:nil)
+            if let openTab { closeTab(openTab) }
+            files.removeAll { $0 == file }
+            scan()
+        } catch { report(error) }
+    }
+
     func rename(_ url: URL, to raw: String) -> Bool {
         let name = raw.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !name.isEmpty, !name.hasPrefix("."), name.rangeOfCharacter(from:CharacterSet(charactersIn:"/:\n\r")) == nil else {

@@ -737,3 +737,11 @@ body.live-editor {
   min-height: 100vh;
   padding-bottom: max(40px, 2.5em);
 }
+
+body:not(.dark):not(.evening) blockquote {
+  display: block;
+}
+body:not(.dark):not(.evening) blockquote::before {
+  display: inline-block;
+  margin-inline-end: .6em;
+}
