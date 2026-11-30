@@ -241,7 +241,7 @@
   };
   const text = (node) => node.textContent.replace(/\u00a0/g, " ").trim();
   const inline = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+    if (node.nodeType === Node.TEXT_NODE) return node.parentElement?.matches("[data-agentmd-caret]") ? node.nodeValue.replaceAll("\u200b", "") : node.nodeValue;
     const value = [...node.childNodes].map(inline).join("");
     if (node.tagName === "IMG") return `![${node.getAttribute("alt") || "image"}](${node.dataset.markdownSrc || node.getAttribute("src") || ""})`;
     if (node.tagName === "A") return `[${value}](${node.dataset.markdownHref || node.getAttribute("href") || ""})`;
@@ -894,7 +894,7 @@
       selection.removeAllRanges();
       selection.addRange(range);
       event.preventDefault();
-      document.execCommand("insertHTML", false, event.data === "`" ? `<code>${escapeHTML(text)}</code>` : `<strong>${escapeHTML(text)}</strong>`);
+      document.execCommand("insertHTML", false, event.data === "`" ? `<code>${escapeHTML(text)}</code><span data-agentmd-caret>&#8203;</span>` : `<strong>${escapeHTML(text)}</strong><span data-agentmd-caret>&#8203;</span>`);
       sync();
       return;
     }
