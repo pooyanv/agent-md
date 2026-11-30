@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F9F8F3">
+  <meta name="description" content="Use Agent MD online to open, edit, preview, and download Markdown and Gherkin .feature files in your browser. No signup and no file upload.">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Agent MD Online Tool | Edit and Read Markdown">
+  <meta property="og:description" content="A full-page workspace for Markdown and Gherkin .feature files. Open local files without uploading them.">
+  <meta property="og:image" content="./assets/AgentMD-icon.png">
+  <title>Agent MD Online Tool | Markdown and Gherkin Feature Editor</title>
+  <link rel="icon" type="image/png" href="./assets/AgentMD-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./tool.css">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"WebApplication","name":"Agent MD Online Tool","applicationCategory":"ProductivityApplication","description":"A free online editor for Markdown and Gherkin feature files with local file opening, live preview, Reading mode, and three themes.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <script src="./app.js" defer></script>
+</head>
+<body class="tool-page" data-theme="housh">
+  <a class="skip-link" href="#source">Skip to document editor</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="./index.html" aria-label="Agent MD website">
+        <img src="./assets/AgentMD-icon.png" width="32" height="32" alt="">
+        <span>Agent MD</span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="./index.html">Home</a>
+        <a class="nav-optional" href="./index.html#features">Features</a>
+      </nav>
+      <div class="site-theme">
+        <label for="site-theme-select">Theme</label>
+        <select id="site-theme-select" data-theme-select aria-label="Website theme">
+          <option value="housh">Housh UI</option>
+          <option value="dreams">Deep Dreams</option>
+          <option value="khesht">Khesht</option>
+        </select>
+      </div>
+      <a class="header-download" href="./downloads/AgentMD.dmg" download="AgentMD.dmg">Get the Mac app <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="tool-main" id="tool">
+    <div class="tool-intro">
+      <div>
+        <p class="section-kicker">THE ONLINE TOOL</p>
+        <h1>Markdown, with room to work.</h1>
+      </div>
+      <p>Open a local Markdown or .feature file, or start from the sample. Edit beside the preview, switch to Reading mode, then download your file. Files stay in this browser tab.</p>
+    </div>
+
+    <div class="web-app" id="web-app" aria-label="Agent MD browser editor">
+      <div class="web-app__topbar">
+        <div class="web-app__identity">
+          <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <label class="filename-label" for="filename">File name</label>
+          <input id="filename" class="filename-input" value="Welcome.md" spellcheck="false" aria-label="Document file name">
+          <span id="file-status" class="file-status">Sample document</span>
+        </div>
+        <div class="web-app__actions">
+          <button type="button" class="toolbar-button" id="new-file">New</button>
+          <button type="button" class="toolbar-button" id="open-file">Open</button>
+          <button type="button" class="toolbar-button toolbar-button--strong" id="save-file">Download .md</button>
+          <input type="file" id="file-input" accept=".md,.markdown,.feature,text/markdown,text/plain" hidden>
+        </div>
+      </div>
+      <div class="web-app__subbar">
+        <div class="mode-switch" role="group" aria-label="Document mode">
+          <button type="button" id="mode-editing" class="is-active" aria-pressed="true">Editing</button>
+          <button type="button" id="mode-reading" aria-pressed="false">Reading</button>
+        </div>
+        <div class="web-app__settings">
+          <label for="theme-select">Theme</label>
+          <select id="theme-select" data-theme-select aria-label="Editor theme">
+            <option value="housh">Housh UI</option>
+            <option value="dreams">Deep Dreams</option>
+            <option value="khesht">Khesht</option>
+          </select>
+          <span id="word-count" class="word-count">0 words</span>
+        </div>
+      </div>
+      <div class="web-app__panes" id="drop-zone">
+        <div class="source-pane" id="source-pane">
+          <div class="pane-label"><span>Markdown</span><span>Source</span></div>
+          <textarea id="source" aria-label="Markdown source editor" spellcheck="false"></textarea>
+        </div>
+        <div class="render-pane" id="render-pane">
+          <div class="pane-label"><span>Preview</span><span>Rendered</span></div>
+          <article id="rendered-document" class="rendered-document" aria-label="Rendered Markdown preview"></article>
+        </div>
+        <div id="drop-overlay" class="drop-overlay" aria-hidden="true">Drop a Markdown or .feature file to open it</div>
+      </div>
+      <div class="web-app__footer"><span>Your source file stays plain text.</span><span>Tip: drag a .md or .feature file into this window</span></div>
+    </div>
+    <p class="tool-note">The online tool downloads a copy. It does not autosave or provide recovery history. Download before you close the tab. For native file controls and recovery history, <a href="./downloads/AgentMD.dmg" download="AgentMD.dmg">get the Mac app</a>.</p>
+    <dialog class="discard-dialog" id="discard-dialog" aria-labelledby="discard-title">
+      <form method="dialog">
+        <h2 id="discard-title">Discard undownloaded edits?</h2>
+        <p>Download a copy first if you want to keep your changes.</p>
+        <div class="discard-dialog__actions">
+          <button type="submit" value="cancel" autofocus>Keep editing</button>
+          <button type="submit" value="discard">Discard edits</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

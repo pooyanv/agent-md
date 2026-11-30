@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F9F8F3">
+  <meta name="description" content="Agent MD is a free, under-3-MB macOS and online editor for Markdown and Gherkin .feature files. Open local files, edit beside a live preview, and read without a signup.">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Agent MD | A calm place for Markdown">
+  <meta property="og:description" content="Open, edit, and read AI-agent Markdown and Gherkin .feature files. Free forever, under 3 MB on macOS, and no signup.">
+  <meta property="og:image" content="./assets/AgentMD-icon.png">
+  <title>Agent MD | Markdown Editor for AI Agent Files, Mac and Online</title>
+  <link rel="icon" type="image/png" href="./assets/AgentMD-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Agent MD","applicationCategory":"ProductivityApplication","operatingSystem":"macOS","description":"A lightweight Markdown and Gherkin .feature reader and editor with a live preview, Mermaid diagrams, three themes, and local file support.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <script src="./app.js" defer></script>
+</head>
+<body data-theme="housh">
+  <a class="skip-link" href="#workspace">Skip to live editor</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="#top" aria-label="Agent MD home">
+        <img src="./assets/AgentMD-icon.png" width="32" height="32" alt="">
+        <span>Agent MD</span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a class="nav-optional" href="#workspace">Try it</a>
+        <a class="nav-optional" href="#features">Features</a>
+        <a href="./tool.html">Online tool</a>
+      </nav>
+      <div class="site-theme">
+        <label for="site-theme-select">Theme</label>
+        <select id="site-theme-select" data-theme-select aria-label="Website theme">
+          <option value="housh">Housh UI</option>
+          <option value="dreams">Deep Dreams</option>
+          <option value="khesht">Khesht</option>
+        </select>
+      </div>
+      <a class="header-download" href="./downloads/AgentMD.dmg" download="AgentMD.dmg">Get the Mac app <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero content-width" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow__dot"></span> Made for the Markdown you already have</div>
+        <h1 id="hero-title">A calm place for <em>Markdown.</em></h1>
+        <p class="hero-lede">Open a file, make a change, and get back to reading. Agent MD keeps your document in focus, from quick AI drafts to long technical notes.</p>
+        <div class="hero-actions">
+          <a class="button button--primary" href="./downloads/AgentMD.dmg" download="AgentMD.dmg">Download for macOS <span aria-hidden="true">↘</span></a>
+          <a class="button button--quiet" href="#workspace">Try the live editor <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="hero-facts">Free forever <span aria-hidden="true">·</span> Under 3 MB <span aria-hidden="true">·</span> No signup</p>
+      </div>
+      <div class="hero-preview" aria-label="Preview of the Agent MD app">
+        <div class="preview-window">
+          <div class="preview-window__bar">
+            <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span>agent-notes.md</span>
+            <span class="preview-window__mode">Reading</span>
+          </div>
+          <div class="preview-window__document">
+            <p class="preview-window__meta">agent-notes.md <span>·</span> 73 words</p>
+            <h2>Make space for ideas.</h2>
+            <p>Write in Markdown. Read without the syntax getting in the way.</p>
+            <div class="preview-window__callout"><span>✦</span> One document. Your own words. A clearer view.</div>
+            <h3>Today</h3>
+            <ul>
+              <li><span class="check">✓</span> Open an AI-generated draft</li>
+              <li><span class="check">✓</span> Review the code and tables</li>
+              <li><span class="empty-check"></span> Keep the useful parts</li>
+            </ul>
+            <div class="preview-window__code"><span>const</span> clarity = <b>"less friction"</b>;</div>
+          </div>
+        </div>
+        <div class="hero-preview__caption"><span class="caption-line"></span> The Mac app, in Reading mode</div>
+      </div>
+    </section>
+
+    <section class="benefit-strip" aria-labelledby="benefits-title">
+      <div class="content-width benefit-strip__inner">
+        <div class="benefit-strip__heading">
+          <p class="section-kicker">THE SIMPLE WAY TO WORK</p>
+          <h2 id="benefits-title">Made for Markdown from agents.</h2>
+        </div>
+        <div class="benefit-grid">
+          <article class="benefit-item"><span class="benefit-item__number">01</span><h3>Agent-ready</h3><p>Open the Markdown files your AI agents make. No import step.</p></article>
+          <article class="benefit-item"><span class="benefit-item__number">02</span><h3>Free forever</h3><p>No signup, account, or payment.</p></article>
+          <article class="benefit-item"><span class="benefit-item__number">03</span><h3>Under 3 MB</h3><p>A small Mac download that keeps the workspace light.</p></article>
+          <article class="benefit-item"><span class="benefit-item__number">04</span><h3>Edit or review</h3><p>Work beside a live preview, or read with focus.</p></article>
+          <article class="benefit-item"><span class="benefit-item__number">05</span><h3>Flexible themes</h3><p>Choose Housh UI, Deep Dreams, or Khesht.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace-section content-width" id="workspace" aria-labelledby="workspace-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">LIVE HTML VERSION</p>
+          <h2 id="workspace-title">Try Agent MD here.</h2>
+          <p>Open a Markdown or .feature file, or start with the sample. Your file stays in this tab. Download a copy before you close it.</p>
+        </div>
+        <div class="section-heading__aside">No account. No upload.</div>
+      </div>
+
+      <div class="web-app" id="web-app" aria-label="Agent MD browser editor">
+        <div class="web-app__topbar">
+          <div class="web-app__identity">
+            <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <label class="filename-label" for="filename">File name</label>
+            <input id="filename" class="filename-input" value="Welcome.md" spellcheck="false" aria-label="Document file name">
+            <span id="file-status" class="file-status">Sample document</span>
+          </div>
+          <div class="web-app__actions">
+            <button type="button" class="toolbar-button" id="new-file">New</button>
+            <button type="button" class="toolbar-button" id="open-file">Open</button>
+            <button type="button" class="toolbar-button toolbar-button--strong" id="save-file">Download .md</button>
+            <input type="file" id="file-input" accept=".md,.markdown,.feature,text/markdown,text/plain" hidden>
+          </div>
+        </div>
+        <div class="web-app__subbar">
+          <div class="mode-switch" role="group" aria-label="Document mode">
+            <button type="button" id="mode-editing" class="is-active" aria-pressed="true">Editing</button>
+            <button type="button" id="mode-reading" aria-pressed="false">Reading</button>
+          </div>
+          <div class="web-app__settings">
+            <label for="theme-select">Theme</label>
+            <select id="theme-select" data-theme-select aria-label="Editor theme">
+              <option value="housh">Housh UI</option>
+              <option value="dreams">Deep Dreams</option>
+              <option value="khesht">Khesht</option>
+            </select>
+            <span id="word-count" class="word-count">0 words</span>
+          </div>
+        </div>
+        <div class="web-app__panes" id="drop-zone">
+          <div class="source-pane" id="source-pane">
+            <div class="pane-label"><span>Markdown</span><span>Source</span></div>
+            <textarea id="source" aria-label="Markdown source editor" spellcheck="false"></textarea>
+          </div>
+          <div class="render-pane" id="render-pane">
+            <div class="pane-label"><span>Preview</span><span>Rendered</span></div>
+            <article id="rendered-document" class="rendered-document" aria-label="Rendered Markdown preview"></article>
+          </div>
+          <div id="drop-overlay" class="drop-overlay" aria-hidden="true">Drop a Markdown or .feature file to open it</div>
+        </div>
+        <div class="web-app__footer"><span>Your source file stays plain text.</span><span>Tip: drag a .md or .feature file into this window</span></div>
+      </div>
+      <p class="workspace-note">The browser editor is a quick way to try Agent MD. <a href="./tool.html">Open the full-page online tool</a> for more room. The Mac app adds local recovery history and native file controls.</p>
+      <dialog class="discard-dialog" id="discard-dialog" aria-labelledby="discard-title">
+        <form method="dialog">
+          <h2 id="discard-title">Discard undownloaded edits?</h2>
+          <p>Download a copy first if you want to keep your changes.</p>
+          <div class="discard-dialog__actions">
+            <button type="submit" value="cancel" autofocus>Keep editing</button>
+            <button type="submit" value="discard">Discard edits</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+
+    <section class="features-section" id="features" aria-labelledby="features-title">
+      <div class="content-width">
+        <div class="section-heading section-heading--compact">
+          <div>
+            <p class="section-kicker">WHY AGENT MD</p>
+            <h2 id="features-title">Everything needed. Nothing to manage.</h2>
+          </div>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">↗</span><h3>Open and continue</h3><p>The Mac app opens a folder as a local vault. Browse nested <code>.md</code>, <code>.markdown</code>, and <code>.feature</code> files without an import step.</p></article>
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">◫</span><h3>Two useful modes</h3><p>Editing puts source and preview together. Reading gives the document the full window.</p></article>
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">⌘</span><h3>Built for real output</h3><p>Read tables, task lists, code blocks, JSON, and common Mermaid diagrams with ease.</p></article>
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">◌</span><h3>Three calm themes</h3><p>Choose Housh UI, Deep Dreams, or Khesht. Persian and Arabic text receive RTL support.</p></article>
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">↺</span><h3>Safer local editing</h3><p>The Mac app keeps a recoverable history before it replaces an existing file.</p></article>
+          <article class="feature-card"><span class="feature-icon" aria-hidden="true">∅</span><h3>No account to set up</h3><p>Download the app and use it. Your documents stay in your files.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="download-section content-width" id="download" aria-labelledby="download-title">
+      <div class="download-panel">
+        <div><p class="section-kicker">START READING</p><h2 id="download-title">Your Markdown already has a home.</h2><p>Get the lightweight Mac app and open the next file in seconds.</p></div>
+        <div class="download-panel__action"><a class="button button--primary" href="./downloads/AgentMD.dmg" download="AgentMD.dmg">Download Agent MD for macOS <span aria-hidden="true">↘</span></a><span>Free · Under 3 MB · macOS 14 or later</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer content-width"><span>Agent MD</span><span>Made for the documents worth keeping.</span><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>

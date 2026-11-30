@@ -1,0 +1,537 @@
+#define main AgentMDApplicationMain
+#import "../NativeFallback/main.m"
+#undef main
+
+static unsigned checks;
+static void check(BOOL pass, NSString *description) {
+    checks++;
+    if (!pass) { fprintf(stderr, "FAIL: %s\n", description.UTF8String); exit(1); }
+}
+static void pump(double seconds) {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    while (end.timeIntervalSinceNow > 0) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
+}
+static id js(WKWebView *view, NSString *script) {
+    __block BOOL done = NO;
+    __block id value;
+    __block NSError *failure;
+    [view evaluateJavaScript:script completionHandler:^(id result, NSError *error) { value = result; failure = error; done = YES; }];
+    for (NSUInteger i = 0; !done && i < 200; i++) pump(.03);
+    check(done && !failure, [NSString stringWithFormat:@"WebKit script %@ error %@", script, failure]);
+    return value;
+}
+static void waitForPreview(AgentMarkDelegate *app) {
+    for (NSUInteger i = 0; i < 60; i++) {
+        pump(.05);
+        NSString *condition = [NSString stringWithFormat:@"document.body?.dataset.previewGeneration === '%lu' && document.readyState === 'complete'",(unsigned long)app.previewGeneration];
+        if ([js(app.preview, condition) boolValue]) return;
+    }
+    check(NO, @"The latest preview finished loading");
+}
+static NSEvent *key(AgentMarkDelegate *app, NSString *characters, unsigned short code, NSEventModifierFlags flags) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+        timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:app.window.windowNumber context:nil
+        characters:characters charactersIgnoringModifiers:characters isARepeat:NO keyCode:code];
+}
+static NSButton *breadcrumbButton(AgentMarkDelegate *app, NSInteger index) {
+    for (NSView *item in app.pagePath.arrangedSubviews) {
+        if ([item isKindOfClass:NSButton.class] && ((NSButton *)item).tag == index) return (NSButton *)item;
+    }
+    return nil;
+}
+
+@interface TestReadSynthesizer : AVSpeechSynthesizer
+@property(nonatomic) BOOL testPaused;
+@end
+@implementation TestReadSynthesizer
+- (BOOL)isPaused { return self.testPaused; }
+- (BOOL)pauseSpeakingAtBoundary:(AVSpeechBoundary)boundary { self.testPaused = YES; return YES; }
+- (BOOL)continueSpeaking { self.testPaused = NO; return YES; }
+@end
+
+int main(void) {
+    @autoreleasepool {
+        NSApplication *application = NSApplication.sharedApplication;
+        application.activationPolicy = NSApplicationActivationPolicyRegular;
+        AgentMarkDelegate *app = [AgentMarkDelegate new];
+        app.window = [[AgentMDWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1240, 820)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
+        app.window.releasedWhenClosed = NO;
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id previousLayout = [defaults objectForKey:@"AgentMD.modernNavigation"];
+        [defaults setBool:NO forKey:@"AgentMD.modernNavigation"];
+        [app buildMenu]; [app buildContent];
+        app.lastSavedText = app.editor.string;
+        [app applyTheme]; [app applyWorkspaceMode]; [app.window makeKeyAndOrderFront:nil];
+        [application activateIgnoringOtherApps:YES];
+        [app.window makeFirstResponder:app.editor];
+
+        NSURL *fixture = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+        NSURL *vault = [fixture URLByAppendingPathComponent:@"Planning" isDirectory:YES];
+        NSURL *subpages = [vault URLByAppendingPathComponent:@"Parent.subpages/Notes" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:subpages withIntermediateDirectories:YES attributes:nil error:nil];
+        NSURL *parent = [vault URLByAppendingPathComponent:@"Parent.md"];
+        [@"# Parent\n\n[Child](Parent.subpages/Child.md)\n" writeToURL:parent atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSURL *child = [subpages URLByAppendingPathComponent:@"Child.md"];
+        NSString *document = @"# Child\n\nAlpha Bravo\n\n- [x] Done\n\n![Dot](dot.png)\n\n```js\nfirst line\nsecond line\n```\n\n```mermaid\nflowchart LR\n  A[Start] --> B[Done]\n```\n";
+        [document writeToURL:child atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSData *pixel = [[NSData alloc] initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=" options:0];
+        [pixel writeToURL:[subpages URLByAppendingPathComponent:@"dot.png"] atomically:YES];
+        [app openVaultAtURL:vault];
+        check([app openURL:child], @"Open the nested page fixture");
+        waitForPreview(app);
+        check(app.pagePath.hidden && !app.classicNavigationViews.firstObject.hidden, @"Classic uses the vault tree and hides breadcrumbs");
+        NSUInteger generation = app.previewGeneration;
+        app.navigationSelector.selectedSegment = 1;
+        [app changeNavigationLayout:app.navigationSelector];
+        [app.window.contentView layoutSubtreeIfNeeded];
+        check(app.modernNavigation && [defaults boolForKey:@"AgentMD.modernNavigation"] && app.classicNavigationViews.firstObject.hidden && !app.modernNavigationViews.firstObject.hidden, @"The switch enables and saves Modern layout");
+        check([app.editor.string isEqualToString:document] && app.previewGeneration == generation, @"Switching navigation keeps the current document and preview");
+        NSMutableArray *titles = [NSMutableArray array];
+        for (NSView *item in app.pagePath.arrangedSubviews) {
+            if ([item isKindOfClass:NSButton.class] && ((NSButton *)item).action == @selector(openBreadcrumb:)) [titles addObject:((NSButton *)item).title];
+            if ([item isKindOfClass:NSTextField.class] && ![((NSTextField *)item).stringValue isEqualToString:@"/"]) {
+                [titles addObject:((NSTextField *)item).stringValue];
+            }
+        }
+        check([titles isEqual:@[@"Planning", @"Parent", @"Notes", @"Child"]], [NSString stringWithFormat:@"Breadcrumb shows the logical page and folder path: %@", titles]);
+        check(!app.pagePath.hidden && !app.vaultSidebar.hidden && !app.splitView.hasAmbiguousLayout, @"Modern displays the sidebar and trail without layout ambiguity");
+        [breadcrumbButton(app, 1) performClick:nil]; pump(.4);
+        check([app.fileURL.lastPathComponent isEqualToString:@"Parent.md"], @"A parent breadcrumb opens its page");
+        check([app openURL:child], @"Return to the child page"); waitForPreview(app);
+        [breadcrumbButton(app, 2) performClick:nil];
+        AgentVaultItem *selected = [app.vaultOutline itemAtRow:app.vaultOutline.selectedRow];
+        check(selected.directory && [selected.url.lastPathComponent isEqualToString:@"Notes"] && [app.fileURL.lastPathComponent isEqualToString:@"Child.md"], @"A folder breadcrumb reveals its pages without replacing the document");
+        [app setVaultSidebarVisible:NO];
+        check(!app.pagePath.hidden && app.vaultSidebar.hidden, @"Breadcrumbs remain usable with the Pages sidebar hidden");
+        app.mode = 1; [app applyWorkspaceMode];
+        check(app.pagePath.hidden && app.vaultSidebar.hidden && NSHeight(app.documentView.frame) > 500, @"Read mode keeps navigation out of the document area");
+        app.mode = 2; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+        check(!app.pagePath.hidden && app.vaultSidebar.hidden, @"Live Edit restores the breadcrumb and remembers sidebar visibility");
+
+        app.mode = 0; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+        [app.window makeFirstResponder:app.editor];
+        NSRange prose = [app.editor.string rangeOfString:@"Alpha Bravo"];
+        app.editor.selectedRange = NSMakeRange(NSMaxRange(prose), 0);
+        check([app.window performKeyEquivalent:key(app, @"\x7f", 51, NSEventModifierFlagCommand)], @"Command–Delete is dispatched from the Edit menu");
+        check([app.editor.string containsString:@"Alpha \n"] && ![app.editor.string containsString:@"Bravo"], @"Command–Delete removes one previous word in source editing");
+        [app.editor.undoManager undo];
+        [NSObject cancelPreviousPerformRequestsWithTarget:app selector:@selector(updatePreview) object:nil];
+        [app updatePreview]; waitForPreview(app);
+        check([app.editor.string containsString:@"Alpha Bravo"], @"Word deletion can be undone in source editing");
+
+        app.mode = 2; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+        [app.window makeFirstResponder:app.preview];
+        js(app.preview, @"(()=>{const p=document.querySelector('p');document.body.focus();getSelection().collapse(p.firstChild,p.firstChild.length);return true;})()");
+        [app.window performKeyEquivalent:key(app, @"\x7f", 51, NSEventModifierFlagCommand)]; pump(.35);
+        check([js(app.preview, @"!document.querySelector('p').textContent.includes('Bravo') && document.querySelector('p').textContent.includes('Alpha')") boolValue], @"Command–Delete removes only a word in rendered editing");
+
+        js(app.preview, @"(()=>{const pre=document.querySelector('.code-wrap pre');document.body.focus();getSelection().collapse(pre.firstChild,5);return true;})()");
+        [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.35);
+        NSString *pre = js(app.preview, @"document.querySelector('.code-wrap pre').innerText");
+        check([pre hasPrefix:@"first\n line\nsecond line"], [NSString stringWithFormat:@"Enter inserts exactly one code line break: %@", pre]);
+        check([js(app.preview, @"document.querySelectorAll('.code-wrap pre').length===1") boolValue], @"Enter leaves one fenced code block on the page");
+        check([app.editor.string containsString:@"first\n line\nsecond line"], @"The saved Markdown source receives one code line break");
+
+        js(app.preview, @"(()=>{const pre=document.querySelector('.code-wrap pre');const walk=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT);let node;while(node=walk.nextNode()){const at=node.data.indexOf('second line');if(at>=0){getSelection().collapse(node,at+11);return true;}}return false;})()");
+        [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.03);
+        [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.03);
+        js(app.preview, @"document.execCommand('insertText',false,'third line')"); pump(.35);
+        check([app.editor.string containsString:@"second line\n\nthird line"], @"Two Returns near the end of code create exactly one blank line");
+
+        app.themeMode = 2; [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        NSString *sourceBeforeExport = app.editor.string;
+        __block NSString *html;
+        __block NSError *exportError;
+        __block BOOL finished = NO;
+        [app renderReadHTML:^(NSString *output, NSError *error) { html = output; exportError = error; finished = YES; }];
+        for (NSUInteger i = 0; !finished && i < 380; i++) pump(.05);
+        check(finished && html.length && !exportError, [NSString stringWithFormat:@"The Read view exports: %@", exportError]);
+        check(app.mode == 2 && [app.editor.string isEqual:sourceBeforeExport], @"Rendering the export does not switch modes or change the source");
+        check([html containsString:@"data:font/ttf;base64,"] && [html containsString:@"data:image/png;base64,"], @"Export embeds fonts and local images");
+        NSURL *destination = [fixture URLByAppendingPathComponent:@"Read export.html"];
+        [html writeToURL:destination atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        WKWebView *exported = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 776)];
+        [exported loadFileURL:destination allowingReadAccessToURL:fixture];
+        for (NSUInteger i = 0; i < 70; i++) { pump(.05); if ([js(exported, @"document.readyState==='complete'&&Boolean(document.querySelector('h1'))") boolValue]) break; }
+        check([js(exported, @"document.body.matches('.preview-reader.evening') && document.querySelector('h1').textContent==='Child' && document.querySelector('.canvas-node') && document.querySelector('img').naturalWidth===1 && !document.querySelector('script, [contenteditable], .canvas-dock')") boolValue], @"An independent WebKit view opens the standalone export with its theme, diagram, image, and quiet Read layout");
+        NSString *exportedColor = js(exported, @"getComputedStyle(document.querySelector('h1')).color");
+        app.mode = 1; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+        check([exportedColor isEqual:js(app.preview, @"getComputedStyle(document.querySelector('h1')).color")], @"HTML export and Read view have the same heading color");
+        check([[app aboutAgentMDText].string containsString:@"Set up MCP"] && [[app aboutAgentMDText].string containsString:@"Export the themed Read view"], @"About lists MCP setup and features");
+
+        NSURL *backup = [fixture URLByAppendingPathComponent:@"Notion Backup" isDirectory:YES];
+        NSURL *exportRoot = [backup URLByAppendingPathComponent:@"Workspace backup/Workspace export/Export-11111111-2222-3333-4444-555555555555" isDirectory:YES];
+        NSURL *projectFolder = [exportRoot URLByAppendingPathComponent:@"Project" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:projectFolder withIntermediateDirectories:YES attributes:nil error:nil];
+        [NSFileManager.defaultManager createDirectoryAtURL:[exportRoot URLByAppendingPathComponent:@"Images"] withIntermediateDirectories:NO attributes:nil error:nil];
+        NSURL *project = [exportRoot URLByAppendingPathComponent:@"✍🏻 Project 11111111111111111111111111111111.md"];
+        NSURL *task = [projectFolder URLByAppendingPathComponent:@"Task 22222222222222222222222222222222.md"];
+        [@"# Project\n\n[Task](Project/Task%2022222222222222222222222222222222.md)\n\n[Plain](Project/Plain.md)\n" writeToURL:project atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"# 📒 Task\n" writeToURL:task atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"# Plain\n" writeToURL:[projectFolder URLByAppendingPathComponent:@"Plain.md"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        app.mode = 2; app.themeMode = 5; [app applyTheme];
+        [app openVaultAtURL:backup];
+        check(app.notionExport && app.vaultItems.count == 1, @"Modern skips backup wrappers and attachment-only directories");
+        AgentVaultItem *exportedPage = app.vaultItems.firstObject;
+        check([exportedPage.url.lastPathComponent isEqualToString:project.lastPathComponent] && [app childrenForVaultItem:exportedPage].count == 2, @"Modern merges the Notion Markdown parent with the folder of child pages");
+        [app openURL:project]; waitForPreview(app);
+        check([js(app.preview, @"document.body.classList.contains('notion-light') && getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)'") boolValue], @"Notion uses a white reading canvas");
+        check([js(app.preview, @"[...document.querySelectorAll('a')].map(a=>a.dataset.pageIcon).join('|')==='📒|📄'") boolValue], @"Page links use the target title emoji or the paper fallback");
+        js(app.preview, @"document.querySelector('a').click(); true"); pump(.55);
+        check([app.fileURL.lastPathComponent isEqualToString:task.lastPathComponent], @"One click opens the child in Live Edit");
+        check([[app pageIconForURL:task] isEqualToString:@"📒"], @"The title emoji becomes the default page icon");
+        waitForPreview(app);
+        check([breadcrumbButton(app,1).title isEqualToString:@"Project"], @"The Notion breadcrumb shows the parent title without its export ID");
+        [breadcrumbButton(app,1) performClick:nil]; pump(.4);
+        check([app.fileURL.lastPathComponent isEqualToString:project.lastPathComponent], @"The parent breadcrumb opens the emoji-prefixed page");
+        [app openURL:task]; waitForPreview(app);
+        [app setPageIcon:@"📘" forURL:task];
+        check([[app pageIconForURL:task] isEqualToString:@"📘"] &&
+              [[NSString stringWithContentsOfURL:task encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"# 📒 Task\n"], @"Page icons persist separately from exported Markdown");
+        [app setPageIcon:nil forURL:task];
+        check([[app pageIconForURL:task] isEqualToString:@"📒"], @"Reset restores the title emoji");
+        NSArray *titleHits = AgentVaultMatches(backup, @"Task", ^BOOL{ return NO; });
+        NSArray *contentHits = AgentVaultMatches(backup, @"📒", ^BOOL{ return NO; });
+        check(titleHits.count >= 1 && [titleHits.firstObject[@"url"] lastPathComponent] != nil, @"Vault search finds documents by title");
+        check(contentHits.count == 1 && [contentHits.firstObject[@"url"] lastPathComponent] &&
+              [contentHits.firstObject[@"detail"] containsString:@"📒 Task"], @"Vault search finds nested document text and shows a snippet");
+        check(AgentVaultMatches(backup, @"Task", ^BOOL{ return YES; }).count == 0, @"A superseded search can stop");
+        [app openURL:project]; waitForPreview(app);
+        [app showVaultSearch:nil];
+        app.vaultSearch.field.stringValue = @"📒";
+        [app.vaultSearch search];
+        for (NSUInteger i = 0; i < 60 && !app.vaultSearch.matches.count; i++) pump(.05);
+        check(app.vaultSearch.matches.count == 1 && app.vaultSearch.table.selectedRow == 0, @"The search panel selects the first result");
+        [app.vaultSearch openSelected:nil]; pump(.3);
+        check([app.fileURL.lastPathComponent isEqualToString:task.lastPathComponent], @"Opening a search result navigates to the file");
+
+        NSString *realBackup = NSProcessInfo.processInfo.environment[@"AGENTMD_TEST_NOTION_BACKUP"];
+        if (realBackup.length) {
+            [app openVaultAtURL:[NSURL fileURLWithPath:realBackup isDirectory:YES]];
+            NSUInteger pageParents = 0;
+            for (AgentVaultItem *item in app.vaultItems) if (!item.directory && item.childrenURL) pageParents++;
+            check(app.notionExport && [app.navigationRoot.lastPathComponent hasPrefix:@"Export-"] && pageParents >= 20,
+                  @"The open Notion backup resolves to the full export and groups its parent pages");
+        }
+
+        NSString *backupCheck = NSProcessInfo.processInfo.environment[@"AGENTMD_TEST_BREADCRUMB_BACKUP"];
+        if (backupCheck.length) {
+            NSURL *root = [NSURL fileURLWithPath:backupCheck isDirectory:YES];
+            NSURL *leaf = [root URLByAppendingPathComponent:@"Pooyan's Live Notion/Apply Board (Final)/SOP/v 1.2 - Altman.md"];
+            [app openVaultAtURL:root];
+            NSArray *trail = [app vaultTrailForURL:leaf includeHiddenSidebarItems:YES];
+            AgentVaultItem *parent = trail.count >= 2 ? trail[trail.count - 2] : nil;
+            check(!parent.directory && [parent.url.lastPathComponent isEqualToString:@"✍🏻 SOP.md"], @"The actual SOP breadcrumb targets the page file");
+        }
+
+        NSURL *codeFile = [fixture URLByAppendingPathComponent:@"Syntax.md"];
+        NSArray *examples = @[
+            @"\n{\"count\": -1.2e+3, \"url\": \"https://example.test\", \"active\": true}\n",
+            @"<!-- heading -->\n<a title=\"one > two\">&amp;</a>\n",
+            @"def label():\n    return f\"a # sign\"  # comment\n",
+            @"const label = `a // sign`;\nconsole.log(label); // comment\n"
+        ];
+        NSArray *fences = @[@"json", @"html", @"py", @"js"];
+        NSMutableString *sample = [NSMutableString string];
+        for (NSUInteger index = 0; index < fences.count; index++)
+            [sample appendFormat:@"```%@\n%@```\n\n", fences[index], examples[index]];
+        [sample writeToURL:codeFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:codeFile];
+        app.mode = 1;
+        [app applyWorkspaceMode];
+        BOOL previousWrap = app.codeWrap;
+        for (NSInteger theme = 0; theme < 6; theme++) {
+            app.themeMode = theme;
+            app.codeWrap = theme != 0 && theme % 2 == 0;
+            [app applyTheme]; [app updatePreview]; waitForPreview(app);
+            check([js(app.preview, @"[...document.querySelectorAll('.code-wrap pre')].map(pre=>pre.textContent)") isEqual:examples],
+                  @"Highlighting preserves the exact code text and whitespace in all four languages");
+            check([js(app.preview, @"[...document.querySelectorAll('.code-wrap')].map(el=>el.dataset.codeLanguage).join(',')==='JSON,HTML,Python,JavaScript' && !document.querySelector('pre a')") boolValue],
+                  @"Language labels are readable and HTML source stays inert");
+            check([js(app.preview, @"(()=>{const value=(lang, token)=>[...document.querySelectorAll('.language-'+lang+' .code-token-'+token)].map(e=>e.textContent);return value('json','key').includes('\"count\"')&&value('json','number').includes('-1.2e+3')&&value('html','name').includes('<a')&&value('html','string').includes('\"one > two\"')&&value('py','comment').join()==='# comment'&&value('js','comment').join()==='// comment'&&value('js','keyword').includes('const');})()") boolValue],
+                  @"Each language recognizes its tokens, including quoted comment characters and HTML delimiters");
+            check([js(app.preview, @"(()=>{const toggle=document.querySelector('.json-table-toggle');const copy=toggle.parentElement.querySelector('.copy-code');toggle.click();const a=toggle.getBoundingClientRect(),b=copy.getBoundingClientRect();const table=toggle.parentElement.querySelector('table');const headings=getComputedStyle(table.querySelector('th'));const values=getComputedStyle(table.querySelector('td'));const tone=getComputedStyle(toggle,'::before').color;const pass=a.width===b.width&&a.height===b.height&&a.y===b.y&&a.right<b.left&&headings.fontSize==='12px'&&values.fontSize==='12px'&&headings.color===tone;toggle.click();return pass;})()") boolValue], @"JSON table has compact text and aligned, accent-colored controls in each theme");
+            NSArray *backgrounds = @[@"245, 243, 237", @"21, 29, 38", @"64, 53, 39",
+                                     @"23, 32, 51", @"24, 24, 24", @"245, 243, 237"];
+            NSString *paletteCheck = [NSString stringWithFormat:@"[...document.querySelectorAll('.code-wrap pre')].filter(pre=>!pre.matches('.language-json')).every(pre=>getComputedStyle(pre).backgroundColor==='rgb(%@)')", backgrounds[theme]];
+            check([js(app.preview, paletteCheck) boolValue], @"The code card uses its theme surface");
+            check([js(app.preview, @"[...document.querySelectorAll('.copy-code')].every(button=>button.getBoundingClientRect().height>0)") boolValue], @"Copy is visible on all Read mode code cards");
+            if (!app.codeWrap) check([js(app.preview, @"document.querySelector('.code-wrap').dataset.codeLines==='1\\n2' && getComputedStyle(document.querySelector('.code-wrap'),'::after').content!=='none'") boolValue], @"Themes display line numbers separately from the code");
+            if (theme == 0 || theme == 5) check([js(app.preview, @"getComputedStyle(document.querySelector('.code-wrap'),'::after').color==='rgb(196, 191, 177)'") boolValue], @"Light code cards use the requested line number color");
+            if (theme != 0 && theme != 5) check([js(app.preview, @"(()=>{const luminance=rgb=>rgb.match(/\\d+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);return [...document.querySelectorAll('pre.language-json span')].every(e=>{const a=luminance(getComputedStyle(e).color),b=luminance(getComputedStyle(e.closest('pre')).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5;});})()") boolValue],
+                  [NSString stringWithFormat:@"JSON syntax text reaches 4.5:1 contrast in theme %ld", theme]);
+            check([js(app.preview, @"getComputedStyle(document.querySelector('pre')).fontSize===(document.body.matches('.dark,.evening')?'14px':'12px') && getComputedStyle(document.querySelector('pre')).fontFamily.includes('Cascadia Mono Local')") boolValue],
+                  @"Code uses the theme size in regular Cascadia");
+            check([js(app.preview, @"getComputedStyle(document.querySelector('pre')).whiteSpace") isEqual:app.codeWrap ? @"pre-wrap" : @"pre"],
+                  @"Wrap code still controls line wrapping");
+        }
+        check([js(app.preview, @"(()=>{const button=document.querySelector('.json-table-toggle');button.click();return !!document.querySelector('.inline-json-grid table') && document.querySelector('pre.language-json').hidden;})()") boolValue], @"Read mode JSON switches to an inline table");
+        check([js(app.preview, @"(()=>{document.querySelector('.json-table-toggle').click();return !document.querySelector('pre.language-json').hidden && !document.querySelector('.inline-json-grid');})()") boolValue], @"Switching back restores the original code");
+        app.themeMode = 0;
+        [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{document.querySelector('.json-table-toggle').click();const th=getComputedStyle(document.querySelector('.inline-json-grid th'));const td=getComputedStyle(document.querySelector('.inline-json-grid td'));return th.color==='rgb(0, 166, 147)' && td.color==='rgb(117, 115, 106)' && td.fontSize==='12px';})()") boolValue], @"Housh inline JSON uses compact type and the requested colors");
+        app.codeWrap = previousWrap;
+        check([app.editor.string isEqualToString:sample], @"Highlighting and theme changes leave the Markdown source intact");
+
+        check([js(app.preview, @"document.querySelectorAll('.code-language-menu').length===0") boolValue], @"Code language cannot change in Reading");
+        for (NSNumber *mode in @[@0, @2]) {
+            app.mode = mode.integerValue;
+            [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+            check([js(app.preview, @"[...document.querySelector('.code-language-menu').options].map(e=>e.textContent).join(',')==='Auto,Plain text,HTML,JavaScript,Python,JSON'") boolValue], @"Code language menu offers the five languages in both editing modes");
+            check([js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu').getBoundingClientRect();const copy=document.querySelector('.copy-code').getBoundingClientRect();const code=document.querySelector('.code-wrap pre').getBoundingClientRect();return Math.abs((menu.y+menu.height/2)-(copy.y+copy.height/2))<1&&menu.right<copy.left&&menu.bottom<code.top;})()") boolValue], @"Language menu and Copy align above the code");
+        }
+        js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu');menu.value='text';menu.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        pump(.3);
+        NSString *plain = [sample stringByReplacingCharactersInRange:NSMakeRange(3, 4) withString:@"text"];
+        check([app.editor.string isEqualToString:plain], @"Plain text changes only the selected opening fence");
+        check([js(app.preview, @"document.querySelector('pre').querySelectorAll('span').length===0") boolValue], @"Plain text clears highlighting");
+        js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu');menu.value='json';menu.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        pump(.3);
+        check([app.editor.string isEqualToString:sample], @"Choosing JSON restores the fence and preserves all code and surrounding Markdown");
+        check([js(app.preview, @"Boolean(document.querySelector('pre .code-token-key'))") boolValue], @"Changing language refreshes highlighting immediately");
+
+        NSURL *pasteFile = [fixture URLByAppendingPathComponent:@"Paste.md"];
+        [@"" writeToURL:pasteFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:pasteFile]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{document.body.focus();getSelection().collapse(document.body,0);const data=new DataTransfer();data.setData('text/html','<h2>Styled</h2><p><span style=\"font-weight:700\">Bold</span> and <i>italic</i> with <a href=\"https://example.com\">link</a>.</p><ol><li>First</li><li>Second</li></ol><script>bad()</script>');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));return !!document.querySelector('h2') && !!document.querySelector('strong,b') && !!document.querySelector('em,i');})()") boolValue], @"Live Edit renders styled clipboard HTML immediately");
+        pump(.35);
+        check([app.editor.string containsString:@"## Styled"] && [app.editor.string containsString:@"**Bold** and _italic_ with [link](https://example.com)"] &&
+              [app.editor.string containsString:@"1. First\n2. Second"] && ![app.editor.string containsString:@"bad()"],
+              @"Pasted headings, inline styles, links and numbered lists persist as clean Markdown");
+        [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"document.querySelector('ol').children.length===2 && !!document.querySelector('p strong')") boolValue],
+              @"Pasted styles render again from saved Markdown");
+
+        NSURL *markdownPaste = [fixture URLByAppendingPathComponent:@"Markdown paste.md"];
+        [@"" writeToURL:markdownPaste atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:markdownPaste]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{document.body.focus();getSelection().collapse(document.body,0);const data=new DataTransfer();data.setData('text/plain','## JSON\\n\\n```json\\n{\\n  \"count\": 3\\n}\\n```\\n\\n## JavaScript\\n```javascript\\nconst n = 3;\\n```\\n\\n## Python\\n```python\\ndef test():\\n\\n\\n    return 3\\n```');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));return document.querySelectorAll('h2').length===3 && document.querySelectorAll('.code-wrap').length===3 && document.querySelectorAll('pre .code-token-number').length===3;})()") boolValue], @"Markdown paste renders headings and highlights all three code blocks immediately");
+        pump(.35);
+        check([app.editor.string containsString:@"def test():\n\n\n    return 3\n```"] &&
+              [app.editor.string containsString:@"{\n  \"count\": 3\n}"], @"Pasted fenced code keeps indentation and blank lines in Markdown");
+
+        NSURL *feature = [fixture URLByAppendingPathComponent:@"Upload.feature"];
+        NSString *featureText = @"Feature: Upload\n  Scenario Outline: Add a file\n    Given a <format> file\n    Examples:\n      | format | note |\n      | PDF    | a\\|b  |\n    Then it uploads\n      \"\"\"json\n      {}\n      \"\"\"\n";
+        [featureText writeToURL:feature atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:feature]; waitForPreview(app);
+        check([js(app.preview, @"document.body.isContentEditable && document.querySelector('.gherkin-grid').rows.length===2 && document.querySelector('.gherkin-attachment').textContent.includes('{}')") boolValue], @"Feature Live Edit renders editable tables and code attachments");
+        js(app.preview, @"(()=>{const cell=document.querySelector('.gherkin-grid').rows[1].cells[0];cell.textContent=cell.textContent.replace('PDF','PNG');cell.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+        pump(.35);
+        check([app.editor.string isEqual:[featureText stringByReplacingOccurrencesOfString:@"PDF" withString:@"PNG"]], [NSString stringWithFormat:@"Editing a feature cell preserves other Gherkin source. Got: %@", app.editor.string]);
+        NSURL *mixed = [fixture URLByAppendingPathComponent:@"Mixed paste.md"];
+        [@"" writeToURL:mixed atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:mixed]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{document.body.focus();getSelection().collapse(document.body,0);const data=new DataTransfer();data.setData('text/plain','## Sample\\n**Bold**\\n\\n```mermaid\\nflowchart LR\\n A --> B\\n```');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));return !!document.querySelector('h2') && !!document.querySelector('strong') && !!document.querySelector('.mermaid-diagram');})()") boolValue], @"Markdown and Mermaid paste as rendered blocks");
+        pump(.35);
+        check([app.editor.string containsString:@"```mermaid\nflowchart LR"], @"Pasted canvas saves as Mermaid source");
+        check([js(app.preview, @"(()=>{getSelection().collapse(document.body,0);const data=new DataTransfer();data.items.add(new File(['Feature: Pasted\\n  Scenario: Render\\n    Given text'],'Pasted.feature'));document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));return true;})()") boolValue], @"Paste a feature file from the clipboard");
+        pump(.5);
+        check([js(app.preview, @"document.querySelector('.gherkin-block .gherkin-feature')?.textContent==='Feature: Pasted'") boolValue] &&
+              [app.editor.string containsString:@"```gherkin\nFeature: Pasted"], @"Feature file paste renders and keeps a Gherkin block in Markdown");
+
+        [app showJSONTable:nil];
+        check(app.jsonTableWindow.visible && !app.jsonTableWindow.hidesOnDeactivate &&
+              !(app.jsonTableWindow.styleMask & NSWindowStyleMaskFullScreen), @"JSON to Table is a visible standard window on the current desktop");
+        [app.window makeKeyAndOrderFront:nil];
+        check(app.jsonTableWindow.visible, @"JSON to Table stays open when the document window takes focus");
+        [app showJSONTable:nil];
+        WKWebView *jsonView = (WKWebView *)app.jsonTableWindow.contentView;
+        for (int attempt = 0; attempt < 100 && ![js(jsonView, @"Boolean(document.querySelector('#source'))") boolValue]; attempt++) pump(.05);
+        js(jsonView, @"(()=>{const source=document.querySelector('#source');source.value=JSON.stringify([{id:1,meta:{ok:true}},{name:'<b>text</b>',id:null}]);source.dispatchEvent(new Event('input'));return true;})()");
+        pump(.3);
+        check([js(jsonView, @"document.querySelectorAll('#result > .json-grid > table > thead th').length===4 && document.querySelectorAll('#result > .json-grid > table > tbody > tr:not(.json-section-row)').length===2 && !!document.querySelector('[data-kind=missing]') && !document.querySelector('tbody b')") boolValue], @"JSON table renders mixed record columns and displays values as text");
+        check([js(jsonView, @"(()=>{const html=window.agentMDJSONExport();return html.includes('<table')&&html.includes('<details open')&&!html.includes('json-cell-edit')&&html.includes('&lt;b&gt;text&lt;/b&gt;');})()") boolValue], @"JSON HTML export includes nested tables and escaped plain data");
+        check([js(jsonView, @"(()=>{document.querySelector('#table-name').value='Sample <report>';const doc=new DOMParser().parseFromString(window.agentMDJSONExport(),'text/html');return doc.querySelector('h2')?.textContent==='Sample <report>' && !doc.querySelector('report');})()") boolValue], @"The named table exports a safe H2");
+        check([js(jsonView, @"(()=>{const table=document.querySelector('#result table');const width=table.tHead.rows[0].cells[0].offsetWidth;const row=table.tBodies[0].rows[0];const height=row.offsetHeight;table.querySelector('.json-resize-column').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));row.querySelector('.json-resize-row').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));const doc=new DOMParser().parseFromString(window.agentMDJSONExport(),'text/html');return parseFloat(doc.querySelector('col').style.width)===width+8 && parseFloat(doc.querySelector('tbody tr').style.height)===height+8 && !doc.querySelector('.json-resize');})()") boolValue], @"Resized column and row dimensions are saved into the HTML without resize controls");
+        js(jsonView, @"document.querySelector('#toggle-source').click()");
+        check([js(jsonView, @"document.querySelector('#input-pane').hidden && document.querySelector('main').classList.contains('table-only') && !!document.querySelector('table')") boolValue], @"Hiding JSON gives the table the full content area");
+        js(jsonView, @"document.querySelector('#toggle-source').click()");
+        check([js(jsonView, @"!document.querySelector('#input-pane').hidden && document.querySelector('#source').value.includes('meta')") boolValue], @"Showing JSON brings back the same input");
+        check([js(jsonView, @"(()=>{const nested=document.querySelector('details .json-grid table');const cell=nested.closest('details').parentElement.getBoundingClientRect();const rect=nested.getBoundingClientRect();return rect.left>=cell.left && rect.right<=cell.right && nested.closest('details').parentElement.classList.contains('json-nested-cell');})()") boolValue], @"Wrapped nested tables stay inside their parent cells");
+        js(jsonView, @"(()=>{const filter=document.querySelector('#filter');filter.value='ok';filter.dispatchEvent(new Event('input'));return true;})()");
+        pump(.25);
+        check([js(jsonView, @"document.querySelectorAll('#result > .json-grid > table > tbody > tr:not(.json-section-row)').length===1 && !!document.querySelector('details')") boolValue], @"A nested key can filter its parent row");
+        check([js(jsonView, @"document.querySelectorAll('table').length===2 && document.querySelector('details').open") boolValue], @"Nested JSON opens by default");
+        js(jsonView, @"(()=>{const theme=document.querySelector('#theme');theme.value='midnight';theme.dispatchEvent(new Event('change'));return true;})()");
+        check([js(jsonView, @"document.documentElement.dataset.theme==='midnight'") boolValue], @"The JSON viewer theme changes in place");
+        js(jsonView, @"(()=>{document.querySelector('#filter').value='';const field=document.querySelector('#source');field.value=JSON.stringify({id:1,name:'Example'});field.dispatchEvent(new Event('input'));return true;})()");
+        pump(.25);
+        check([js(jsonView, @"(()=>{const edit=(kind,value)=>{document.querySelector('[aria-label=\"Edit JSON '+kind+'\"]').click();const input=document.querySelector('.json-cell-input');input.value=value;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));};edit('key','name');if(!document.querySelector('.json-cell-error')?.textContent)return false;document.querySelector('.json-cell-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));edit('key','code');edit('value','42');const data=JSON.parse(document.querySelector('#source').value);return data.code===42&&data.name==='Example'&&!Object.hasOwn(data,'id');})()") boolValue], @"Standalone JSON table edits keys and typed values and rejects duplicate keys");
+        js(jsonView, @"(()=>{const source=document.querySelector('#source');source.value=JSON.stringify({report:{digest:{items:[{warning:'A long readable value',detail:[]}]}}});source.dispatchEvent(new Event('input'));return true;})()");
+        pump(.3);
+        check([js(jsonView, @"(()=>{const objects=[...document.querySelectorAll('#result table[data-shape=object]')];const widths=objects.map(t=>t.tHead.rows[0].cells[0].getBoundingClientRect().width);const leaf=document.querySelector('#result table[data-shape=array]');const root=objects[0].getBoundingClientRect().width;return widths.length===3&&widths.every(width=>width>65&&width<142)&&leaf.getBoundingClientRect().width>root*.45;})()") boolValue], @"Wrap mode keeps deep object key columns narrow and leaves room for the nested record table");
+        js(jsonView, @"(()=>{const source=document.querySelector('#source');source.value='{';source.dispatchEvent(new Event('input'));return true;})()");
+        pump(.3);
+        check([js(jsonView, @"document.querySelector('#status.error')?.textContent.startsWith('Invalid JSON') && !document.querySelector('table')") boolValue], @"Invalid input clears the previous table and shows an error");
+        [app.jsonTableWindow close];
+
+        [app openURL:codeFile]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{document.querySelector('.json-table-toggle').click();document.querySelector('.inline-json-grid [aria-label=\"Edit JSON value\"]').click();const input=document.querySelector('.json-cell-input');input.value='42';input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return document.querySelector('.inline-json-grid').textContent.includes('42');})()") boolValue], @"Editing an inline table cell keeps the updated table open");
+        pump(.35);
+        check([app.editor.string containsString:@"\"count\": 42"], @"Inline JSON value edit updates the Markdown fence");
+
+        NSURL *autoCode = [fixture URLByAppendingPathComponent:@"Auto code.md"];
+        NSString *untagged = @"```\n{\"ok\":true}\n```\n\n```\n<div>Test</div>\n```\n\n```\ndef example():\n    return 1\n```\n\n```\nconst x = () => 1;\n```\n\n```text\n{\"ok\":true}\n```";
+        [untagged writeToURL:autoCode atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:autoCode]; waitForPreview(app);
+        check([js(app.preview, @"[...document.querySelectorAll('.code-wrap')].map(el=>el.dataset.codeLanguage).join(',')==='JSON,HTML,Python,JavaScript,Plain text' && !!document.querySelector('.json-table-toggle')") boolValue] &&
+            [app.editor.string isEqual:untagged], @"Auto detects common untagged languages and leaves an explicit plain text fence alone");
+
+        app.themeMode = 6;
+        [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([app.themePopup.titleOfSelectedItem isEqualToString:@"Clean"] &&
+              [js(app.preview, @"document.body.classList.contains('clean') && getComputedStyle(document.body).backgroundImage.includes('linear-gradient')") boolValue],
+              @"Clean is selectable and shows the peach-to-mist surface");
+        [app showJSONTable:nil];
+        js(jsonView, @"(()=>{const theme=document.querySelector('#theme');theme.value='clean';theme.dispatchEvent(new Event('change'));return true;})()");
+        check([js(jsonView, @"document.documentElement.dataset.theme==='clean' && getComputedStyle(document.body).backgroundImage.includes('linear-gradient')") boolValue],
+              @"Clean is also selectable in JSON to Table");
+        [app.jsonTableWindow close];
+
+        NSURL *speechFile = [fixture URLByAppendingPathComponent:@"Speech.md"];
+        [@"# Hello world\n\nA **spoken** word.\n\n```js\nconst hidden = true;\n```" writeToURL:speechFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        app.mode = 1;
+        [app applyWorkspaceMode];
+        [app openURL:speechFile]; waitForPreview(app);
+        NSString *spoken = js(app.preview, @"window.agentMDPrepareSpeech()");
+        NSRange word = [spoken rangeOfString:@"spoken"];
+        check(!app.readAloudControls.hidden && app.readSpeed.numberOfItems==5 && word.location!=NSNotFound && ![spoken containsString:@"const hidden"], @"Read mode shows playback and speed and reads rendered prose");
+        NSString *fromSelection = js(app.preview, @"(() => { const word = document.querySelector('strong').firstChild; const range = document.createRange(); range.setStart(word, 0); range.setEnd(word, 3); getSelection().addRange(range); return window.agentMDPrepareSpeech(); })()");
+        check([fromSelection hasPrefix:@"spoken word."] && ![fromSelection containsString:@"Hello world"] &&
+            ![fromSelection containsString:@"const hidden"], @"Read Aloud starts at the selection and continues past it");
+        spoken = fromSelection;
+        word = [spoken rangeOfString:@"spoken"];
+        AVSpeechUtterance *utterance = [[AVSpeechUtterance alloc] initWithString:spoken];
+        app.readText = spoken;
+        app.readUtterance = utterance;
+        [app speechSynthesizer:nil willSpeakRangeOfSpeechString:word utterance:utterance];
+        pump(.2);
+        check([js(app.preview, @"!!document.querySelector('.read-word-highlight') && document.querySelector('.read-word-highlight').offsetWidth>0") boolValue], @"Spoken-word callback highlights the rendered word");
+        BOOL (^space)(BOOL) = ((AgentMDWindow *)app.window).speechSpaceHandler;
+        app.readSynthesizer = [TestReadSynthesizer new];
+        check(space && space(NO) && app.readSynthesizer.isPaused && [app.readAloudButton.title isEqualToString:@"Resume"], @"Space pauses speech");
+        check(space(YES) && app.readSynthesizer.isPaused, @"Holding Space does not toggle speech again");
+        check(space(NO) && !app.readSynthesizer.isPaused && [app.readAloudButton.title isEqualToString:@"Pause"], @"Space resumes speech");
+        check([app installedEnglishVoices].count > 0, @"Read Aloud offers installed English voices");
+        app.mode = 2;
+        [app applyWorkspaceMode]; pump(.15);
+        check(app.readAloudControls.hidden && !app.readUtterance &&
+            [js(app.preview, @"!document.querySelector('.read-word-highlight')") boolValue], @"Leaving Read mode stops speech and removes the highlight");
+
+        check(!space(NO), @"Space is not consumed outside Read mode");
+
+        NSArray *previousFavorites = [defaults stringArrayForKey:@"AgentMD.favoriteVaults"];
+        [defaults removeObjectForKey:@"AgentMD.favoriteVaults"];
+        [app openVaultAtURL:vault];
+        [app toggleVaultFavorite:nil];
+        check([[app favoriteVaultPaths] isEqual:@[app.vaultURL.path]], @"Favorite vault is saved");
+        [app openVaultAtURL:backup];
+        NSMenuItem *vaultGroup = [[app pageShortcutsMenuForFavorites:YES] itemWithTitle:@"Favorite Vaults"];
+        NSMenuItem *favorite = vaultGroup.submenu.itemArray.firstObject;
+        check([favorite.title isEqualToString:@"Planning"], @"Favorite vault is available from another vault");
+        [app openFavoriteVault:favorite];
+        check([app.vaultURL.lastPathComponent isEqualToString:@"Planning"], @"The vault favorite opens its folder");
+        [app toggleVaultFavorite:nil];
+        check([app favoriteVaultPaths].count == 0, @"The same toggle removes the vault favorite");
+        if (previousFavorites) [defaults setObject:previousFavorites forKey:@"AgentMD.favoriteVaults"];
+        else [defaults removeObjectForKey:@"AgentMD.favoriteVaults"];
+
+        NSURL *tabA = [fixture URLByAppendingPathComponent:@"Tab A.md"];
+        NSURL *tabB = [fixture URLByAppendingPathComponent:@"Tab B.md"];
+        [@"First tab" writeToURL:tabA atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"Second tab" writeToURL:tabB atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openDocumentURLs:@[tabA, tabB]];
+        check([app tabIndexForURL:tabA] != NSNotFound && [app tabIndexForURL:tabB] != NSNotFound &&
+            !app.tabScroll.hidden && [app.fileURL isEqual:tabB], @"Opening several files adds tabs and shows the last one");
+        NSUInteger tabCount = app.documentTabs.count;
+        [app openURL:tabA];
+        check(app.documentTabs.count == tabCount && [app.editor.string isEqualToString:@"First tab"], @"Opening an existing tab selects it without duplication");
+        app.editor.string = @"Updated first tab";
+        NSStackView *secondTab = (NSStackView *)app.tabStrip.arrangedSubviews[[app tabIndexForURL:tabB]];
+        [(NSButton *)secondTab.arrangedSubviews.firstObject performClick:nil];
+        pump(.2);
+        check([app.fileURL isEqual:tabB] && [[NSString stringWithContentsOfURL:tabA encoding:NSUTF8StringEncoding error:nil]
+            isEqualToString:@"Updated first tab"], @"Clicking a tab saves pending edits before switching");
+        [app finishClosingDocumentTab:tabB];
+        check([app.fileURL isEqual:tabA] && [app tabIndexForURL:tabB] == NSNotFound &&
+            [NSFileManager.defaultManager fileExistsAtPath:tabB.path], @"Closing a tab selects its neighbor and keeps the file");
+
+        app.themeMode = 5;
+        [app applyTheme];
+        check([app.tabScroll.backgroundColor isEqual:app.vaultOutline.backgroundColor],
+            @"The light tab bar uses the vault background");
+        NSStackView *selectedTab = (NSStackView *)app.tabStrip.arrangedSubviews[[app tabIndexForURL:tabA]];
+        check(selectedTab.wantsLayer && ![(NSButton *)selectedTab.arrangedSubviews.lastObject isBordered],
+            @"The close button shares the tab surface");
+        [app setModernLayoutEnabled:YES];
+        NSMenu *viewMenu = [[NSApp.mainMenu itemWithTitle:@"View"] submenu];
+        for (NSMenuItem *item in viewMenu.itemArray) {
+            if (item.action != @selector(toggleWorkspaceVisibility:)) continue;
+            NSString *key = [app workspaceVisibilityKey:item.tag];
+            id previous = [defaults objectForKey:key];
+            BOOL reading = item.tag == AgentWorkspaceReadAloud;
+            app.mode = reading ? 1 : 2;
+            NSView *section = (@[app.tabScroll, app.pagePathBar, app.toolsView,
+                app.fileLabel.superview, app.readAloudControls])[item.tag];
+            [defaults setBool:NO forKey:key];
+            [app applyWorkspaceMode];
+            [app toggleWorkspaceVisibility:item];
+            check(section.hidden, @"The View menu hides the selected section");
+            [app toggleWorkspaceVisibility:item];
+            check(!section.hidden, @"The View menu shows the selected section again");
+            if (previous) [defaults setObject:previous forKey:key]; else [defaults removeObjectForKey:key];
+        }
+        app.mode = 2;
+        [app applyWorkspaceMode];
+        waitForPreview(app);
+        [(NSButton *)app.tabStrip.arrangedSubviews.lastObject performClick:nil];
+        pump(.3);
+        check([app.fileURL.lastPathComponent hasPrefix:@"Untitled"] && [app tabIndexForURL:tabA] != NSNotFound,
+            @"The plus button creates a tab and keeps earlier files open");
+
+        NSMenuItem *settingsMenu = [[[NSApp.mainMenu itemArray].firstObject submenu] itemWithTitle:@"Settings…"];
+        check(settingsMenu.action == @selector(showWorkspaceSettings:) && [settingsMenu.keyEquivalent isEqualToString:@","],
+            @"The app menu opens Settings with Command-comma");
+        [app showWorkspaceSettings:nil];
+        check(app.settingsWindow.isVisible && app.settingsTheme.indexOfSelectedItem == app.themeMode,
+            @"Settings opens with the current workspace options");
+        NSButton *tabSetting = app.settingsVisibility[AgentWorkspaceTabs];
+        [tabSetting performClick:nil];
+        check(app.tabScroll.hidden == (tabSetting.state == NSControlStateValueOff), @"Settings updates tab visibility");
+        [tabSetting performClick:nil];
+        [app.settingsNavigation selectItemAtIndex:0];
+        [app changeSettingsNavigation:app.settingsNavigation];
+        check(!app.modernNavigation && app.navigationSelector.selectedSegment == 0,
+            @"Settings updates the toolbar navigation option");
+
+        NSArray *startupKeys = @[AgentSkipVaultRestore, AgentRestoreTabs, AgentLastTabs, AgentLastActiveTab];
+        NSMutableDictionary *previousStartup = [NSMutableDictionary dictionary];
+        for (NSString *key in startupKeys) if ([defaults objectForKey:key]) previousStartup[key] = [defaults objectForKey:key];
+        app.workspaceLaunchComplete = YES;
+        app.settingsRestoreTabs.state = NSControlStateValueOn;
+        [app changeStartupSettings:nil];
+        check([[defaults stringArrayForKey:AgentLastTabs] containsObject:tabA.path] &&
+            [[defaults stringForKey:AgentLastActiveTab] isEqual:app.fileURL.path], @"Startup settings save open file tabs and their active tab");
+        app.workspaceLaunchComplete = NO;
+        [app.documentTabs removeAllObjects];
+        [app resetUntitledDocument];
+        [app restoreStartupTabs];
+        check([app tabIndexForURL:tabA] != NSNotFound && [app.fileURL.path isEqual:[defaults stringForKey:AgentLastActiveTab]],
+            @"Startup settings restore saved tabs and the active file");
+        for (NSString *key in startupKeys) {
+            if (previousStartup[key]) [defaults setObject:previousStartup[key] forKey:key];
+            else [defaults removeObjectForKey:key];
+        }
+        [app.settingsWindow close];
+
+        [NSObject cancelPreviousPerformRequestsWithTarget:app];
+        [app setModernLayoutEnabled:NO];
+        if (previousLayout) [defaults setObject:previousLayout forKey:@"AgentMD.modernNavigation"];
+        else [defaults removeObjectForKey:@"AgentMD.modernNavigation"];
+        [NSFileManager.defaultManager removeItemAtURL:fixture error:nil];
+        [app.window orderOut:nil];
+        printf("PASS: %u navigation, editing, and HTML export checks\n", checks);
+    }
+    return 0;
+}

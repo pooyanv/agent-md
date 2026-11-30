@@ -1,0 +1,74 @@
+<Window x:Class="AgentMD.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Agent MD" Width="1180" Height="780" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#F7F6F3" Foreground="#33352F"
+        FontFamily="pack://application:,,,/Assets/#Inter" PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing" AllowDrop="True"
+        DragOver="Window_DragOver" Drop="Window_Drop">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1600A693"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.72"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ModeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="12,7"/><Setter Property="FontSize" Value="12"/></Style>
+  </Window.Resources>
+  <Grid x:Name="RootGrid">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border x:Name="Header" Grid.Row="0" Padding="22,14" BorderBrush="#22000000" BorderThickness="0,0,0,1">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <ComboBox x:Name="ThemePicker" Width="132" Margin="8,0" SelectionChanged="ThemePicker_SelectionChanged" ToolTip="Color theme">
+            <ComboBoxItem Content="Housh UI"/><ComboBoxItem Content="Deep Dreams"/><ComboBoxItem Content="Khesht"/>
+          </ComboBox>
+          <ComboBox x:Name="DirectionPicker" Width="124" Margin="8,0" SelectionChanged="DirectionPicker_SelectionChanged" ToolTip="Text direction">
+            <ComboBoxItem Content="Auto direction"/><ComboBoxItem Content="English (LTR)"/><ComboBoxItem Content="Persian (RTL)"/><ComboBoxItem Content="Arabic (RTL)"/>
+          </ComboBox>
+          <Button Content="Open" Click="Open_Click" ToolTip="Open Markdown (Ctrl+O)"/>
+          <Button Content="Save" Click="Save_Click" ToolTip="Save (Ctrl+S)"/>
+          <Button Content="⋯" Click="More_Click" ToolTip="More actions"/>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="FileTitle" Text="Untitled" FontWeight="SemiBold" FontSize="14"/>
+          <TextBlock x:Name="MetaText" Text="Ready · 0 words" Foreground="#77766F" FontSize="11" Margin="0,3,0,0"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border Grid.Row="1" x:Name="Toolbar" Padding="16,7" BorderBrush="#16000000" BorderThickness="0,0,0,1">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Button Content="New" Click="New_Click"/><Button Content="B" FontWeight="Bold" Click="FormatBold_Click" ToolTip="Bold (Ctrl+B)"/>
+          <Button Content="I" FontStyle="Italic" Click="FormatItalic_Click" ToolTip="Italic (Ctrl+I)"/>
+          <Button Content="/ Blocks" Click="Blocks_Click" ToolTip="Insert a Markdown block"/>
+          <Button Content="Table" Click="Table_Click" ToolTip="Insert a table"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="EditModeButton" Content="Edit" Style="{StaticResource ModeButton}" Click="EditMode_Click"/>
+          <Button x:Name="PreviewModeButton" Content="Preview" Style="{StaticResource ModeButton}" Click="PreviewMode_Click"/>
+          <Button x:Name="SplitModeButton" Content="Split" Style="{StaticResource ModeButton}" Click="SplitMode_Click"/>
+          <CheckBox x:Name="WrapCode" Content="Wrap code" VerticalAlignment="Center" Margin="12,0,4,0" IsChecked="False" Checked="WrapCode_Changed" Unchecked="WrapCode_Changed"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="2" x:Name="ContentGrid" Margin="22,18">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SourceColumn" Width="*"/><ColumnDefinition x:Name="PreviewColumn" Width="0"/></Grid.ColumnDefinitions>
+      <TextBox x:Name="SourceEditor" Grid.Column="0" TextWrapping="Wrap" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Padding="30,26" FontSize="16" LineHeight="27" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" TextChanged="SourceEditor_TextChanged" PreviewKeyDown="SourceEditor_PreviewKeyDown" VerticalContentAlignment="Top"/>
+      <RichTextBox x:Name="PreviewEditor" Grid.Column="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="30,20" BorderThickness="0" Background="Transparent" TextChanged="PreviewEditor_TextChanged"/>
+      <GridSplitter x:Name="Splitter" Grid.Column="0" HorizontalAlignment="Right" Width="7" Background="Transparent" Visibility="Collapsed"/>
+    </Grid>
+    <Border Grid.Row="3" x:Name="Footer" Padding="18,8" BorderBrush="#16000000" BorderThickness="0,1,0,0">
+      <DockPanel><TextBlock x:Name="StatusText" Text="Ready" FontSize="11" Foreground="#77766F"/><TextBlock x:Name="WordCount" DockPanel.Dock="Right" Text="0 words" FontSize="11" Foreground="#77766F"/></DockPanel>
+    </Border>
+    <Popup x:Name="BlockPopup" PlacementTarget="SourceEditor" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+      <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}" BorderBrush="#33000000" BorderThickness="1" CornerRadius="8" Padding="5">
+        <StackPanel><TextBlock Text="INSERT BLOCK" FontSize="10" Foreground="#77766F" Margin="8,6"/>
+          <Button Content="Heading 1" Click="Heading1_Click"/><Button Content="Heading 2" Click="Heading2_Click"/>
+          <Button Content="Heading 3" Click="Heading3_Click"/><Button Content="Heading 4" Click="Heading4_Click"/>
+          <Button Content="Bulleted list" Click="Bullet_Click"/><Button Content="Task list" Click="Task_Click"/>
+          <Button Content="Quote" Click="Quote_Click"/><Button Content="Callout" Click="Callout_Click"/><Button Content="Code block" Click="Code_Click"/>
+        </StackPanel>
+      </Border>
+    </Popup>
+  </Grid>
+</Window>

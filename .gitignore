@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+NativeBuild/
+*.app/
+outputs/*
+!outputs/AgentMD.dmg
+previews/
+work/
