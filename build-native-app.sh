@@ -91,8 +91,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.25</string>
-    <key>CFBundleVersion</key><string>96</string>
+    <key>CFBundleShortVersionString</key><string>1.3.26</string>
+    <key>CFBundleVersion</key><string>97</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

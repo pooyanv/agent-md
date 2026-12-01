@@ -9,13 +9,16 @@ import select
 import subprocess
 import sys
 import tempfile
+import uuid
 
 
 class Client:
-    def __init__(self, server, vault, version="2025-11-25", writable=False):
+    def __init__(self, server, vault, version="2025-11-25", writable=False, grant=None):
         command = [str(server), "--vault", str(vault)]
         if writable:
             command.append("--write")
+        if grant:
+            command.extend(["--agent-access", grant])
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8")
         self.request_id = 0
@@ -141,6 +144,43 @@ def main(server):
             assert outside.read_text() == "Private outside vault"
             assert all(not item.startswith(".") for item in first.result("list_documents")["paths"])
         print("PASS: MCP discovery, Unicode paging, search, path boundaries, read-only mode, and recovery-safe writes")
+
+    with tempfile.TemporaryDirectory(prefix="agent-md-access-") as temp:
+        vault = Path(temp).resolve()
+        (vault / ".agentmd-agent-vault").write_text("1\n")
+        grants = vault / ".agentmd-agent-access"
+        grants.mkdir()
+        first_token, second_token = (str(uuid.uuid4()).upper() for _ in range(2))
+        first, second = f"0-{first_token}", f"1-{second_token}"
+        (grants / "0").write_text(first_token)
+        (grants / "1").write_text(second_token)
+
+        def denied_at_start(grant=None):
+            command = [str(server), "--vault", str(vault), "--write"]
+            if grant:
+                command.extend(["--agent-access", grant])
+            result = subprocess.run(command, input="", capture_output=True, text=True, timeout=5)
+            assert result.returncode != 0 and "no access" in result.stderr, result
+
+        denied_at_start()
+        denied_at_start(f"0-{second_token}")
+        with Client(server, vault, writable=True, grant=first) as codex, \
+                Client(server, vault, writable=True, grant=second) as claude:
+            codex.result("create_document", path="Task.md", content="# Shared task")
+            assert claude.result("read_document", path="Task.md")["content"] == "# Shared task"
+            (grants / "0").unlink()
+            assert codex.call("list_documents")["result"]["isError"]
+            assert codex.call("read_document", path="Task.md")["result"]["isError"]
+            assert codex.call("create_document", path="Denied.md", content="Denied")["result"]["isError"]
+            assert claude.result("read_document", path="Task.md")["content"] == "# Shared task"
+            claude.result("create_document", path="Handoff.md", content="Continue here")
+            denied_at_start(first)
+            new_token = str(uuid.uuid4()).upper()
+            (grants / "0").write_text(new_token)
+            denied_at_start(first)
+            with Client(server, vault, grant=f"0-{new_token}") as reconnected:
+                assert reconnected.result("read_document", path="Handoff.md")["content"] == "Continue here"
+        print("PASS: Agent Vault grants are independent, revocable in live sessions, and renewed with fresh tokens")
 
 
 if __name__ == "__main__":

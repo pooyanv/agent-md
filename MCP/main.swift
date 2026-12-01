@@ -102,8 +102,13 @@ final class Server {
     private var protocolVersion: String?
     private let tools: [Tool]
     private let version: String
+    private let vault: Vault
 
-    init(tools: [Tool], version: String) { self.tools = tools; self.version = version }
+    init(vault: Vault, version: String) {
+        self.vault = vault
+        self.tools = makeTools(vault: vault)
+        self.version = version
+    }
 
     private func respond(_ payload: Object) throws {
         var data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -168,6 +173,7 @@ final class Server {
                 throw RequestFailure(code: -32602, message: "Tool arguments must be an object.")
             }
             do {
+                try vault.requireAccess()
                 let result = try tool.call(params["arguments"] as? Object ?? [:])
                 let json = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys, .withoutEscapingSlashes])
                 var response: Object = ["content": [["type": "text", "text": String(decoding: json, as: UTF8.self)]]]
@@ -184,15 +190,21 @@ final class Server {
     }
 }
 
-let usage = "Usage: AgentMDMCP --vault /absolute/path/to/vault [--write]"
+let usage = "Usage: AgentMDMCP --vault /absolute/path/to/vault [--write] [--agent-access GRANT]"
 let arguments = Array(CommandLine.arguments.dropFirst())
 if arguments == ["--help"] { print(usage); exit(EXIT_SUCCESS) }
 do {
-    guard (arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--write")),
-          arguments[0] == "--vault" else { throw ToolFailure(usage) }
-    let vault = try Vault(path: arguments[1], canWrite: arguments.count == 3)
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.25"
-    let server = Server(tools: makeTools(vault: vault), version: version)
+    guard arguments.count >= 2, arguments[0] == "--vault" else { throw ToolFailure(usage) }
+    var options = arguments.dropFirst(2)
+    let canWrite = options.first == "--write"
+    if canWrite { options = options.dropFirst() }
+    guard options.isEmpty || (options.count == 2 && options.first == "--agent-access") else {
+        throw ToolFailure(usage)
+    }
+    let vault = try Vault(path: arguments[1], canWrite: canWrite, agentAccess: options.last)
+    try vault.requireAccess()
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.26"
+    let server = Server(vault: vault, version: version)
     while let line = readLine() {
         try autoreleasepool { try server.receive(line) }
     }

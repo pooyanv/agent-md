@@ -180,6 +180,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,strong) NSWindow *agentVaultWindow;
 @property(nonatomic,strong) NSURL *agentVaultURL;
 @property(nonatomic,strong) NSPopUpButton *agentVaultClient;
+@property(nonatomic,strong) NSButton *agentVaultAddButton;
+@property(nonatomic,strong) NSStackView *agentVaultList;
 @property(nonatomic,strong) NSTextField *agentVaultFolderLabel;
 @property(nonatomic,strong) NSTextField *agentVaultStatus;
 @property(nonatomic,strong) NSArray<NSControl *> *agentVaultActions;

@@ -676,7 +676,7 @@ int main(void) {
         NSMenuItem *vaultTool = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"Agent Vault…"];
         NSMenuItem *vaultHelp = [NSApp.helpMenu itemWithTitle:@"Agent Vault Setup…"];
         check(vaultTool.action == @selector(showAgentVault:) && vaultHelp.action == vaultTool.action &&
-              [app.aboutAgentMDText.string containsString:@"Copy Agent Setup"],
+              [app.aboutAgentMDText.string containsString:@"Remove Access"],
               @"Tools and Help open the Agent Vault setup and the guide explains its copy option");
         NSString *savedAgentVault = [defaults stringForKey:@"AgentMD.agentVaultPath"];
         [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
@@ -704,24 +704,44 @@ int main(void) {
               @"Selecting an Agent Vault enables setup and remembers the selection");
 
         NSURL *skillRoot = [fixture URLByAppendingPathComponent:@"Local Skills" isDirectory:YES];
-        NSString *serverName = [app mcpServerName:sharedVault];
-        check([app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError] &&
-              [app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError],
+        NSString *codexToken = [app grantAgentVaultAccess:sharedVault client:0 error:&vaultError];
+        NSString *claudeToken = [app grantAgentVaultAccess:sharedVault client:1 error:&vaultError];
+        check(codexToken != nil && claudeToken != nil && ![codexToken isEqual:claudeToken] &&
+              ![app grantAgentVaultAccess:sharedVault client:0 error:&vaultError],
+              @"Each client has its own persistent grant and adding a duplicate preserves it");
+        [app refreshAgentVaultSetup];
+        check(app.agentVaultList.arrangedSubviews.count == 2 && !app.agentVaultAddButton.enabled,
+              @"The Agent Vault window shows both grants and prevents adding the same client twice");
+        NSString *serverName = [app agentVaultConnectionName:sharedVault client:0 token:codexToken];
+        check([app installAgentVaultSkill:sharedVault client:0 token:codexToken inDirectory:skillRoot error:&vaultError] &&
+              [app installAgentVaultSkill:sharedVault client:0 token:codexToken inDirectory:skillRoot error:&vaultError],
               @"The built-in skill installs and can be reinstalled safely");
         NSURL *skill = [skillRoot URLByAppendingPathComponent:
-                        [[app agentVaultSkillName:sharedVault] stringByAppendingPathComponent:@"SKILL.md"]];
+                        [[app agentVaultSkillName:sharedVault client:0 token:codexToken] stringByAppendingPathComponent:@"SKILL.md"]];
         check([[NSString stringWithContentsOfURL:skill encoding:NSUTF8StringEncoding error:nil] containsString:serverName],
               @"The installed skill binds to the exact vault connection");
         [@"Custom skill" writeToURL:skill atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        check(![app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError] &&
+        check(![app installAgentVaultSkill:sharedVault client:0 token:codexToken inDirectory:skillRoot error:&vaultError] &&
               [[NSString stringWithContentsOfURL:skill encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"Custom skill"],
               @"Automatic setup preserves an edited skill file");
         for (NSInteger client = 0; client < (NSInteger)app.mcpClientNames.count; client++) {
+            NSString *token = client == 0 ? codexToken : (client == 1 ? claudeToken : [app grantAgentVaultAccess:sharedVault client:client error:&vaultError]);
+            check(token != nil, @"The client can receive its own Agent Vault grant");
+            NSString *connection = [app agentVaultConnectionName:sharedVault client:client token:token];
             NSString *setup = [app agentVaultSetupMessage:sharedVault client:client error:&vaultError];
-            check([setup containsString:serverName] && [setup containsString:@"--write"] && [setup containsString:@"Skill file begins"] &&
-                  [setup containsString:[app mcpSetupForFolder:sharedVault client:client writeAccess:YES]],
-                  @"Copy Agent Setup carries the selected client's configuration and the ready skill");
+            check([setup containsString:connection] && [setup containsString:token] &&
+                  [setup containsString:@"--agent-access"] && [setup containsString:@"Skill file begins"],
+                  @"Copy Setup carries only that client's grant and skill");
         }
+        NSButton *remove = [NSButton new]; remove.tag = 0;
+        [app removeAgentVaultAccess:remove];
+        check(![app agentVaultAccessToken:sharedVault client:0] &&
+              [[app agentVaultAccessToken:sharedVault client:1] isEqual:claudeToken] &&
+              ![app agentVaultSetupMessage:sharedVault client:0 error:&vaultError] &&
+              app.agentVaultList.arrangedSubviews.count == app.mcpClientNames.count - 1,
+              @"Removing Codex updates the list and leaves other agents and their setup intact");
+        check(![[app grantAgentVaultAccess:sharedVault client:0 error:&vaultError] isEqual:codexToken],
+              @"Adding a removed client makes a new grant");
         NSURL *claudeConfig = [fixture URLByAppendingPathComponent:@".claude.json"];
         NSArray *launch = [app mcpServerCommand:app.agentVaultURL writeAccess:YES];
         NSDictionary *launchConfig = @{@"type": @"stdio", @"command": launch.firstObject,

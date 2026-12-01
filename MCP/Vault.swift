@@ -13,9 +13,10 @@ final class Vault {
     private static let documentExtensions = Set(["md", "markdown", "mmd", "feature"])
     private let root: URL
     private let rootDescriptor: Int32
+    private let agentAccess: String?
     let canWrite: Bool
 
-    init(path: String, canWrite: Bool) throws {
+    init(path: String, canWrite: Bool, agentAccess: String? = nil) throws {
         guard path.hasPrefix("/"), !path.utf8.contains(0) else {
             throw ToolFailure("Use an absolute path for --vault.")
         }
@@ -24,9 +25,36 @@ final class Vault {
         rootDescriptor = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard rootDescriptor >= 0 else { throw ToolFailure("Could not open the vault folder.") }
         self.canWrite = canWrite
+        self.agentAccess = agentAccess
     }
 
     deinit { close(rootDescriptor) }
+
+    func requireAccess() throws {
+        var metadata = stat()
+        if fstatat(rootDescriptor, ".agentmd-agent-vault", &metadata, AT_SYMLINK_NOFOLLOW) != 0,
+           errno == ENOENT, agentAccess == nil {
+            return
+        }
+        let denied = ToolFailure("This Agent Vault connection has no access. Add the agent again in Tools > Agent Vault.")
+        guard let agentAccess, let delimiter = agentAccess.firstIndex(of: "-"),
+              let client = Int(agentAccess[..<delimiter]), (0...9).contains(client),
+              let token = UUID(uuidString: String(agentAccess[agentAccess.index(after: delimiter)...])) else {
+            throw denied
+        }
+        let directory = openat(rootDescriptor, ".agentmd-agent-access", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { throw denied }
+        defer { close(directory) }
+        let entry = openat(directory, String(client), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard entry >= 0 else { throw denied }
+        let handle = FileHandle(fileDescriptor: entry, closeOnDealloc: true)
+        defer { try? handle.close() }
+        let expected = Data(token.uuidString.utf8)
+        guard fstat(entry, &metadata) == 0, (metadata.st_mode & S_IFMT) == S_IFREG,
+              metadata.st_size == expected.count, try handle.read(upToCount: expected.count) == expected else {
+            throw denied
+        }
+    }
 
     private func pathParts(_ path: String) throws -> [String] {
         let parts = path.components(separatedBy: "/")

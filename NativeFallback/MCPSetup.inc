@@ -17,8 +17,11 @@
 }
 
 - (NSArray<NSString *> *)mcpInstallCommand:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
-    NSString *name = [self mcpServerName:folder];
-    NSArray *server = [self mcpServerCommand:folder writeAccess:writeAccess];
+    return [self mcpInstallCommandForClient:client name:[self mcpServerName:folder]
+                                    server:[self mcpServerCommand:folder writeAccess:writeAccess]];
+}
+
+- (NSArray<NSString *> *)mcpInstallCommandForClient:(NSInteger)client name:(NSString *)name server:(NSArray<NSString *> *)server {
     switch (client) {
         case 0: return [@[@"codex", @"mcp", @"add", name, @"--"] arrayByAddingObjectsFromArray:server];
         case 1: return [@[@"claude", @"mcp", @"add", @"--transport", @"stdio", @"--scope", @"user", name, @"--"]
@@ -34,7 +37,12 @@
 }
 
 - (NSString *)mcpSetupForFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
-    NSArray *command = [self mcpInstallCommand:folder client:client writeAccess:writeAccess];
+    return [self mcpSetupForClient:client name:[self mcpServerName:folder]
+                           server:[self mcpServerCommand:folder writeAccess:writeAccess]];
+}
+
+- (NSString *)mcpSetupForClient:(NSInteger)client name:(NSString *)name server:(NSArray<NSString *> *)server {
+    NSArray *command = [self mcpInstallCommandForClient:client name:name server:server];
     if (command) {
         NSMutableArray *quoted = [NSMutableArray arrayWithCapacity:command.count];
         for (NSString *argument in command) {
@@ -48,8 +56,7 @@
         }
         return [quoted componentsJoinedByString:@" "];
     }
-    NSArray *server = [self mcpServerCommand:folder writeAccess:writeAccess];
-    NSDictionary *config = @{@"mcpServers": @{[self mcpServerName:folder]: @{
+    NSDictionary *config = @{@"mcpServers": @{name: @{
         @"command": server.firstObject, @"args": [server subarrayWithRange:NSMakeRange(1, server.count - 1)]
     }}};
     NSData *json = [NSJSONSerialization dataWithJSONObject:config options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
@@ -119,14 +126,20 @@
 
 - (void)registerMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess
               completion:(void (^)(NSError *error))completion {
-    NSArray *command = [self mcpInstallCommand:folder client:client writeAccess:writeAccess];
+    [self registerMCPClient:client name:[self mcpServerName:folder]
+                    server:[self mcpServerCommand:folder writeAccess:writeAccess] completion:completion];
+}
+
+- (void)registerMCPClient:(NSInteger)client name:(NSString *)name server:(NSArray<NSString *> *)server
+              completion:(void (^)(NSError *error))completion {
+    NSArray *command = [self mcpInstallCommandForClient:client name:name server:server];
     NSURL *executable = command ? [self agentExecutable:command.firstObject] : nil;
     if (!executable) {
         completion([self resourceError:command ? @"Agent MD could not find this client on your Mac." :
                     @"This client needs a setup message or a manual configuration."]);
         return;
     }
-    NSString *serverPath = [self mcpServerCommand:folder writeAccess:writeAccess].firstObject;
+    NSString *serverPath = server.firstObject;
     if (![NSFileManager.defaultManager isExecutableFileAtPath:serverPath]) {
         completion([self resourceError:@"Agent MD’s MCP server is missing. Install the complete Agent MD app."]);
         return;
@@ -136,8 +149,7 @@
             NSString *config = NSProcessInfo.processInfo.environment[@"CLAUDE_CONFIG_DIR"];
             NSURL *url = [[NSURL fileURLWithPath:config.length ? config.stringByExpandingTildeInPath : NSHomeDirectory() isDirectory:YES]
                 URLByAppendingPathComponent:@".claude.json"];
-            if ([self claudeConfiguration:url containsMCPServer:[self mcpServerName:folder]
-                                  command:[self mcpServerCommand:folder writeAccess:writeAccess]]) {
+            if ([self claudeConfiguration:url containsMCPServer:name command:server]) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
                 return;
             }
@@ -161,7 +173,7 @@
             [task waitUntilExit];
         }
         NSError *error = launched && task.terminationStatus == 0 ? nil :
-            (launchError ?: [self resourceError:@"The client did not confirm setup. Check its MCP settings or use Copy Agent Setup."]);
+            (launchError ?: [self resourceError:@"The client did not confirm setup."]);
         dispatch_async(dispatch_get_main_queue(), ^{ completion(error); });
     });
 }
@@ -219,6 +231,11 @@
     if ([panel runModal] != NSModalResponseOK) return;
 
     NSURL *folder = panel.URL.URLByResolvingSymlinksInPath.standardizedURL;
+    if ([NSFileManager.defaultManager fileExistsAtPath:[folder URLByAppendingPathComponent:@".agentmd-agent-vault"].path]) {
+        [self showAgentVault:nil];
+        [self selectAgentVault:folder];
+        return;
+    }
     NSPopUpButton *client = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [client addItemsWithTitles:self.mcpClientNames];
     client.accessibilityLabel = @"Agent client";
