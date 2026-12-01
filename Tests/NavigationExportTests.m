@@ -536,14 +536,15 @@ int main(void) {
             @"The close button shares the tab surface");
         [app setModernLayoutEnabled:YES];
         NSMenu *viewMenu = [[NSApp.mainMenu itemWithTitle:@"View"] submenu];
+        NSArray<NSView *> *visibilityViews = [@[app.tabScroll, app.pagePathBar, app.toolsView,
+            app.fileLabel.superview, app.readAloudControls] arrayByAddingObjectsFromArray:app.modeToolbarControls];
         for (NSMenuItem *item in viewMenu.itemArray) {
             if (item.action != @selector(toggleWorkspaceVisibility:)) continue;
             NSString *key = [app workspaceVisibilityKey:item.tag];
             id previous = [defaults objectForKey:key];
             BOOL reading = item.tag == AgentWorkspaceReadAloud;
             app.mode = reading ? 1 : 2;
-            NSView *section = (@[app.tabScroll, app.pagePathBar, app.toolsView,
-                app.fileLabel.superview, app.readAloudControls])[item.tag];
+            NSView *section = visibilityViews[item.tag];
             [defaults setBool:NO forKey:key];
             [app applyWorkspaceMode];
             [app toggleWorkspaceVisibility:item];
@@ -568,6 +569,14 @@ int main(void) {
             @"Settings opens with the current workspace options");
         NSButton *tabSetting = app.settingsVisibility[AgentWorkspaceTabs];
         [tabSetting performClick:nil];
+        NSButton *themeSetting = app.settingsVisibility[AgentWorkspaceThemePicker];
+        BOOL themeWasHidden = [app workspaceItemHidden:AgentWorkspaceThemePicker];
+        BOOL navigationWasHidden = [app workspaceItemHidden:AgentWorkspaceNavigationSelector];
+        [themeSetting performClick:nil];
+        check([app workspaceItemHidden:AgentWorkspaceThemePicker] != themeWasHidden &&
+              [app workspaceItemHidden:AgentWorkspaceNavigationSelector] == navigationWasHidden,
+              @"Settings toggles the theme picker separately from navigation");
+        [themeSetting performClick:nil];
         check(app.tabScroll.hidden == (tabSetting.state == NSControlStateValueOff), @"Settings updates tab visibility");
         [tabSetting performClick:nil];
         [app.settingsNavigation selectItemAtIndex:0];
@@ -594,6 +603,47 @@ int main(void) {
             else [defaults removeObjectForKey:key];
         }
         [app.settingsWindow close];
+
+        NSSize originalSize = app.window.frame.size;
+        NSMutableDictionary *savedModeVisibility = [NSMutableDictionary dictionary];
+        for (NSInteger item = AgentWorkspaceModeSelector; item <= AgentWorkspaceWrapCode; item++) {
+            NSString *key = [app workspaceVisibilityKey:item];
+            savedModeVisibility[key] = [defaults objectForKey:key] ?: NSNull.null;
+            [defaults setBool:NO forKey:key];
+        }
+        [app setVaultSidebarVisible:YES];
+        for (NSInteger mode = 0; mode < 3; mode++) {
+            app.mode = mode;
+            [app applyWorkspaceMode];
+            [app.window setContentSize:NSMakeSize(mode == 1 ? 760 : 1020, originalSize.height)];
+            [app.window.contentView layoutSubtreeIfNeeded];
+            NSRect toolbarBounds = app.modeToolbar.bounds;
+            CGFloat baseline = NSMidY(app.modeSelector.frame);
+            for (NSView *control in app.modeToolbarControls) {
+                if (control.hidden) continue;
+                check(control.superview == app.modeToolbar && fabs(NSMidY(control.frame) - baseline) <= 1.0 &&
+                      NSMinX(control.frame) >= NSMinX(toolbarBounds) && NSMaxX(control.frame) <= NSMaxX(toolbarBounds) &&
+                      NSWidth(control.frame) >= control.intrinsicContentSize.width - 1.0,
+                      [NSString stringWithFormat:@"Mode %ld keeps %@ on the visible toolbar row at minimum width (%@ in %@)",
+                       mode, control.accessibilityLabel ?: NSStringFromClass(control.class),
+                       NSStringFromRect(control.frame), NSStringFromRect(toolbarBounds)]);
+            }
+        }
+        [app.window setContentSize:originalSize];
+        [app setWorkspaceItem:AgentWorkspaceModeSelector hidden:YES];
+        [app chooseEditorMode:[viewMenu itemWithTitle:@"Read"]];
+        pump(.25);
+        check(app.mode == 1 && app.modeSelector.hidden, @"The View menu switches mode with the mode selector hidden");
+        for (NSInteger item = AgentWorkspaceNavigationSelector; item <= AgentWorkspaceWrapCode; item++) {
+            [app setWorkspaceItem:item hidden:YES];
+        }
+        check(app.modeToolbar.hidden && NSHeight(app.modeToolbar.frame) == 0,
+              @"Read mode reclaims the toolbar row when every control is hidden");
+        for (NSString *key in savedModeVisibility) {
+            if (savedModeVisibility[key] == NSNull.null) [defaults removeObjectForKey:key];
+            else [defaults setObject:savedModeVisibility[key] forKey:key];
+        }
+        [app applyWorkspaceMode];
 
         for (NSNumber *theme in @[@7, @(AgentThemeUn8Dark)]) {
             [app resetUntitledDocument];

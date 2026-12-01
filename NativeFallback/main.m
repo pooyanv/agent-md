@@ -144,7 +144,9 @@
 
 typedef NS_ENUM(NSInteger, AgentWorkspaceItem) {
     AgentWorkspaceTabs, AgentWorkspaceBreadcrumbs, AgentWorkspaceTools,
-    AgentWorkspaceDocumentControls, AgentWorkspaceReadAloud
+    AgentWorkspaceDocumentControls, AgentWorkspaceReadAloud,
+    AgentWorkspaceModeSelector, AgentWorkspaceNavigationSelector, AgentWorkspaceThemePicker,
+    AgentWorkspaceDirectionPicker, AgentWorkspaceWrapCode
 };
 
 static NSString *const AgentSkipVaultRestore = @"AgentMD.skipVaultRestore";
@@ -190,10 +192,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,strong) NSView *headerSpacer;
 @property(nonatomic,strong) NSLayoutConstraint *headerHeightConstraint;
 @property(nonatomic,strong) NSLayoutConstraint *documentTopConstraint;
-@property(nonatomic,strong) NSLayoutConstraint *readingDocumentTopConstraint;
 @property(nonatomic,assign) CGFloat normalHeaderHeight;
 @property(nonatomic,assign) BOOL vaultSidebarRequestedVisible;
 @property(nonatomic,strong) NSStackView *toolsView;
+@property(nonatomic,strong) NSStackView *modeToolbar;
+@property(nonatomic,strong) NSArray<NSView *> *modeToolbarControls;
 @property(nonatomic,strong) NSButton *saveButton;
 @property(nonatomic,strong) NSSegmentedControl *modeSelector;
 @property(nonatomic,strong) NSURL *fileURL;
@@ -442,7 +445,6 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.modeSelector = modes;
     self.readAloudControls = [self buildReadAloudControls];
     [header addArrangedSubview:self.readAloudControls];
-    [header addArrangedSubview:modes];
     [vertical addSubview:header];
 
     self.tabScroll = [self buildDocumentTabs];
@@ -450,51 +452,60 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.tabHeight = [self.tabScroll.heightAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         self.tabHeight,
-        [self.tabScroll.topAnchor constraintEqualToAnchor:header.bottomAnchor],
         [self.tabScroll.leadingAnchor constraintEqualToAnchor:vertical.leadingAnchor],
         [self.tabScroll.trailingAnchor constraintEqualToAnchor:vertical.trailingAnchor]
     ]];
     NSStackView *tools = [[NSStackView alloc] initWithFrame:NSZeroRect];
     tools.translatesAutoresizingMaskIntoConstraints = NO;
-    self.toolsView = tools;
+    self.modeToolbar = tools;
     tools.detachesHiddenViews = YES;
+    tools.alignment = NSLayoutAttributeCenterY;
     tools.edgeInsets = NSEdgeInsetsMake(7, 20, 7, 20);
     tools.spacing = 7;
     self.vaultToggleButton = [self button:@"Hide Vault" action:@selector(toggleVaultSidebar:)];
     self.vaultToggleButton.toolTip = @"Hide the vault sidebar without closing the folder";
     self.vaultToggleButton.accessibilityLabel = @"Hide Vault";
     self.vaultToggleButton.hidden = YES;
-    [tools addArrangedSubview:self.vaultToggleButton];
     self.slashHint = [self label:@"Type / for blocks" size:11 weight:NSFontWeightRegular];
     self.slashHint.textColor = NSColor.secondaryLabelColor;
     self.slashHint.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.slashHint setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [tools addArrangedSubview:self.slashHint];
-    [tools addArrangedSubview:[[NSView alloc] initWithFrame:NSZeroRect]];
+    self.toolsView = [NSStackView stackViewWithViews:@[self.vaultToggleButton, self.slashHint]];
+    self.toolsView.spacing = 7;
+    self.toolsView.alignment = NSLayoutAttributeCenterY;
+    [tools addArrangedSubview:self.toolsView];
+    [tools addArrangedSubview:[NSView new]];
+    modes.controlSize = NSControlSizeSmall;
+    modes.accessibilityLabel = @"Editor mode";
     self.navigationSelector = [AgentModeControl segmentedControlWithLabels:@[@"Classic", @"Modern"]
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeNavigationLayout:)];
     self.navigationSelector.controlSize = NSControlSizeSmall;
     self.navigationSelector.accessibilityLabel = @"Navigation layout";
     self.navigationSelector.toolTip = @"Switch between the vault and page navigation";
-    [tools addArrangedSubview:self.navigationSelector];
     NSTextField *themeLabel = [self label:@"Theme" size:11 weight:NSFontWeightRegular];
-    [tools addArrangedSubview:themeLabel];
     self.themePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [self.themePopup addItemsWithTitles:@[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark"]];
     self.themePopup.target = self;
     self.themePopup.action = @selector(changeTheme:);
     self.themePopup.accessibilityLabel = @"Theme";
-    [tools addArrangedSubview:self.themePopup];
+    self.themePopup.controlSize = NSControlSizeSmall;
+    NSStackView *themePicker = [NSStackView stackViewWithViews:@[themeLabel, self.themePopup]];
+    themePicker.alignment = NSLayoutAttributeCenterY;
+    themePicker.spacing = 4;
     NSTextField *directionLabel = [self label:@"Text" size:11 weight:NSFontWeightRegular];
-    [tools addArrangedSubview:directionLabel];
     self.directionPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [self.directionPopup addItemsWithTitles:@[@"Auto", @"RTL", @"LTR"]];
     self.directionPopup.target = self;
     self.directionPopup.action = @selector(changeDirection:);
     self.directionPopup.accessibilityLabel = @"Document language and direction";
-    [tools addArrangedSubview:self.directionPopup];
+    self.directionPopup.controlSize = NSControlSizeSmall;
+    NSStackView *directionPicker = [NSStackView stackViewWithViews:@[directionLabel, self.directionPopup]];
+    directionPicker.alignment = NSLayoutAttributeCenterY;
+    directionPicker.spacing = 4;
     self.wrapCodeButton = [NSButton checkboxWithTitle:@"Wrap code" target:self action:@selector(toggleWrap:)];
-    [tools addArrangedSubview:self.wrapCodeButton];
+    self.wrapCodeButton.controlSize = NSControlSizeSmall;
+    self.modeToolbarControls = @[modes, self.navigationSelector, themePicker, directionPicker, self.wrapCodeButton];
+    for (NSView *control in self.modeToolbarControls) [tools addArrangedSubview:control];
     [vertical addSubview:tools];
     self.normalHeaderHeight=MAX(58,ceil(header.fittingSize.height));
     self.normalToolsHeight = MAX(36, ceil(tools.fittingSize.height));
@@ -507,7 +518,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         self.headerHeightConstraint,
         [tools.leadingAnchor constraintEqualToAnchor:vertical.leadingAnchor],
         [tools.trailingAnchor constraintEqualToAnchor:vertical.trailingAnchor],
-        [tools.topAnchor constraintEqualToAnchor:self.tabScroll.bottomAnchor],
+        [tools.topAnchor constraintEqualToAnchor:header.bottomAnchor],
+        [self.tabScroll.topAnchor constraintEqualToAnchor:tools.bottomAnchor],
         self.toolsHeight
     ]];
 
@@ -518,7 +530,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self.pagePathBar addSubview:self.pagePath];
     self.pagePathHeight = [self.pagePathBar.heightAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
-        [self.pagePathBar.topAnchor constraintEqualToAnchor:tools.bottomAnchor],
+        [self.pagePathBar.topAnchor constraintEqualToAnchor:self.tabScroll.bottomAnchor],
         [self.pagePathBar.leadingAnchor constraintEqualToAnchor:vertical.leadingAnchor],
         [self.pagePathBar.trailingAnchor constraintEqualToAnchor:vertical.trailingAnchor],
         [self.pagePath.topAnchor constraintEqualToAnchor:self.pagePathBar.topAnchor],
@@ -576,7 +588,6 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self.documentView addSubview:self.splitView];
     [vertical addSubview:self.documentView];
     self.documentTopConstraint=[self.documentView.topAnchor constraintEqualToAnchor:self.pagePathBar.bottomAnchor];
-    self.readingDocumentTopConstraint=[self.documentView.topAnchor constraintEqualToAnchor:self.tabScroll.bottomAnchor];
     [NSLayoutConstraint activateConstraints:@[
         [self.documentView.widthAnchor constraintEqualToAnchor:vertical.widthAnchor],
         [self.documentView.leadingAnchor constraintEqualToAnchor:vertical.leadingAnchor],
@@ -1323,6 +1334,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         item.tag = index;
     }
     [viewMenu addItem:[NSMenuItem separatorItem]];
+    NSArray *editorModes = @[@"Edit", @"Read", @"Live Edit"];
+    for (NSUInteger index = 0; index < editorModes.count; index++) {
+        NSMenuItem *mode = [viewMenu addItemWithTitle:editorModes[index] action:@selector(chooseEditorMode:) keyEquivalent:@""];
+        mode.target = self;
+        mode.tag = index;
+    }
+    [viewMenu addItem:[NSMenuItem separatorItem]];
     for (NSString *title in @[@"Classic Navigation", @"Modern Navigation"]) {
         NSMenuItem *navigation = [viewMenu addItemWithTitle:title action:@selector(chooseNavigationLayout:) keyEquivalent:@""];
         navigation.target = self;
@@ -1608,7 +1626,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         body = [self colorWithHex:un8Dark ? 0xE5E8F1 : 0x39445C];
         accent = title = [self colorWithHex:un8Dark ? 0xC0B5FA : 0x5B49C1];
     }
-    for (NSView *view in @[self.window.contentView, self.headerView, self.toolsView, self.pagePathBar]) {
+    for (NSView *view in @[self.window.contentView, self.headerView, self.modeToolbar, self.pagePathBar]) {
         view.wantsLayer = YES;
         view.layer.backgroundColor = (view == self.window.contentView ? canvas : surface).CGColor;
     }
@@ -1654,6 +1672,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.saveButton.contentTintColor = un8Dark ? [self colorWithHex:0x241843] : (evening ? [self colorWithHex:0x181A15] : NSColor.whiteColor);
     for (NSView *view in self.headerView.arrangedSubviews) {
         if ([view isKindOfClass:NSButton.class] && view != self.saveButton) ((NSButton *)view).contentTintColor = accent;
+    }
+    self.wrapCodeButton.contentTintColor = accent;
+    for (NSStackView *picker in @[self.modeToolbarControls[AgentWorkspaceThemePicker - AgentWorkspaceModeSelector],
+                                  self.modeToolbarControls[AgentWorkspaceDirectionPicker - AgentWorkspaceModeSelector]]) {
+        ((NSTextField *)picker.arrangedSubviews.firstObject).textColor = body;
     }
     for (NSView *view in self.toolsView.arrangedSubviews) {
         if ([view isKindOfClass:NSButton.class]) ((NSButton *)view).contentTintColor = accent;
@@ -1746,13 +1769,21 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }
 }
 - (void)changeMode:(NSSegmentedControl *)sender {
-    NSInteger requestedMode = sender.selectedSegment;
+    [self selectEditorMode:sender.selectedSegment];
+}
+
+- (void)chooseEditorMode:(NSMenuItem *)sender {
+    [self selectEditorMode:sender.tag];
+}
+
+- (void)selectEditorMode:(NSInteger)requestedMode {
+    if (requestedMode == self.mode) return;
     [self flushPreviewThen:^{
-    self.mode = requestedMode;
-    self.slashMenuVisible = NO;
-    self.slashRange = NSMakeRange(NSNotFound, 0);
-    [self applyWorkspaceMode];
-    [self updatePreview];
+        self.mode = requestedMode;
+        self.slashMenuVisible = NO;
+        self.slashRange = NSMakeRange(NSNotFound, 0);
+        [self applyWorkspaceMode];
+        [self updatePreview];
     }];
 }
 - (void)insertMermaidCanvas:(id)sender {
@@ -1812,21 +1843,29 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (self.canvasFullscreen) return;
     BOOL reading=self.mode==1;
     for (NSView *view in self.headerView.arrangedSubviews) {
-        if (view == self.modeSelector || view == self.headerSpacer) continue;
+        if (view == self.headerSpacer) continue;
         view.hidden = view == self.readAloudControls
             ? !reading || [self workspaceItemHidden:AgentWorkspaceReadAloud]
             : reading || [self workspaceItemHidden:AgentWorkspaceDocumentControls];
     }
     if (!reading && (self.readUtterance || self.naturalActive)) [self stopReadAloud:nil];
     self.toolsView.hidden = reading || [self workspaceItemHidden:AgentWorkspaceTools];
-    self.toolsHeight.constant = self.toolsView.hidden ? 0 : self.normalToolsHeight;
+    BOOL hasVisibleControls = !self.toolsView.hidden;
+    for (NSUInteger index = 0; index < self.modeToolbarControls.count; index++) {
+        NSView *control = self.modeToolbarControls[index];
+        control.hidden = [self workspaceItemHidden:AgentWorkspaceModeSelector + index];
+        hasVisibleControls |= !control.hidden;
+    }
+    self.modeSelector.selectedSegment = self.mode;
+    self.modeToolbar.hidden = !hasVisibleControls;
+    self.toolsHeight.constant = hasVisibleControls ? self.normalToolsHeight : 0;
     self.pagePathBar.hidden = reading || !self.modernNavigation || [self workspaceItemHidden:AgentWorkspaceBreadcrumbs];
     self.pagePath.hidden = self.pagePathBar.hidden;
     self.pagePathHeight.constant = self.pagePathBar.hidden ? 0 : 30;
-    self.headerView.edgeInsets=NSEdgeInsetsMake(reading?8:12,20,reading?8:12,20);
-    self.headerHeightConstraint.constant=reading?44:self.normalHeaderHeight;
-    if(reading){self.documentTopConstraint.active=NO;self.readingDocumentTopConstraint.active=YES;}
-    else{self.readingDocumentTopConstraint.active=NO;self.documentTopConstraint.active=YES;}
+    BOOL showHeader = reading ? !self.readAloudControls.hidden : ![self workspaceItemHidden:AgentWorkspaceDocumentControls];
+    self.headerView.hidden = !showHeader;
+    self.headerView.edgeInsets = NSEdgeInsetsMake(reading ? 8 : 12, 20, reading ? 8 : 12, 20);
+    self.headerHeightConstraint.constant = showHeader ? (reading ? 44 : self.normalHeaderHeight) : 0;
     self.vaultSidebar.hidden=reading || !self.vaultSidebarRequestedVisible || ![self canShowSidebar];
     [self syncWorkspaceSettings];
     self.window.minSize=NSMakeSize(!self.vaultSidebar.hidden?1020:760,520);
@@ -1834,7 +1873,6 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     for(NSNumber *kind in @[@(NSWindowCloseButton),@(NSWindowMiniaturizeButton),@(NSWindowZoomButton)]) [self.window standardWindowButton:kind.integerValue].hidden=reading;
     self.window.titleVisibility=reading?NSWindowTitleHidden:NSWindowTitleVisible;
     NSView *editorView = self.editor.enclosingScrollView;
-    self.slashHint.hidden = self.mode == 1;
     [self.window.contentView layoutSubtreeIfNeeded];
     NSRect bounds = self.documentView.bounds;
     if (self.mode == 0) {
@@ -2121,7 +2159,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             self.workspaceVisibilityNames[item.tag]];
         if (item.tag == AgentWorkspaceReadAloud) return self.mode == 1;
         if (item.tag == AgentWorkspaceBreadcrumbs) return self.mode != 1 && self.modernNavigation;
-        return item.tag == AgentWorkspaceTabs || self.mode != 1;
+        return item.tag == AgentWorkspaceTabs || item.tag >= AgentWorkspaceModeSelector || self.mode != 1;
     }
     if (action==@selector(newSubpage:) || action==@selector(attachFiles:)) return self.mode!=1 && ![self isFeatureDocument] && ![self isMermaidDocument];
     if (action == @selector(insertBold:) || action == @selector(insertItalic:) || action == @selector(insertLink:) || action == @selector(insertInlineCode:) || action == @selector(insertCodeBlock:)) return [self formattingTarget] != 0;
@@ -2129,6 +2167,10 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         item.title = [NSString stringWithFormat:@"%@ %@", self.vaultSidebar.hidden ? @"Show" : @"Hide",
             self.modernNavigation ? @"Pages" : @"Vault"];
         return self.mode != 1 && [self canShowSidebar];
+    }
+    if (action == @selector(chooseEditorMode:)) {
+        item.state = item.tag == self.mode ? NSControlStateValueOn : NSControlStateValueOff;
+        return YES;
     }
     if (action == @selector(chooseNavigationLayout:)) {
         item.state = (item.tag == 1) == self.modernNavigation ? NSControlStateValueOn : NSControlStateValueOff;

@@ -52,9 +52,17 @@
                 target:self action:@selector(changeSettingsVisibility:)];
             checkbox.tag = visibility.count;
             [visibility addObject:checkbox];
-            [rows addObject:checkbox];
         }
         self.settingsVisibility = visibility;
+        NSMutableArray<NSArray<NSView *> *> *visibilityRows = [NSMutableArray array];
+        for (NSUInteger index = 0; index < visibility.count; index += 2) {
+            NSView *second = index + 1 < visibility.count ? visibility[index + 1] : NSGridCell.emptyContentView;
+            [visibilityRows addObject:@[visibility[index], second]];
+        }
+        NSGridView *visibilityGrid = [NSGridView gridViewWithViews:visibilityRows];
+        visibilityGrid.columnSpacing = 16;
+        visibilityGrid.rowSpacing = 6;
+        [rows addObject:visibilityGrid];
         [rows addObjectsFromArray:@[[self label:@"Rapid Notes" size:15 weight:NSFontWeightSemibold],
             [self button:@"Screen Edge Access…" action:@selector(configureScreenEdgeAccess:)]]];
         [rows addObjectsFromArray:@[[self label:@"On startup" size:15 weight:NSFontWeightSemibold],

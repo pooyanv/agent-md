@@ -1,8 +1,10 @@
 - (NSArray<NSString *> *)workspaceVisibilityNames {
-    return @[@"Tab Bar", @"Breadcrumbs", @"Workspace Controls", @"Document Controls", @"Read Aloud Controls"];
+    return @[@"Tab Bar", @"Breadcrumbs", @"Workspace Helpers", @"Document Controls", @"Read Aloud Controls",
+             @"Editor Mode Selector", @"Navigation Selector", @"Theme Picker", @"Text Direction Picker", @"Wrap Code Checkbox"];
 }
 
 - (NSString *)workspaceVisibilityKey:(NSInteger)item {
+    if (item == AgentWorkspaceTools) return @"AgentMD.hideWorkspaceControls";
     return [@"AgentMD.hide" stringByAppendingString:[self.workspaceVisibilityNames[item] stringByReplacingOccurrencesOfString:@" " withString:@""]];
 }
 

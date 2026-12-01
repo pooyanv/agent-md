@@ -72,9 +72,9 @@ static void checkReadingLayout(AgentMarkDelegate *app) {
     pump(0.03);
     [app.window.contentView layoutSubtreeIfNeeded];
     check(app.splitView.hidden, @"Reading hides the entire split view and its divider");
-    check(app.toolsView.hidden && app.vaultSidebar.hidden,@"Reading hides workspace controls and the vault sidebar");
-    for(NSView *view in app.headerView.arrangedSubviews) check(view.hidden || view==app.modeSelector || view==app.headerSpacer || view==app.readAloudControls,@"Only reading controls and the mode selector remain visible in the Reading header");
-    check(fabs(NSHeight(app.documentView.frame)+NSHeight(app.headerView.frame)+NSHeight(app.tabScroll.frame)-NSHeight(app.headerView.superview.bounds))<2,@"Reading reclaims the hidden toolbar space");
+    check(app.toolsView.hidden && app.vaultSidebar.hidden,@"Reading hides the vault helpers and sidebar");
+    for(NSView *view in app.headerView.arrangedSubviews) check(view.hidden || view==app.headerSpacer || view==app.readAloudControls,@"Only playback controls remain visible in the Reading header");
+    check(fabs(NSHeight(app.documentView.frame)+NSHeight(app.headerView.frame)+NSHeight(app.modeToolbar.frame)+NSHeight(app.tabScroll.frame)-NSHeight(app.headerView.superview.bounds))<2,@"Reading reclaims the space below the combined mode row and tabs");
     check(app.editor.enclosingScrollView.hidden, @"Reading hides the source pane");
     check(app.preview.superview == app.documentView, @"Reading preview is outside the split view");
     NSRect preview = app.preview.frame, area = app.documentView.bounds;
@@ -287,7 +287,7 @@ int main(int argc, const char *argv[]) {
         NSDictionary *afterPosition=javascript(app,@"window.agentMDViewState()");
         check([afterPosition[@"anchor"] isEqual:position[@"anchor"]] && fabs([afterPosition[@"offset"] doubleValue]-[position[@"offset"] doubleValue])<3,@"Editing above the viewport keeps the same preview reading position");
         app.themeMode=3; [app applyTheme]; [app updatePreview]; waitForPreview(app,YES); pump(.2);
-        check(app.themePopup.numberOfItems==9,@"The theme menu includes Lavender and Paper");
+        check(app.themePopup.numberOfItems==11,@"The toolbar theme picker includes both Un8 variants");
         NSString *slateColor=javascript(app,@"getComputedStyle(document.body).backgroundColor");
         check([slateColor isEqualToString:@"rgb(15, 23, 42)"],[NSString stringWithFormat:@"Midnight Slate uses its dark surface: %@",slateColor]);
         source(app,@"# Canvas\n\n",NSMakeRange(10,0)); [app updatePreview]; waitForPreview(app,YES);
@@ -421,9 +421,9 @@ int main(int argc, const char *argv[]) {
         NSUInteger originalItemCount = app.vaultItems.count;
         AgentVaultItem *hiddenItem = app.vaultItems.firstObject;
         NSString *originalContents = [NSString stringWithContentsOfURL:hiddenItem.url encoding:NSUTF8StringEncoding error:nil];
+        check([app openURL:hiddenItem.url skipConfirmation:YES], @"Open the note before hiding its sidebar row");
+        waitForPreview(app, YES);
         NSURL *openFileBeforeHide = app.fileURL;
-        [app.vaultOutline selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
-        openFileBeforeHide = app.fileURL;
         NSTableCellView *rowCell=[app.vaultOutline viewAtColumn:0 row:0 makeIfNecessary:YES];
         NSButton *rowHide=nil;
         for(NSView *view in rowCell.subviews) if([view isKindOfClass:NSButton.class] && ((NSButton *)view).action==@selector(hideFileRow:)) rowHide=(NSButton *)view;
@@ -483,7 +483,7 @@ int main(int argc, const char *argv[]) {
         [app.findPanel orderOut:nil];
         app.themeMode=4;[app applyTheme];[app updatePreview];waitForPreview(app,YES);
         check([javascript(app,@"getComputedStyle(document.body).backgroundColor") isEqualToString:@"rgb(30, 30, 30)"],@"macOS Dark uses the native-style charcoal surface");
-        check([app.themePopup.itemTitles isEqualToArray:@[@"Housh UI",@"Deep Dreams",@"Khesht",@"Midnight Slate",@"macOS Dark",@"Notion",@"Clean",@"Lavender",@"Paper"]],@"All previous themes remain available");
+        check([app.themePopup.itemTitles isEqualToArray:@[@"Housh UI",@"Deep Dreams",@"Khesht",@"Midnight Slate",@"macOS Dark",@"Notion",@"Clean",@"Lavender",@"Paper",@"Un8 Light",@"Un8 Dark"]],@"All themes remain available from the combined toolbar");
         source(app, @"# Level One\n\n## Level Two\n\n### Level Three\n\n#### Level Four\n", NSMakeRange(0,0));
         for (NSInteger theme = 0; theme <= 5; theme++) {
             app.themeMode = theme;
