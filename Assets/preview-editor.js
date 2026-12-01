@@ -423,10 +423,9 @@
     if (node.matches?.(".notion-table")) return table(node.querySelector("table"));
     if (node.tagName === "TABLE") return table(node);
     if (node.tagName === "HR") return "---";
-    if (node.tagName === "H1") return `# ${value}`;
-    if (node.tagName === "H2") return `## ${value}`;
-    if (node.tagName === "H3") return `### ${value}`;
-    if (node.tagName === "H4") return `#### ${value}`;
+    if (/^H[1-4]$/.test(node.tagName)) {
+      return value ? `${"#".repeat(Number(node.tagName[1]))} ${value}` : "";
+    }
     if (node.tagName === "BLOCKQUOTE") return value ? value.split("\n").map((line) => `> ${line}`).join("\n") : "";
     if (node.tagName === "LI") {
       const checked = node.querySelector('input[type="checkbox"]')?.checked || value.startsWith("☑");

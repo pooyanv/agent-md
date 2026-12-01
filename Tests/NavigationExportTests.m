@@ -592,6 +592,31 @@ int main(void) {
         }
         [app.settingsWindow close];
 
+        for (NSNumber *theme in @[@7, @(AgentThemeUn8Dark)]) {
+            [app resetUntitledDocument];
+            app.mode = 2;
+            [app applyWorkspaceMode];
+            app.themeMode = theme.integerValue;
+            app.editor.string = @"# Clear this note\n\nSelect all of this text.";
+            [app applyTheme]; [app updatePreview]; waitForPreview(app);
+            [app.window makeFirstResponder:app.preview];
+            NSString *background = js(app.preview, @"getComputedStyle(document.body).backgroundColor");
+            check([js(app.preview, @"(()=>{document.body.focus();getSelection().selectAllChildren(document.body);return document.execCommand('delete');})()") boolValue],
+                  @"WebKit deletes the full Live Edit selection");
+            [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.35);
+            NSString *visible = js(app.preview, @"document.body.innerText.trim()");
+            check(app.editor.string.length == 0 && visible.length == 0,
+                  [NSString stringWithFormat:@"Live Edit is empty after Return (Markdown '%@', visible '%@')", app.editor.string, visible]);
+            NSString *afterDeletion = js(app.preview, @"getComputedStyle(document.body).backgroundColor");
+            check([afterDeletion isEqualToString:background],
+                  [NSString stringWithFormat:@"Clearing a Live Edit note keeps theme %@ (%@, got %@)", theme, background, afterDeletion]);
+            check([js(app.preview, @"document.getElementById('agentmd-source')?.parentElement===document.head") boolValue],
+                  @"Clearing a Live Edit note preserves the source metadata");
+            js(app.preview, @"document.execCommand('insertText',false,'Write again');"); pump(.35);
+            check([app.editor.string isEqualToString:@"Write again"],
+                  @"Typing into the cleared Live Edit note still updates Markdown");
+        }
+
         [NSObject cancelPreviousPerformRequestsWithTarget:app];
         [app setModernLayoutEnabled:NO];
         if (previousLayout) [defaults setObject:previousLayout forKey:@"AgentMD.modernNavigation"];
