@@ -175,12 +175,14 @@ int main(void) {
                   @"Un8 selects the matching native appearance");
             NSString *expectedScheme = dark ? @"dark" : @"light";
             NSString *expectedCanvas = dark ? @"rgb(16, 23, 37)" : @"rgb(247, 248, 252)";
+            NSString *expectedHeading = dark ? @"rgb(192, 181, 250)" : @"rgb(91, 73, 193)";
             NSString *styleCheck = [NSString stringWithFormat:
-                @"(()=>{const body=getComputedStyle(document.body);return body.colorScheme==='%@'&&body.backgroundColor==='%@'"
+                @"(()=>{const body=getComputedStyle(document.body), heading=getComputedStyle(document.querySelector('h1'));"
+                 "return body.colorScheme==='%@'&&body.backgroundColor==='%@'"
                  "&&document.body.lang==='fa'&&document.body.dir==='rtl'"
-                 "&&getComputedStyle(document.querySelector('h1')).fontFamily.includes('AzarMehr DS3');})()",
-                expectedScheme, expectedCanvas];
-            check([js(app.preview, styleCheck) boolValue], @"Un8 applies its selected colors and Persian font to the preview");
+                 "&&heading.color==='%@'&&heading.fontFamily.includes('AzarMehr DS3');})()",
+                expectedScheme, expectedCanvas, expectedHeading];
+            check([js(app.preview, styleCheck) boolValue], @"Un8 applies its accent to headings and uses the selected colors and Persian font");
             js(app.preview, @"(()=>{document.fonts.load('600 16px \"AzarMehr DS3\"','یادداشت').then(faces=>{window.un8PersianLoaded=faces.some(face=>face.status==='loaded')});return true;})()");
             for (NSUInteger i = 0; i < 30 && ![js(app.preview, @"Boolean(window.un8PersianLoaded)") boolValue]; i++) pump(.05);
             check([js(app.preview, @"Boolean(window.un8PersianLoaded)") boolValue], @"Un8 loads the offline Persian heading font");
@@ -409,16 +411,17 @@ int main(void) {
             pump(.15);
             for (NSString *theme in @[@"un8-light", @"un8-dark"]) {
                 NSString *scheme = [theme hasSuffix:@"dark"] ? @"dark" : @"light";
+                NSString *accent = [theme hasSuffix:@"dark"] ? @"rgb(192, 181, 250)" : @"rgb(91, 73, 193)";
                 NSString *checkTheme = [NSString stringWithFormat:
                     @"(()=>{const picker=document.querySelector('#theme');picker.value='%@';picker.dispatchEvent(new Event('change'));"
                      "const root=document.documentElement;const result=document.querySelector('#result');"
                      "return [root.dataset.theme,getComputedStyle(root).colorScheme,root.scrollWidth,root.clientWidth,"
-                     "Boolean(result.querySelector('table')),"
+                     "getComputedStyle(document.querySelector('#table-title')).color,"
                      "window.agentMDJSONExport().includes('json-report-title sans')];})()", theme];
                 NSArray *result = js(jsonView, checkTheme);
                 check([result[0] isEqual:theme] && [result[1] isEqual:scheme] && [result[2] intValue] <= [result[3] intValue] + 1 &&
-                      [result[4] boolValue] && [result[5] boolValue],
-                      [NSString stringWithFormat:@"%@ JSON table fits a %@ px window and preserves its export: %@", theme, width, result]);
+                      [result[4] isEqual:accent] && [result[5] boolValue],
+                      [NSString stringWithFormat:@"%@ JSON table uses the accent heading, fits a %@ px window, and preserves its export: %@", theme, width, result]);
             }
         }
         [app.jsonTableWindow setContentSize:jsonWindowSize];

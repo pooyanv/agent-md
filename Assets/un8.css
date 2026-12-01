@@ -79,7 +79,7 @@ body.un8:not(.dark):not(.evening) {
   font: 400 16px/1.5 var(--un8-font);
 }
 body.un8:not(.dark):not(.evening) :is(h1,h2,h3,h4,h5,h6) {
-  color: var(--un8-ink);
+  color: var(--un8-action);
   font-family: var(--un8-font);
   font-weight: 600;
   line-height: 1.25;
@@ -112,7 +112,7 @@ body.un8:not(.dark):not(.evening) blockquote::before { color: var(--un8-action);
 body.un8:not(.dark):not(.evening) :is(th,td,.notion-table table) { border-color: var(--un8-line) !important; }
 body.un8:not(.dark):not(.evening) th {
   background: var(--un8-muted-surface);
-  color: var(--un8-ink);
+  color: var(--un8-action);
 }
 body.un8:not(.dark):not(.evening) :is(.slash-command-menu,.diagram-toolbar,.diagram-editor,
     .canvas-dock,.canvas-tools,.canvas-settings-panel,.canvas-context-toolbar) {
@@ -192,7 +192,7 @@ body.un8 .mermaid-block {
   --canvas-tint: var(--un8-selection);
   --canvas-accent: var(--un8-action);
 }
-body.un8 { --json-heading: var(--un8-link); --json-text: var(--un8-body); }
+body.un8 { --json-heading: var(--un8-action); --json-text: var(--un8-body); }
 
 :root[data-theme^="un8-"] {
   --paper: var(--un8-canvas);
@@ -204,10 +204,11 @@ body.un8 { --json-heading: var(--un8-link); --json-text: var(--un8-body); }
   --error: var(--un8-danger);
 }
 :root[data-theme^="un8-"] body {
-  --json-heading: var(--un8-link);
+  --json-heading: var(--un8-action);
   --json-text: var(--un8-body);
   font-family: var(--un8-font);
 }
+:root[data-theme^="un8-"] :is(h1,h2,#table-title) { color: var(--un8-action); }
 :root[data-theme^="un8-"] :is(button,select,.file-button,#filter) {
   border-radius: var(--un8-radius);
   border-color: var(--un8-control-line);

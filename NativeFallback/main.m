@@ -1606,8 +1606,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         canvas = [self colorWithHex:un8Dark ? 0x101725 : 0xF7F8FC];
         surface = [self colorWithHex:un8Dark ? 0x161F32 : 0xFFFFFF];
         body = [self colorWithHex:un8Dark ? 0xE5E8F1 : 0x39445C];
-        title = [self colorWithHex:un8Dark ? 0xF7F8FC : 0x161F32];
-        accent = [self colorWithHex:un8Dark ? 0xC0B5FA : 0x5B49C1];
+        accent = title = [self colorWithHex:un8Dark ? 0xC0B5FA : 0x5B49C1];
     }
     for (NSView *view in @[self.window.contentView, self.headerView, self.toolsView, self.pagePathBar]) {
         view.wantsLayer = YES;
