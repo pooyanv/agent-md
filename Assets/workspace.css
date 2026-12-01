@@ -783,6 +783,9 @@ body:is(.lavender,.paper):not(.dark):not(.evening) :is(h1,h2,h3,h4,h5,h6) {
   font-family: var(--theme-heading);
   color: var(--theme-ink);
 }
+body.lavender:not(.dark):not(.evening) :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--theme-accent);
+}
 body.lavender:not(.dark):not(.evening) :is(h1,h2,h3,h4) {
   letter-spacing: -.035em;
 }

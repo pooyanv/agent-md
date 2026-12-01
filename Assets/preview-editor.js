@@ -785,6 +785,29 @@
     selection.addRange(range);
   };
   const escapableBlocks = ".code-wrap,blockquote,.notion-table,table,.mermaid-block,.gherkin-block";
+  const canExitWithDownArrow = (block, element) => {
+    if (!element.isContentEditable || element.closest(".inline-json-grid")) return false;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !selection.isCollapsed) return false;
+
+    let end = block;
+    if (block.matches(".code-wrap")) {
+      end = element.closest("pre");
+    } else if (block.matches("table")) {
+      const lastRow = block.rows[block.rows.length - 1];
+      end = lastRow?.cells[lastRow.cells.length - 1];
+    } else if (!block.matches("blockquote")) {
+      return false;
+    }
+
+    const remaining = selection.getRangeAt(0).cloneRange();
+    if (!end?.contains(remaining.startContainer)) return false;
+    remaining.setEnd(end, end.childNodes.length);
+    const text = remaining.toString().replaceAll("\u200b", "").trimEnd();
+    if (!text) return true;
+    // A soft break in a callout does not appear in Range.toString().
+    return /^\S+$/.test(text) && !remaining.cloneContents().querySelector("br");
+  };
   const exitBlock = (wrapper) => {
     if (wrapper.matches("table") && wrapper.closest(".notion-table")) wrapper = wrapper.closest(".notion-table");
     const existing = wrapper.nextElementSibling;
@@ -964,8 +987,16 @@
   });
   document.body.addEventListener('keydown',event=>{
     if (event.isComposing) return;
-    const block = selectionElement()?.closest(escapableBlocks);
+    const element = selectionElement();
+    const block = element?.closest(escapableBlocks);
     if (editable() && block && event.key === "Enter" && event.metaKey) {
+      event.preventDefault();
+      exitBlock(block);
+      return;
+    }
+    if (!slashMenu && editable() && block && event.key === "ArrowDown" &&
+        !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey &&
+        !event.target.closest("button,input,textarea,select") && canExitWithDownArrow(block, element)) {
       event.preventDefault();
       exitBlock(block);
       return;

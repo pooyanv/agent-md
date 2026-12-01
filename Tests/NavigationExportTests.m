@@ -139,6 +139,33 @@ int main(void) {
         js(app.preview, @"document.execCommand('insertText',false,'third line')"); pump(.35);
         check([app.editor.string containsString:@"second line\n\nthird line"], @"Two Returns near the end of code create exactly one blank line");
 
+        for (NSArray *test in @[
+            @[@"code", @"<div class='code-wrap'><pre>first line\nlast word</pre></div>", @"pre", @10, @"pre", @17],
+            @[@"table", @"<div class='notion-table'><table><tr><td>first</td><td>last word</td></tr></table></div>", @"td:first-child", @5, @"td:last-child", @7],
+            @[@"callout", @"<blockquote>first<br>word</blockquote>", @"blockquote", @5, @"blockquote", @2]
+        ]) {
+            NSString *script = [NSString stringWithFormat:
+                @"(()=>{const root=document.createElement('section');root.innerHTML=%@;"
+                 "document.body.append(root);"
+                 "const down=(selector,offset,last=false,shiftKey=false)=>{"
+                 "const target=root.querySelector(selector);const text=last?target.lastChild:target.firstChild;"
+                 "getSelection().collapse(text,offset);"
+                 "const event=new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true,shiftKey});"
+                 "target.dispatchEvent(event);return event.defaultPrevented;};"
+                 "const stays=!down('%@',%@) && root.firstElementChild.contains(getSelection().anchorNode);"
+                 "const unmodified=!down('%@',%@,true,true);"
+                 "const exits=down('%@',%@,true) && root.firstElementChild.nextElementSibling?.matches('p')"
+                 "&& root.lastElementChild.contains(getSelection().anchorNode);"
+                 "root.remove();return stays&&unmodified&&exits;})()",
+                [NSString stringWithFormat:@"`%@`", [test[1] stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"]],
+                test[2], test[3], test[4], test[5], test[4], test[5]];
+            check([js(app.preview, script) boolValue], [NSString stringWithFormat:@"Down Arrow exits only from the last word of the %@ block", test[0]]);
+        }
+
+        app.themeMode = 7; [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"getComputedStyle(document.querySelector('h1')).color === 'rgb(149, 128, 185)'") boolValue],
+              @"Lavender headings use the theme accent");
+
         app.themeMode = 2; [app applyTheme]; [app updatePreview]; waitForPreview(app);
         NSString *sourceBeforeExport = app.editor.string;
         __block NSString *html;
