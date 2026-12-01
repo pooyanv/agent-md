@@ -746,11 +746,6 @@ body:not(.dark):not(.evening) blockquote::before {
   margin-inline-end: .6em;
 }
 
-@font-face {
-  font-family: 'Estedad Local';
-  src: url('Estedad-Variable.ttf') format('truetype');
-  font-weight: 100 900;
-}
 body.lavender {
   --theme-canvas: #FCFBFF;
   --theme-paper: #FFFFFF;
@@ -796,7 +791,7 @@ body.paper:not(.dark):not(.evening) :is(h1,h2,h3,h4) {
 }
 body.lavender[dir=rtl]:not(.dark):not(.evening),
 body.lavender[dir=rtl]:not(.dark):not(.evening) :is(h1,h2,h3,h4,p,li,blockquote,td,th) {
-  font-family: 'Estedad Local', Tahoma, sans-serif !important;
+  font-family: 'AzarMehr DS2', Tahoma, sans-serif !important;
   letter-spacing: normal;
 }
 body:is(.lavender,.paper):not(.dark):not(.evening) :is(a,code:not(pre code),th) {

@@ -124,7 +124,7 @@ struct LiveNote: NSViewRepresentable {
             let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
             replacements["<script src='\(name)'></script>"] = "<script>\(safe)</script>"
         }
-        let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","Estedad-Variable.ttf","CascadiaCode-Regular.ttf",
+        let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
                          "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
                          "AzarMehr-DS2-Regular.ttf","AzarMehr-DS2-Medium.ttf","AzarMehr-DS2-SemiBold.ttf",
                          "AzarMehr-DS2-Bold.ttf","AzarMehr-DS2-ExtraBold.ttf","AzarMehr-DS2-Black.ttf","AzarMehr-DS2-ExtraBlack.ttf",

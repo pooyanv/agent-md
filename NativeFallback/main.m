@@ -338,7 +338,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     [self launchRapidNotesInBackground:NO];
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    for (NSString *fontName in @[@"Inter-Variable.ttf", @"Estedad-Variable.ttf", @"CascadiaCode-Regular.ttf", @"AzarMehr-DS2-Thin.ttf", @"AzarMehr-DS2-ExtraLight.ttf", @"AzarMehr-DS2-Light.ttf", @"AzarMehr-DS2-Regular.ttf", @"AzarMehr-DS2-Medium.ttf", @"AzarMehr-DS2-SemiBold.ttf", @"AzarMehr-DS2-Bold.ttf", @"AzarMehr-DS2-ExtraBold.ttf", @"AzarMehr-DS2-Black.ttf", @"AzarMehr-DS2-ExtraBlack.ttf"]) {
+    for (NSString *fontName in @[@"Inter-Variable.ttf", @"CascadiaCode-Regular.ttf", @"AzarMehr-DS2-Thin.ttf", @"AzarMehr-DS2-ExtraLight.ttf", @"AzarMehr-DS2-Light.ttf", @"AzarMehr-DS2-Regular.ttf", @"AzarMehr-DS2-Medium.ttf", @"AzarMehr-DS2-SemiBold.ttf", @"AzarMehr-DS2-Bold.ttf", @"AzarMehr-DS2-ExtraBold.ttf", @"AzarMehr-DS2-Black.ttf", @"AzarMehr-DS2-ExtraBlack.ttf"]) {
         NSURL *fontURL = [NSBundle.mainBundle URLForResource:fontName.stringByDeletingPathExtension withExtension:fontName.pathExtension];
         if (fontURL) CTFontManagerRegisterFontsForURL((__bridge CFURLRef)fontURL, kCTFontManagerScopeProcess, NULL);
     }
@@ -1674,7 +1674,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
     BOOL rtl = [self documentIsRTL];
     self.editor.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
     self.editor.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    NSFont *font = rtl ? [NSFont fontWithName:(self.themeMode == 7 ? @"Estedad" : @"AzarMehr-DS2") size:16] : [NSFont fontWithName:@"Cascadia Code" size:14];
+    NSFont *font = rtl ? [NSFont fontWithName:@"AzarMehr-DS2" size:16] : [NSFont fontWithName:@"Cascadia Code" size:14];
     self.editor.font = font ?: (rtl ? [NSFont systemFontOfSize:16] : [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightRegular]);
 }
 

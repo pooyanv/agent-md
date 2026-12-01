@@ -58,6 +58,19 @@ if [[ "$MOUNT_DIR" != "/Volumes/$VOLUME_NAME" || ! -d "$MOUNT_DIR" ]]; then
   exit 1
 fi
 ATTACHED=1
+
+# Keep both signed resource paths while storing one copy of each file.
+MOUNTED_APP="$MOUNT_DIR/Agent MD.app"
+APP_RESOURCES="$MOUNTED_APP/Contents/Resources"
+PREVIEW_RESOURCES="$MOUNTED_APP/Contents/PlugIns/AgentMDQuickLook.appex/Contents/Resources"
+for preview_file in "$PREVIEW_RESOURCES"/**/*(.D); do
+  app_file="$APP_RESOURCES/${preview_file#"$PREVIEW_RESOURCES/"}"
+  if [[ -f "$app_file" ]] && cmp -s "$app_file" "$preview_file"; then
+    ln -f "$app_file" "$preview_file"
+  fi
+done
+codesign --verify --deep --strict "$MOUNTED_APP"
+
 osascript "$ROOT_DIR/Packaging/configure-dmg.applescript" "$MOUNT_DIR"
 for attempt in {1..8}; do
   [[ -f "$MOUNT_DIR/.DS_Store" ]] && break
@@ -72,7 +85,12 @@ hdiutil detach "$MOUNT_DIR" -quiet
 ATTACHED=0
 
 hdiutil convert "$READ_WRITE_DMG" -format UDZO -o "$FINAL_DMG"
+DMG_BYTES="$(stat -f %z "$FINAL_DMG")"
+if (( DMG_BYTES >= 12000000 )); then
+  echo "Installer is $DMG_BYTES bytes. It must be under 12 MB." >&2
+  exit 1
+fi
 mv "$FINAL_DMG" "$DMG_PATH"
 cp "$DMG_PATH" "$ROOT_DIR/website/downloads/AgentMD.dmg"
 
-echo "Built $DMG_PATH"
+echo "Built $DMG_PATH ($DMG_BYTES bytes)"
