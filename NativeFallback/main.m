@@ -482,7 +482,6 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.toolsView.spacing = 7;
     self.toolsView.alignment = NSLayoutAttributeCenterY;
     [tools addArrangedSubview:self.toolsView];
-    [tools addArrangedSubview:[NSView new]];
     modes.controlSize = NSControlSizeSmall;
     modes.accessibilityLabel = @"Editor mode";
     self.navigationSelector = [AgentModeControl segmentedControlWithLabels:@[@"Classic", @"Modern"]
@@ -513,7 +512,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.wrapCodeButton = [NSButton checkboxWithTitle:@"Wrap code" target:self action:@selector(toggleWrap:)];
     self.wrapCodeButton.controlSize = NSControlSizeSmall;
     self.modeToolbarControls = @[modes, self.navigationSelector, themePicker, directionPicker, self.wrapCodeButton];
-    for (NSView *control in self.modeToolbarControls) [tools addArrangedSubview:control];
+    for (NSView *control in @[self.navigationSelector, themePicker, directionPicker, self.wrapCodeButton]) {
+        [tools addArrangedSubview:control];
+    }
+    [tools addArrangedSubview:[NSView new]];
+    [tools addArrangedSubview:modes];
     [vertical addSubview:tools];
     self.normalHeaderHeight=MAX(58,ceil(header.fittingSize.height));
     self.normalToolsHeight = MAX(36, ceil(tools.fittingSize.height));

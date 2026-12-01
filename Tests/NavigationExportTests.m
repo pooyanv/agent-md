@@ -619,6 +619,9 @@ int main(void) {
             [app.window.contentView layoutSubtreeIfNeeded];
             NSRect toolbarBounds = app.modeToolbar.bounds;
             CGFloat baseline = NSMidY(app.modeSelector.frame);
+            check(NSMaxX(app.wrapCodeButton.frame) <= NSMinX(app.modeSelector.frame) &&
+                  fabs(NSMaxX(app.modeSelector.frame) - (NSMaxX(toolbarBounds) - app.modeToolbar.edgeInsets.right)) <= 1.0,
+                  @"Workspace controls stay to the left of the right-aligned mode selector");
             for (NSView *control in app.modeToolbarControls) {
                 if (control.hidden) continue;
                 check(control.superview == app.modeToolbar && fabs(NSMidY(control.frame) - baseline) <= 1.0 &&
