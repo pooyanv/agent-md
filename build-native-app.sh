@@ -27,7 +27,8 @@ done
 lipo -create "$BIN_DIR/AgentMDMCP-arm64" "$BIN_DIR/AgentMDMCP-x86_64" -output "$APP_DIR/Contents/MacOS/AgentMDMCP"
 codesign --force --sign - "$APP_DIR/Contents/MacOS/AgentMDMCP"
 RAPID_DIR="$APP_DIR/Contents/Helpers/Rapid Notes.app"
-mkdir -p "$RAPID_DIR/Contents/MacOS"
+mkdir -p "$RAPID_DIR/Contents/MacOS" "$RAPID_DIR/Contents/Resources"
+cp "$ROOT_DIR/Assets/RapidNotesMenuBar.svg" "$RAPID_DIR/Contents/Resources/"
 for ARCH in arm64 x86_64; do
   clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -arch "$ARCH" -DAGENTMD_RAPID_RENDERER \
     -c "$ROOT_DIR/NativeFallback/main.m" -o "$BIN_DIR/RapidRenderer-$ARCH.o"
@@ -43,7 +44,7 @@ cp "$ROOT_DIR/Assets/Fraunces-Variable.ttf" "$APP_DIR/Contents/Resources/Fraunce
 cp "$ROOT_DIR/Assets/Fraunces-OFL.txt" "$APP_DIR/Contents/Resources/Fraunces-OFL.txt"
 cp "$ROOT_DIR/Assets/Inter-Variable.ttf" "$APP_DIR/Contents/Resources/Inter-Variable.ttf"
 cp "$ROOT_DIR/Assets/CascadiaCode-Regular.ttf" "$APP_DIR/Contents/Resources/CascadiaCode-Regular.ttf"
-for font_file in "$ROOT_DIR"/Assets/AzarMehr-DS2-*.ttf; do
+for font_file in "$ROOT_DIR"/Assets/AzarMehr-DS[23]-*.ttf; do
   cp "$font_file" "$APP_DIR/Contents/Resources/$(basename "$font_file")"
 done
 cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-editor.js"
@@ -52,7 +53,7 @@ cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$APP
 cp "$ROOT_DIR/Assets/export-read-view.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-geometry.js" "$ROOT_DIR/Assets/canvas-shapes.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-navigation.js" "$APP_DIR/Contents/Resources/"
-cp "$ROOT_DIR/Assets/workspace.css" "$APP_DIR/Contents/Resources/"
+cp "$ROOT_DIR/Assets/workspace.css" "$ROOT_DIR/Assets/un8.css" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/json-table.html" "$ROOT_DIR/Assets/json-table.js" "$ROOT_DIR/Assets/json-grid.css" "$APP_DIR/Contents/Resources/"
 
 cp -R "$ROOT_DIR/Assets/vendor" "$APP_DIR/Contents/Resources/"
@@ -89,8 +90,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.19</string>
-    <key>CFBundleVersion</key><string>90</string>
+    <key>CFBundleShortVersionString</key><string>1.3.20</string>
+    <key>CFBundleVersion</key><string>91</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

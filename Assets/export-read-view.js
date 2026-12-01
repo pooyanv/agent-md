@@ -36,5 +36,6 @@ return {
   body: body.outerHTML,
   styles: [...document.head.querySelectorAll('style')].map(style => style.textContent).join('\n'),
   images,
-  scheme: body.matches('.dark,.evening') ? 'dark' : 'light'
+  un8: body.classList.contains("un8"),
+  scheme: body.matches('.dark,.evening,.un8-dark') ? 'dark' : 'light'
 };

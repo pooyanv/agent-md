@@ -191,7 +191,7 @@ do {
     guard (arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--write")),
           arguments[0] == "--vault" else { throw ToolFailure(usage) }
     let vault = try Vault(path: arguments[1], canWrite: arguments.count == 3)
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.19"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.20"
     let server = Server(tools: makeTools(vault: vault), version: version)
     while let line = readLine() {
         try autoreleasepool { try server.receive(line) }

@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 struct NotePane: View {
@@ -41,7 +42,7 @@ struct NotePane: View {
                     LiveNote(desk:desk, tab:tab, theme:theme)
                         .simultaneousGesture(TapGesture().onEnded { desk.select(tab) })
                 } else {
-                    NoteEditor(desk:desk, tab:tab).id(file)
+                    NoteEditor(desk:desk, tab:tab, theme:theme).id(file)
                 }
             } else {
                 VStack(spacing:7) {
@@ -68,6 +69,13 @@ struct TabDirectionPicker: View {
 struct NoteEditor: NSViewRepresentable {
     @ObservedObject var desk: Desk
     @ObservedObject var tab: NoteTab
+    let theme: Int
+
+    private static let un8PersianFont: NSFont? = {
+        let url = LiveNote.resources.appendingPathComponent("AzarMehr-DS3-Regular.ttf")
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        return NSFont(name: "AzarMehr-DS3Regular", size: 15)
+    }()
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         let desk: Desk
@@ -130,6 +138,8 @@ struct NoteEditor: NSViewRepresentable {
         let rtl = tab.direction.isRTL(tab.text)
         editor.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
         editor.alignment = rtl ? .right : .left
+        let font = (rtl && theme >= 9 ? Self.un8PersianFont : nil) ?? .monospacedSystemFont(ofSize:13, weight:.regular)
+        if editor.font != font { editor.font = font }
         if context.coordinator.focusRequest != tab.focusRequest {
             context.coordinator.focusRequest = tab.focusRequest
             guard desk.activeTab === tab else { return }

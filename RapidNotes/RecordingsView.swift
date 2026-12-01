@@ -83,6 +83,8 @@ struct RecordingsView: View {
             Button("Delete",role:.destructive) { desk.deleteMark(mark) }
             Button("Cancel",role:.cancel) {}
         } message: { mark in Text(clock(mark.at) + "  " + mark.text) }
-        .preferredColorScheme((1...4).contains(theme) ? .dark : .light)
+        .background(theme >= 9 ? color(RapidTheme.backgrounds[theme]) : .clear)
+        .tint(theme >= 9 ? color(RapidTheme.accents[theme]) : nil)
+        .preferredColorScheme(RapidTheme.scheme(theme))
     }
 }

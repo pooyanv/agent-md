@@ -166,6 +166,27 @@ int main(void) {
         check([js(app.preview, @"getComputedStyle(document.querySelector('h1')).color === 'rgb(149, 128, 185)'") boolValue],
               @"Lavender headings use the theme accent");
 
+        NSInteger originalDirection = app.directionMode;
+        app.directionMode = 1;
+        for (NSInteger theme = AgentThemeUn8Light; theme <= AgentThemeUn8Dark; theme++) {
+            BOOL dark = theme == AgentThemeUn8Dark;
+            app.themeMode = theme; [app applyTheme]; [app updatePreview]; waitForPreview(app);
+            check(app.darkMode == dark && [app.themePopup.titleOfSelectedItem isEqualToString:dark ? @"Un8 Dark" : @"Un8 Light"],
+                  @"Un8 selects the matching native appearance");
+            NSString *expectedScheme = dark ? @"dark" : @"light";
+            NSString *expectedCanvas = dark ? @"rgb(16, 23, 37)" : @"rgb(247, 248, 252)";
+            NSString *styleCheck = [NSString stringWithFormat:
+                @"(()=>{const body=getComputedStyle(document.body);return body.colorScheme==='%@'&&body.backgroundColor==='%@'"
+                 "&&document.body.lang==='fa'&&document.body.dir==='rtl'"
+                 "&&getComputedStyle(document.querySelector('h1')).fontFamily.includes('AzarMehr DS3');})()",
+                expectedScheme, expectedCanvas];
+            check([js(app.preview, styleCheck) boolValue], @"Un8 applies its selected colors and Persian font to the preview");
+            js(app.preview, @"(()=>{document.fonts.load('600 16px \"AzarMehr DS3\"','یادداشت').then(faces=>{window.un8PersianLoaded=faces.some(face=>face.status==='loaded')});return true;})()");
+            for (NSUInteger i = 0; i < 30 && ![js(app.preview, @"Boolean(window.un8PersianLoaded)") boolValue]; i++) pump(.05);
+            check([js(app.preview, @"Boolean(window.un8PersianLoaded)") boolValue], @"Un8 loads the offline Persian heading font");
+        }
+        app.directionMode = originalDirection;
+
         app.themeMode = 2; [app applyTheme]; [app updatePreview]; waitForPreview(app);
         NSString *sourceBeforeExport = app.editor.string;
         __block NSString *html;
@@ -382,6 +403,25 @@ int main(void) {
         check([js(jsonView, @"document.querySelectorAll('table').length===2 && document.querySelector('details').open") boolValue], @"Nested JSON opens by default");
         js(jsonView, @"(()=>{const theme=document.querySelector('#theme');theme.value='midnight';theme.dispatchEvent(new Event('change'));return true;})()");
         check([js(jsonView, @"document.documentElement.dataset.theme==='midnight'") boolValue], @"The JSON viewer theme changes in place");
+        NSSize jsonWindowSize = app.jsonTableWindow.contentView.frame.size;
+        for (NSNumber *width in @[@375, @980]) {
+            [app.jsonTableWindow setContentSize:NSMakeSize(width.doubleValue, 660)];
+            pump(.15);
+            for (NSString *theme in @[@"un8-light", @"un8-dark"]) {
+                NSString *scheme = [theme hasSuffix:@"dark"] ? @"dark" : @"light";
+                NSString *checkTheme = [NSString stringWithFormat:
+                    @"(()=>{const picker=document.querySelector('#theme');picker.value='%@';picker.dispatchEvent(new Event('change'));"
+                     "const root=document.documentElement;const result=document.querySelector('#result');"
+                     "return [root.dataset.theme,getComputedStyle(root).colorScheme,root.scrollWidth,root.clientWidth,"
+                     "Boolean(result.querySelector('table')),"
+                     "window.agentMDJSONExport().includes('json-report-title sans')];})()", theme];
+                NSArray *result = js(jsonView, checkTheme);
+                check([result[0] isEqual:theme] && [result[1] isEqual:scheme] && [result[2] intValue] <= [result[3] intValue] + 1 &&
+                      [result[4] boolValue] && [result[5] boolValue],
+                      [NSString stringWithFormat:@"%@ JSON table fits a %@ px window and preserves its export: %@", theme, width, result]);
+            }
+        }
+        [app.jsonTableWindow setContentSize:jsonWindowSize];
         js(jsonView, @"(()=>{document.querySelector('#filter').value='';const field=document.querySelector('#source');field.value=JSON.stringify({id:1,name:'Example'});field.dispatchEvent(new Event('input'));return true;})()");
         pump(.25);
         check([js(jsonView, @"(()=>{const edit=(kind,value)=>{document.querySelector('[aria-label=\"Edit JSON '+kind+'\"]').click();const input=document.querySelector('.json-cell-input');input.value=value;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));};edit('key','name');if(!document.querySelector('.json-cell-error')?.textContent)return false;document.querySelector('.json-cell-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));edit('key','code');edit('value','42');const data=JSON.parse(document.querySelector('#source').value);return data.code===42&&data.name==='Example'&&!Object.hasOwn(data,'id');})()") boolValue], @"Standalone JSON table edits keys and typed values and rejects duplicate keys");

@@ -76,6 +76,7 @@
 
 - (void)syncWorkspaceSettings {
     if (!self.settingsWindow) return;
+    self.settingsWindow.appearance = self.window.appearance;
     [self.settingsTheme selectItemAtIndex:self.themeMode];
     [self.settingsDirection selectItemAtIndex:self.directionMode];
     [self.settingsNavigation selectItemAtIndex:self.modernNavigation ? 1 : 0];

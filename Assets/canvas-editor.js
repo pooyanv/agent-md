@@ -506,7 +506,7 @@
     };
     const selectedNode=()=>model?.nodes.find(node=>node.id===selected||selectedNodes.has(node.id));
     const selectedConnector=()=>model?.edges[selectedEdge];
-    const darkTheme=document.body.matches('.dark,.evening');
+    const darkTheme=document.body.matches('.dark,.evening,.un8-dark');
     const refreshLineColor=colorControl(edgeTools,'Line color',selectedConnector,'#727272');
     const refreshShapeColor=colorControl(nodeTools,'Shape color',selectedNode,darkTheme?'#262626':'#ffffff',true);
     const refreshLineText=textControls(edgeTools,selectedConnector);

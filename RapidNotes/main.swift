@@ -5,6 +5,18 @@ func clock(_ t: Double) -> String { String(format:"%02d:%02d",Int(t)/60,Int(t)%6
 func color(_ hex: Int) -> Color {
     Color(red:Double(hex >> 16)/255, green:Double((hex >> 8) & 255)/255, blue:Double(hex & 255)/255)
 }
+enum RapidTheme {
+    static let backgrounds = [0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa,0xf7f8fc,0x101725]
+    static let accents = [0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e,0x5b49c1,0xc0b5fa]
+
+    static func scheme(_ theme: Int) -> ColorScheme {
+        (1...4).contains(theme) || theme == 10 ? .dark : .light
+    }
+
+    static func validIndex(_ theme: Int) -> Int {
+        backgrounds.indices.contains(theme) ? theme : 0
+    }
+}
 struct Shelf: View {
     @ObservedObject var desk: Desk
     let theme: Int
@@ -33,8 +45,8 @@ struct Shelf: View {
             desk.naming = false
         } catch { desk.nameError = error.localizedDescription }
     }
-    var paper: Color { color([0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa][theme]) }
-    var accent: Color { color([0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e][theme]) }
+    var paper: Color { color(RapidTheme.backgrounds[theme]) }
+    var accent: Color { color(RapidTheme.accents[theme]) }
     func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action:action) { Image(systemName:name).frame(width:22,height:22) }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
@@ -118,7 +130,7 @@ struct Shelf: View {
                     }
             }
         }
-        .background(paper).tint(accent).preferredColorScheme((1...4).contains(theme) ? .dark:.light)
+        .background(paper).tint(accent).preferredColorScheme(RapidTheme.scheme(theme))
     }
 }
 final class ShelfPanel: NSPanel {
@@ -150,7 +162,12 @@ final class Host: NSObject, NSApplicationDelegate {
         desk.resize = { [weak self] in self?.layout() }
         let path = UserDefaults.standard.string(forKey:"vault")
         desk.setup(path.map { URL(fileURLWithPath:$0,isDirectory:true) })
-        status.button?.image = NSImage(systemSymbolName:"note.text",accessibilityDescription:"Rapid Notes")
+        let menuBarImage = Bundle.main.url(forResource: "RapidNotesMenuBar", withExtension: "svg")
+            .flatMap { NSImage(contentsOf: $0) }
+        menuBarImage?.size = NSSize(width: 18, height: 18)
+        menuBarImage?.isTemplate = true
+        status.button?.image = menuBarImage ?? NSImage(systemSymbolName: "note.text", accessibilityDescription: "Rapid Notes")
+        status.button?.setAccessibilityLabel("Rapid Notes")
         let menu = NSMenu()
         menu.addItem(withTitle:"Show Rapid Notes",action:#selector(show),keyEquivalent:"").target = self
         menu.addItem(withTitle:"Recordings…",action:#selector(showRecordings),keyEquivalent:"").target = self
@@ -317,7 +334,7 @@ final class Host: NSObject, NSApplicationDelegate {
             window.setFrameAutosaveName("RapidRecordingsLibrary")
             library = window
         }
-        let theme = min(8, max(0, parent["AgentMD.theme"] as? Int ?? 0))
+        let theme = RapidTheme.validIndex(parent["AgentMD.theme"] as? Int ?? 0)
         library?.contentView = NSHostingView(rootView: RecordingsView(desk:desk, theme:theme))
         NSApp.activate(ignoringOtherApps:true)
         library?.makeKeyAndOrderFront(nil)
@@ -335,7 +352,7 @@ final class Host: NSObject, NSApplicationDelegate {
         hideAfterReveal = false
         let id = UUID()
         revealID = id
-        let theme = min(8, max(0, parent["AgentMD.theme"] as? Int ?? 0))
+        let theme = RapidTheme.validIndex(parent["AgentMD.theme"] as? Int ?? 0)
         if panelTheme != theme || panel.contentView == nil {
             panel.contentView = NSHostingView(rootView: Shelf(desk: desk, theme: theme, hide: { [weak self] in self?.hide() }))
             panelTheme = theme

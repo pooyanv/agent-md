@@ -28,7 +28,7 @@
     securityLevel: 'strict',
     suppressErrorRendering: true,
     maxTextSize: 500000,
-    theme: document.body.matches('.dark,.evening') ? 'dark' : 'default'
+    theme: document.body.matches('.dark,.evening,.un8-dark') ? 'dark' : 'default'
   });
   const renderMermaidBlocks = (onlyBlock, afterRender) => {
     if (!onlyBlock) refreshCanvasLayout();

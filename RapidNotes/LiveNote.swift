@@ -112,7 +112,7 @@ struct LiveNote: NSViewRepresentable {
         }
     }
 
-    private static let resources = Bundle.main.bundleURL.deletingLastPathComponent()
+    static let resources = Bundle.main.bundleURL.deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Contents/Resources",isDirectory:true)
 
@@ -128,6 +128,7 @@ struct LiveNote: NSViewRepresentable {
                          "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",
                          "AzarMehr-DS2-Regular.ttf","AzarMehr-DS2-Medium.ttf","AzarMehr-DS2-SemiBold.ttf",
                          "AzarMehr-DS2-Bold.ttf","AzarMehr-DS2-ExtraBold.ttf","AzarMehr-DS2-Black.ttf","AzarMehr-DS2-ExtraBlack.ttf",
+                         "AzarMehr-DS3-Regular.ttf","AzarMehr-DS3-Medium.ttf","AzarMehr-DS3-SemiBold.ttf","AzarMehr-DS3-Bold.ttf",
                          "icons/Phosphor.woff2","icons/Phosphor-Thin.woff2","icons/Phosphor-Light.woff2",
                          "icons/Phosphor-Bold.woff2","icons/Phosphor-Fill.woff2","icons/Phosphor-Duotone.woff2"]
         for name in fontNames {
@@ -135,7 +136,7 @@ struct LiveNote: NSViewRepresentable {
             let mediaType = name.hasSuffix(".woff2") ? "font/woff2" : "font/ttf"
             replacements["url('\(name)')"] = "url('data:\(mediaType);base64,\(font)')"
         }
-        for name in ["workspace.css","json-grid.css"] {
+        for name in ["workspace.css","json-grid.css","un8.css"] {
             var css = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
             for (url,font) in replacements where url.hasPrefix("url(") && css.contains(url) {
                 css = css.replacingOccurrences(of:url,with:font)

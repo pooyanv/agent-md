@@ -54,6 +54,10 @@
         }
         NSDictionary *snapshot = value;
         NSString *workspaceCSS = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"workspace" withExtension:@"css"] encoding:NSUTF8StringEncoding error:nil] ?: @"";
+        if ([snapshot[@"un8"] boolValue]) {
+            NSString *un8CSS = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"un8" withExtension:@"css"] encoding:NSUTF8StringEncoding error:nil] ?: @"";
+            workspaceCSS = [workspaceCSS stringByAppendingFormat:@"\n%@", un8CSS];
+        }
         NSString *styles = [self exportStylesWithEmbeddedFonts:[NSString stringWithFormat:@"%@\n%@", snapshot[@"styles"], workspaceCSS]];
         NSMutableString *body = [snapshot[@"body"] mutableCopy];
         NSArray<NSString *> *images = snapshot[@"images"];
