@@ -752,7 +752,7 @@ body.lavender {
   --theme-muted: #5B5A68;
   --theme-line: #DEDDE7;
   --theme-tint: #E7E5F2;
-  --theme-accent: #5B4D9A;
+  --theme-accent: #9580B9;
   --theme-focus: #267F83;
   --theme-radius: 20px;
   --theme-control-radius: 999px;
@@ -828,6 +828,9 @@ body:is(.lavender,.paper):not(.dark):not(.evening) .code-wrap[data-code-language
   --code-number: #AC380E;
   --code-literal: #5B4D9A;
   border-radius: var(--theme-radius);
+}
+body.lavender:not(.dark):not(.evening) .code-wrap[data-code-language] {
+  --code-literal: var(--theme-accent);
 }
 body:is(.lavender,.paper):not(.dark):not(.evening) .code-wrap::after,
 body:is(.lavender,.paper):not(.dark):not(.evening) .code-language-menu {

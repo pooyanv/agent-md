@@ -1590,7 +1590,7 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
         canvas = [self colorWithHex:0xFCFBFF];
         surface = [self colorWithHex:0xFFFFFF];
         body = [self colorWithHex:0x11111A];
-        accent = title = [self colorWithHex:0x5B4D9A];
+        accent = title = [self colorWithHex:0x9580B9];
     }
     if (self.themeMode == 8) {
         canvas = [self colorWithHex:0xF7F6F2];
