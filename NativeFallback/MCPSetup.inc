@@ -106,6 +106,66 @@
     }
 }
 
+- (BOOL)claudeConfiguration:(NSURL *)url containsMCPServer:(NSString *)name command:(NSArray<NSString *> *)command {
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    if (!data) return NO;
+    id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![json isKindOfClass:NSDictionary.class] || ![json[@"mcpServers"] isKindOfClass:NSDictionary.class]) return NO;
+    id entry = json[@"mcpServers"][name];
+    return [entry isKindOfClass:NSDictionary.class] && [entry[@"type"] isEqual:@"stdio"] &&
+        [entry[@"command"] isEqual:command.firstObject] &&
+        [entry[@"args"] isEqual:[command subarrayWithRange:NSMakeRange(1, command.count - 1)]];
+}
+
+- (void)registerMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess
+              completion:(void (^)(NSError *error))completion {
+    NSArray *command = [self mcpInstallCommand:folder client:client writeAccess:writeAccess];
+    NSURL *executable = command ? [self agentExecutable:command.firstObject] : nil;
+    if (!executable) {
+        completion([self resourceError:command ? @"Agent MD could not find this client on your Mac." :
+                    @"This client needs a setup message or a manual configuration."]);
+        return;
+    }
+    NSString *serverPath = [self mcpServerCommand:folder writeAccess:writeAccess].firstObject;
+    if (![NSFileManager.defaultManager isExecutableFileAtPath:serverPath]) {
+        completion([self resourceError:@"Agent MD’s MCP server is missing. Install the complete Agent MD app."]);
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (client == 1) {
+            NSString *config = NSProcessInfo.processInfo.environment[@"CLAUDE_CONFIG_DIR"];
+            NSURL *url = [[NSURL fileURLWithPath:config.length ? config.stringByExpandingTildeInPath : NSHomeDirectory() isDirectory:YES]
+                URLByAppendingPathComponent:@".claude.json"];
+            if ([self claudeConfiguration:url containsMCPServer:[self mcpServerName:folder]
+                                  command:[self mcpServerCommand:folder writeAccess:writeAccess]]) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+                return;
+            }
+        }
+        NSTask *task = [NSTask new];
+        task.executableURL = executable;
+        task.arguments = [command subarrayWithRange:NSMakeRange(1, command.count - 1)];
+        task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
+        NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+        environment[@"PATH"] = [self.agentExecutableDirectories componentsJoinedByString:@":"];
+        task.environment = environment;
+        task.standardInput = NSFileHandle.fileHandleWithNullDevice;
+        task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+        task.standardError = NSFileHandle.fileHandleWithNullDevice;
+        NSError *launchError = nil;
+        BOOL launched = [task launchAndReturnError:&launchError];
+        if (launched) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                if (task.running) [task terminate];
+            });
+            [task waitUntilExit];
+        }
+        NSError *error = launched && task.terminationStatus == 0 ? nil :
+            (launchError ?: [self resourceError:@"The client did not confirm setup. Check its MCP settings or use Copy Agent Setup."]);
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(error); });
+    });
+}
+
 - (void)connectMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
     NSArray *command = [self mcpInstallCommand:folder client:client writeAccess:writeAccess];
     NSURL *executable = command ? [self agentExecutable:command.firstObject] : nil;
@@ -128,46 +188,25 @@
     [progress startAnimation:nil];
     working.accessoryView = progress;
     [working beginSheetModalForWindow:self.window completionHandler:nil];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSTask *task = [NSTask new];
-        task.executableURL = executable;
-        task.arguments = [command subarrayWithRange:NSMakeRange(1, command.count - 1)];
-        task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
-        NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
-        environment[@"PATH"] = [self.agentExecutableDirectories componentsJoinedByString:@":"];
-        task.environment = environment;
-        task.standardInput = NSFileHandle.fileHandleWithNullDevice;
-        task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
-        task.standardError = NSFileHandle.fileHandleWithNullDevice;
-        BOOL launched = [task launchAndReturnError:nil];
-        if (launched) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                if (task.running) [task terminate];
-            });
-            [task waitUntilExit];
+    [self registerMCPFolder:folder client:client writeAccess:writeAccess completion:^(NSError *error) {
+        [self.window endSheet:working.window];
+        if (error) {
+            [self showGuidedMCPSetup:folder client:client writeAccess:writeAccess reason:error.localizedDescription];
+            return;
         }
-        BOOL success = launched && task.terminationStatus == 0;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self.window endSheet:working.window];
-            if (!success) {
-                [self showGuidedMCPSetup:folder client:client writeAccess:writeAccess
-                    reason:@"The client did not confirm setup. Check its settings or use the copied setup."];
-                return;
-            }
-            NSAlert *done = [NSAlert new];
-            done.messageText = @"Agent MD connection added";
-            NSString *host = client == 7 ? @"OpenCode" : self.mcpClientNames[client];
-            done.informativeText = [NSString stringWithFormat:@"%@ · %@\n\nRestart %@ and start a new session.%@",
-                folder.lastPathComponent, writeAccess ? @"Read and write" : @"Read only", host,
-                client == 7 ? @" Select DeepSeek as the provider." : @""];
-            [done addButtonWithTitle:@"Copy Message for Agent"];
-            [done addButtonWithTitle:@"Done"];
-            if ([done runModal] == NSAlertFirstButtonReturn) {
-                [self copyMCPSetup:[NSString stringWithFormat:@"Use the %@ MCP connection to list the documents in my Agent MD vault.",
-                    [self mcpServerName:folder]]];
-            }
-        });
-    });
+        NSAlert *done = [NSAlert new];
+        done.messageText = @"Agent MD connection added";
+        NSString *host = client == 7 ? @"OpenCode" : self.mcpClientNames[client];
+        done.informativeText = [NSString stringWithFormat:@"%@ · %@\n\nRestart %@ and start a new session.%@",
+            folder.lastPathComponent, writeAccess ? @"Read and write" : @"Read only", host,
+            client == 7 ? @" Select DeepSeek as the provider." : @""];
+        [done addButtonWithTitle:@"Copy Message for Agent"];
+        [done addButtonWithTitle:@"Done"];
+        if ([done runModal] == NSAlertFirstButtonReturn) {
+            [self copyMCPSetup:[NSString stringWithFormat:@"Use the %@ MCP connection to list the documents in my Agent MD vault.",
+                [self mcpServerName:folder]]];
+        }
+    }];
 }
 
 - (void)showMCPSetup:(id)sender {

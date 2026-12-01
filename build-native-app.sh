@@ -49,6 +49,7 @@ for font_file in "$ROOT_DIR"/Assets/AzarMehr-DS[23]-*.ttf; do
 done
 cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-editor.js"
 cp -R "$ROOT_DIR/Assets/icons" "$APP_DIR/Contents/Resources/icons"
+cp -R "$ROOT_DIR/Assets/AgentVault" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/export-read-view.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-geometry.js" "$ROOT_DIR/Assets/canvas-shapes.js" "$APP_DIR/Contents/Resources/"
@@ -90,8 +91,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.23</string>
-    <key>CFBundleVersion</key><string>94</string>
+    <key>CFBundleShortVersionString</key><string>1.3.24</string>
+    <key>CFBundleVersion</key><string>95</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

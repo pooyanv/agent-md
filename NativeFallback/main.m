@@ -177,6 +177,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,assign) NSUInteger readRequest, readOffset, readPosition;
 @property(nonatomic,assign) BOOL readSpeedChangedWhilePaused;
 @property(nonatomic,strong) NSWindow *jsonTableWindow;
+@property(nonatomic,strong) NSWindow *agentVaultWindow;
+@property(nonatomic,strong) NSURL *agentVaultURL;
+@property(nonatomic,strong) NSPopUpButton *agentVaultClient;
+@property(nonatomic,strong) NSTextField *agentVaultFolderLabel;
+@property(nonatomic,strong) NSTextField *agentVaultStatus;
+@property(nonatomic,strong) NSArray<NSControl *> *agentVaultActions;
+@property(nonatomic,assign) BOOL agentVaultConnecting;
 @property(nonatomic,strong) NSWindow *iconPickerWindow;
 @property(nonatomic,strong) NSURL *iconPickerURL;
 @property(nonatomic,strong) NSWindow *window;
@@ -293,6 +300,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 #include "DocumentTabs.inc"
 #include "WorkspaceSettings.inc"
 #include "MCPSetup.inc"
+#include "AgentVault.inc"
 
 - (BOOL)application:(NSApplication *)application openFile:(NSString *)filename {
     [self application:application openURLs:@[[NSURL fileURLWithPath:filename]]];
@@ -1352,6 +1360,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [toolsMenu addItemWithTitle:@"Recordings…" action:@selector(openRecordings:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Rapid Notes…" action:@selector(openRapidNotes:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"JSON to Table…" action:@selector(showJSONTable:) keyEquivalent:@""].target = self;
+    [toolsMenu addItemWithTitle:@"Agent Vault…" action:@selector(showAgentVault:) keyEquivalent:@""].target = self;
     [menu addItem:tools];
     [menu setSubmenu:toolsMenu forItem:tools];
     NSMenuItem *windowItem = [[NSMenuItem alloc] initWithTitle:@"Window" action:nil keyEquivalent:@""];
@@ -1361,6 +1370,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [menu addItem:windowItem];
     [menu setSubmenu:windowMenu forItem:windowItem];
     [NSApp setWindowsMenu:windowMenu];
+    NSMenuItem *helpItem = [[NSMenuItem alloc] initWithTitle:@"Help" action:nil keyEquivalent:@""];
+    NSMenu *helpMenu = [[NSMenu alloc] initWithTitle:@"Help"];
+    [helpMenu addItemWithTitle:@"Agent MD Guide" action:@selector(showAboutAgentMD:) keyEquivalent:@""].target = self;
+    [helpMenu addItemWithTitle:@"Agent Vault Setup…" action:@selector(showAgentVault:) keyEquivalent:@""].target = self;
+    [menu addItem:helpItem];
+    [menu setSubmenu:helpMenu forItem:helpItem];
+    NSApp.helpMenu = helpMenu;
     [NSApp setMainMenu:menu];
 }
 

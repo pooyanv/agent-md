@@ -670,6 +670,69 @@ int main(void) {
                   @"Typing into the cleared Live Edit note still updates Markdown");
         }
 
+        NSMenuItem *vaultTool = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"Agent Vault…"];
+        NSMenuItem *vaultHelp = [NSApp.helpMenu itemWithTitle:@"Agent Vault Setup…"];
+        check(vaultTool.action == @selector(showAgentVault:) && vaultHelp.action == vaultTool.action &&
+              [app.aboutAgentMDText.string containsString:@"Copy Agent Setup"],
+              @"Tools and Help open the Agent Vault setup and the guide explains its copy option");
+        NSString *savedAgentVault = [defaults stringForKey:@"AgentMD.agentVaultPath"];
+        [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
+        [app showAgentVault:nil];
+        check(app.agentVaultWindow.isVisible && !app.agentVaultClient.enabled,
+              @"The Agent Vault guide opens with setup actions disabled until a vault is chosen");
+        NSURL *sharedVault = [fixture URLByAppendingPathComponent:@"Agents' Shared Vault" isDirectory:YES];
+        NSError *vaultError = nil;
+        check([app createAgentVaultAtURL:sharedVault error:&vaultError],
+              [NSString stringWithFormat:@"Create a complete shared vault: %@", vaultError]);
+        for (NSString *path in @[@"Knowledge", @"Tasks/Task Template.md", @"Handoffs/Handoff Template.md",
+                                  @"Deliverables", @"Start Here.md", @"Agent Skill/SKILL.md"]) {
+            check([NSFileManager.defaultManager fileExistsAtPath:[sharedVault URLByAppendingPathComponent:path].path],
+                  [@"The vault includes " stringByAppendingString:path]);
+        }
+        check([app isAgentVault:sharedVault] && ![app isAgentVault:fixture],
+              @"A generated Agent Vault is recognized separately from normal folders");
+        NSURL *guide = [sharedVault URLByAppendingPathComponent:@"Start Here.md"];
+        check([@"# Existing work\n" writeToURL:guide atomically:YES encoding:NSUTF8StringEncoding error:nil] &&
+              ![app createAgentVaultAtURL:sharedVault error:&vaultError] &&
+              [[NSString stringWithContentsOfURL:guide encoding:NSUTF8StringEncoding error:nil] hasPrefix:@"# Existing work"],
+              @"Repeating vault creation preserves existing work");
+        [app selectAgentVault:sharedVault];
+        check(app.agentVaultClient.enabled && [[defaults stringForKey:@"AgentMD.agentVaultPath"] isEqual:app.agentVaultURL.path],
+              @"Selecting an Agent Vault enables setup and remembers the selection");
+
+        NSURL *skillRoot = [fixture URLByAppendingPathComponent:@"Local Skills" isDirectory:YES];
+        NSString *serverName = [app mcpServerName:sharedVault];
+        check([app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError] &&
+              [app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError],
+              @"The built-in skill installs and can be reinstalled safely");
+        NSURL *skill = [skillRoot URLByAppendingPathComponent:
+                        [[app agentVaultSkillName:sharedVault] stringByAppendingPathComponent:@"SKILL.md"]];
+        check([[NSString stringWithContentsOfURL:skill encoding:NSUTF8StringEncoding error:nil] containsString:serverName],
+              @"The installed skill binds to the exact vault connection");
+        [@"Custom skill" writeToURL:skill atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        check(![app installAgentVaultSkill:sharedVault inDirectory:skillRoot error:&vaultError] &&
+              [[NSString stringWithContentsOfURL:skill encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"Custom skill"],
+              @"Automatic setup preserves an edited skill file");
+        for (NSInteger client = 0; client < (NSInteger)app.mcpClientNames.count; client++) {
+            NSString *setup = [app agentVaultSetupMessage:sharedVault client:client error:&vaultError];
+            check([setup containsString:serverName] && [setup containsString:@"--write"] && [setup containsString:@"Skill file begins"] &&
+                  [setup containsString:[app mcpSetupForFolder:sharedVault client:client writeAccess:YES]],
+                  @"Copy Agent Setup carries the selected client's configuration and the ready skill");
+        }
+        NSURL *claudeConfig = [fixture URLByAppendingPathComponent:@".claude.json"];
+        NSArray *launch = [app mcpServerCommand:app.agentVaultURL writeAccess:YES];
+        NSDictionary *launchConfig = @{@"type": @"stdio", @"command": launch.firstObject,
+            @"args": [launch subarrayWithRange:NSMakeRange(1, launch.count - 1)]};
+        NSData *config = [NSJSONSerialization dataWithJSONObject:@{@"mcpServers": @{serverName: launchConfig}} options:0 error:nil];
+        [config writeToURL:claudeConfig atomically:YES];
+        check([app claudeConfiguration:claudeConfig containsMCPServer:serverName command:launch] &&
+              ![app claudeConfiguration:claudeConfig containsMCPServer:serverName
+                                command:[app mcpServerCommand:app.agentVaultURL writeAccess:NO]],
+              @"Claude setup recognizes an existing match without accepting a different permission level");
+        [app.agentVaultWindow close];
+        if (savedAgentVault) [defaults setObject:savedAgentVault forKey:@"AgentMD.agentVaultPath"];
+        else [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
+
         [NSObject cancelPreviousPerformRequestsWithTarget:app];
         [app setModernLayoutEnabled:NO];
         if (previousLayout) [defaults setObject:previousLayout forKey:@"AgentMD.modernNavigation"];
