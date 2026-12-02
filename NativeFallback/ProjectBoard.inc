@@ -5,6 +5,58 @@
     return [self isAgentVault:folder] ? folder : nil;
 }
 
+- (NSArray<NSDictionary *> *)projectBoardChoices {
+    NSMutableOrderedSet *paths = [NSMutableOrderedSet orderedSetWithArray:
+        [NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.boardVaults"] ?: @[]];
+    if (self.projectBoardVault) [paths addObject:self.projectBoardVault.path];
+    NSMutableArray *boards = [NSMutableArray array];
+    for (NSString *path in paths) {
+        NSURL *url = [NSURL fileURLWithPath:path isDirectory:YES];
+        if ([self isAgentVault:url]) [boards addObject:@{@"path":path, @"name":url.lastPathComponent}];
+    }
+    return boards;
+}
+
+- (NSArray<NSString *> *)projectBoardColumns:(NSURL *)vault {
+    NSArray *defaults = @[@"Ready", @"In progress", @"Blocked", @"Done"];
+    if (!vault) return defaults;
+    NSURL *file = [vault URLByAppendingPathComponent:@"Board Columns.md"];
+    NSNumber *regular, *link, *size;
+    [file getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil];
+    [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
+    [file getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+    if (!regular.boolValue || link.boolValue || size.unsignedLongLongValue > 1024 * 1024) return defaults;
+    NSMutableOrderedSet *columns = [NSMutableOrderedSet orderedSetWithArray:defaults];
+    NSString *text = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+    for (NSString *line in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if ([line hasPrefix:@"- "] && line.length > 2) [columns addObject:[line substringFromIndex:2]];
+    }
+    return columns.array;
+}
+
+- (NSString *)addProjectBoardColumn:(NSDictionary *)request vault:(NSURL *)vault {
+    if (!vault || ![request[@"vault"] isEqual:vault.path] || ![request[@"name"] isKindOfClass:NSString.class]) return @"Choose a board first.";
+    NSString *name = [request[@"name"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!name.length || name.length > 80 || [name containsString:@" | "] ||
+        [name rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return @"Enter a single-line column name.";
+    int lock = open(vault.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (lock < 0) return @"Could not open the vault.";
+    @try {
+        if (flock(lock, LOCK_EX | LOCK_NB) != 0) return @"An agent is saving a vault edit. Try again.";
+        NSArray *columns = [self projectBoardColumns:vault];
+        if ([columns containsObject:name]) return @"That column already exists.";
+        NSURL *file = [vault URLByAppendingPathComponent:@"Board Columns.md"];
+        NSNumber *link, *directory;
+        [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
+        [file getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
+        if (link.boolValue || directory.boolValue) return @"Board Columns.md must be a regular Markdown file.";
+        NSMutableString *text = [NSMutableString stringWithString:@"# Board Columns\n\n"];
+        for (NSString *column in [columns arrayByAddingObject:name]) [text appendFormat:@"- %@\n", column];
+        NSError *error = nil;
+        return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error] ? nil : error.localizedDescription;
+    } @finally { close(lock); }
+}
+
 - (NSURL *)projectBoardDocument:(NSString *)path vault:(NSURL *)vault {
     NSArray *parts = [path componentsSeparatedByString:@"/"];
     if (!vault || parts.count != 2 || ![@[@"Tasks", @"Handoffs"] containsObject:parts.firstObject] ||
@@ -32,16 +84,24 @@
     NSString *title = file.lastPathComponent.stringByDeletingPathExtension;
     NSArray *assignment = @[];
     BOOL foundTitle = NO;
+    NSArray *labels = @[];
+    NSMutableArray *comments = [NSMutableArray array];
+    BOOL inComments = NO;
     NSString *source = [[NSString alloc] initWithData:header ?: NSData.data encoding:NSUTF8StringEncoding];
     for (NSString *line in [source componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         if (!foundTitle && [line hasPrefix:@"# "] && line.length > 2) {
             title = [line substringFromIndex:2];
             foundTitle = YES;
         }
-        if ([line hasPrefix:@"Assignment: "]) {
+        if (!assignment.count && [line hasPrefix:@"Assignment: "]) {
             assignment = [[line substringFromIndex:12] componentsSeparatedByString:@" | "];
-            break;
         }
+        if ([line hasPrefix:@"Labels: "] && line.length > 8) {
+            labels = [[[line substringFromIndex:8] componentsSeparatedByString:@", "] filteredArrayUsingPredicate:
+                [NSPredicate predicateWithFormat:@"length > 0"]];
+        }
+        if ([line hasPrefix:@"## "]) inComments = [line isEqualToString:@"## Comments"];
+        if (inComments && [line hasPrefix:@"- "]) [comments addObject:[line substringFromIndex:2]];
     }
     if (!isTask) {
         NSDate *date;
@@ -50,11 +110,11 @@
             [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : @""};
     }
     NSString *status = assignment.firstObject ?: @"Ready";
-    if (![@[@"Ready", @"In progress", @"Ready for handoff", @"Blocked", @"Done"] containsObject:status]) status = @"Ready";
+    if (!status.length) status = @"Ready";
     NSString *owner = assignment.count > 1 ? assignment[1] : @"Unassigned";
     return @{@"path":path, @"id":file.lastPathComponent.stringByDeletingPathExtension, @"title":title,
              @"owner":owner.length ? owner : @"Unassigned", @"status":status,
-             @"revision":[self projectBoardRevision:header]};
+             @"labels":labels, @"comments":comments, @"revision":[self projectBoardRevision:header]};
 }
 
 - (NSDictionary *)projectBoardPayload {
@@ -85,7 +145,7 @@
                        @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
     NSInteger theme = MAX(0, MIN(self.themeMode, (NSInteger)themes.count - 1));
     return @{@"name":vault.lastPathComponent ?: @"Agent Vault", @"available":@(vault != nil),
-             @"vault":vault.path ?: @"", @"tasks":tasks, @"reports":reports, @"theme":themes[theme]};
+             @"vault":vault.path ?: @"", @"boards":self.projectBoardChoices, @"columns":[self projectBoardColumns:vault], @"tasks":tasks, @"reports":reports, @"theme":themes[theme]};
 }
 
 - (void)refreshProjectBoard {
@@ -128,12 +188,26 @@
     NSString *title = [request[@"title"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *owner = [request[@"owner"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *status = request[@"status"], *path = request[@"path"];
+    NSString *rawLabels = [request[@"labels"] isKindOfClass:NSString.class] ? request[@"labels"] : @"";
+    NSString *rawComment = [request[@"comment"] isKindOfClass:NSString.class] ? request[@"comment"] : @"";
     NSCharacterSet *breaks = NSCharacterSet.newlineCharacterSet;
     if (!title.length || title.length > 160 || owner.length > 100 || [owner containsString:@" | "] ||
         [title rangeOfCharacterFromSet:breaks].location != NSNotFound || [owner rangeOfCharacterFromSet:breaks].location != NSNotFound ||
-        ![@[@"Ready", @"In progress", @"Ready for handoff", @"Blocked", @"Done"] containsObject:status]) {
+        !status.length || status.length > 80 || [status containsString:@" | "] ||
+        [status rangeOfCharacterFromSet:breaks].location != NSNotFound || rawLabels.length > 400 ||
+        [rawLabels rangeOfCharacterFromSet:breaks].location != NSNotFound || rawComment.length > 2000) {
         return @"Enter a single-line title and owner, and select a status.";
     }
+    NSMutableOrderedSet *tags = [NSMutableOrderedSet orderedSet];
+    for (NSString *label in [rawLabels componentsSeparatedByString:@","]) {
+        NSString *trimmed = [label stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (trimmed.length) [tags addObject:trimmed];
+    }
+    NSString *labelLine = [@"Labels: " stringByAppendingString:[tags.array componentsJoinedByString:@", "]];
+    NSString *comment = [[rawComment componentsSeparatedByCharactersInSet:breaks] componentsJoinedByString:@" "];
+    comment = [comment stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    NSString *commentLine = comment.length ? [NSString stringWithFormat:@"- %@ · %@",
+        [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle], comment] : nil;
     NSString *assignment = [NSString stringWithFormat:@"Assignment: %@ | %@", status, owner.length ? owner : @"Unassigned"];
     int lock = open(vault.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (lock < 0) return @"Could not open the vault.";
@@ -147,7 +221,8 @@
             if (!isDirectory.boolValue || isLink.boolValue) return @"The vault needs a regular Tasks folder.";
             NSString *identifier = [[NSUUID UUID].UUIDString substringToIndex:8];
             NSURL *file = [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"T-%@.md", identifier]];
-            NSString *text = [NSString stringWithFormat:@"# %@\n\n%@\nLatest handoff: None\nDeliverables: None\n\n## Goal\n\n## Acceptance checks\n", title, assignment];
+            NSMutableString *text = [NSMutableString stringWithFormat:@"# %@\n\n%@\n%@\nLatest handoff: None\nDeliverables: None\n\n## Goal\n\n## Acceptance checks\n", title, assignment, labelLine];
+            if (commentLine) [text appendFormat:@"\n## Comments\n\n%@\n", commentLine];
             NSError *error = nil;
             return [[text dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file options:NSDataWritingWithoutOverwriting error:&error]
                 ? nil : (error.localizedDescription ?: @"Could not create the task.");
@@ -172,6 +247,21 @@
         NSString *titleLine = [@"# " stringByAppendingString:title];
         if (headingRange.location != NSNotFound) [updated replaceCharactersInRange:headingRange withString:titleLine];
         else [updated insertString:[titleLine stringByAppendingString:@"\n\n"] atIndex:0];
+        if (request[@"labels"]) {
+            NSRegularExpression *labelPattern = [NSRegularExpression regularExpressionWithPattern:@"^Labels: [^\r\n]*" options:NSRegularExpressionAnchorsMatchLines error:nil];
+            NSRange range = [labelPattern rangeOfFirstMatchInString:updated options:0 range:NSMakeRange(0, updated.length)];
+            if (range.location != NSNotFound) [updated replaceCharactersInRange:range withString:labelLine];
+            else if (tags.count) {
+                NSRange line = [assignmentPattern rangeOfFirstMatchInString:updated options:0 range:NSMakeRange(0, updated.length)];
+                [updated insertString:[@"\n" stringByAppendingString:labelLine] atIndex:NSMaxRange(line)];
+            }
+        }
+        if (commentLine) {
+            NSRegularExpression *commentsHeading = [NSRegularExpression regularExpressionWithPattern:@"^## Comments[ \t]*$" options:NSRegularExpressionAnchorsMatchLines error:nil];
+            NSRange commentRange = [commentsHeading rangeOfFirstMatchInString:updated options:0 range:NSMakeRange(0,updated.length)];
+            if (commentRange.location == NSNotFound) [updated appendFormat:@"\n\n## Comments\n\n%@\n", commentLine];
+            else [updated insertString:[@"\n\n" stringByAppendingString:commentLine] atIndex:NSMaxRange(commentRange)];
+        }
         if (![bytes isEqual:[NSData dataWithContentsOfURL:file]]) return @"The task changed while saving. Refresh and try again.";
         NSError *error = nil;
         if (![updated writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error]) return error.localizedDescription ?: @"Could not save the task.";
@@ -181,17 +271,62 @@
     }
 }
 
+- (NSString *)trashProjectBoardTask:(NSDictionary *)request vault:(NSURL *)vault {
+    if (!vault || ![request[@"vault"] isEqual:vault.path] || ![request[@"path"] isKindOfClass:NSString.class] ||
+        ![request[@"path"] hasPrefix:@"Tasks/"]) return @"The board changed. Refresh and try again.";
+    int lock = open(vault.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (lock < 0) return @"Could not open the vault.";
+    @try {
+        if (flock(lock, LOCK_EX | LOCK_NB) != 0) return @"An agent is saving a vault edit. Try again.";
+        NSURL *file = [self projectBoardDocument:request[@"path"] vault:vault];
+        if (!file) return @"This task is no longer available.";
+        if ([self isActiveFile:file]) return @"Close this task in MD Pad before moving it to Trash.";
+        NSDictionary *record = [self projectBoardRecord:file path:request[@"path"] isTask:YES];
+        if (![record[@"revision"] isEqual:request[@"revision"]]) return @"The task changed. Refresh and try again.";
+        NSError *error = nil;
+        return [NSFileManager.defaultManager trashItemAtURL:file resultingItemURL:nil error:&error] ? nil : error.localizedDescription;
+    } @finally { close(lock); }
+}
+
+- (void)finishProjectBoardAction:(NSString *)error {
+    if (!error) [self refreshProjectBoard];
+    NSData *payload = [NSJSONSerialization dataWithJSONObject:@[error ?: @""] options:0 error:nil];
+    NSString *json = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
+    [self.projectBoardWeb evaluateJavaScript:[NSString stringWithFormat:@"window.saveTaskResult?.(...%@)", json] completionHandler:nil];
+}
+
 - (void)handleProjectBoardMessage:(WKScriptMessage *)message {
     if (message.webView != self.projectBoardWeb || !message.frameInfo.isMainFrame ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *request = message.body;
     if ([request[@"action"] isEqual:@"save"]) {
         [self flushPreviewThen:^{
-            NSString *error = [self saveProjectBoardTask:request vault:self.projectBoardVault];
-            if (!error) [self refreshProjectBoard];
-            NSData *payload = [NSJSONSerialization dataWithJSONObject:@[error ?: @""] options:0 error:nil];
-            NSString *json = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
-            [self.projectBoardWeb evaluateJavaScript:[NSString stringWithFormat:@"window.saveTaskResult?.(...%@)", json] completionHandler:nil];
+            [self finishProjectBoardAction:[self saveProjectBoardTask:request vault:self.projectBoardVault]];
+        }];
+        return;
+    }
+    if ([request[@"action"] isEqual:@"column"]) {
+        [self finishProjectBoardAction:[self addProjectBoardColumn:request vault:self.projectBoardVault]];
+        return;
+    }
+    if ([request[@"action"] isEqual:@"switch"]) {
+        for (NSDictionary *board in self.projectBoardChoices) {
+            if (![board[@"path"] isEqual:request[@"vault"]]) continue;
+            [self selectAgentVault:[NSURL fileURLWithPath:board[@"path"] isDirectory:YES]];
+            break;
+        }
+        return;
+    }
+    if ([request[@"action"] isEqual:@"trash"]) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Move this task to Trash?";
+        alert.informativeText = @"The task’s Markdown file will move to Finder’s Trash.";
+        [alert addButtonWithTitle:@"Move to Trash"];
+        [alert addButtonWithTitle:@"Cancel"];
+        [alert beginSheetModalForWindow:self.projectBoardWindow completionHandler:^(NSModalResponse response) {
+            if (response == NSAlertFirstButtonReturn) {
+                [self finishProjectBoardAction:[self trashProjectBoardTask:request vault:self.projectBoardVault]];
+            }
         }];
         return;
     }

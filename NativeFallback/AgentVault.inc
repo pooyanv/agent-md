@@ -189,6 +189,10 @@
 - (void)selectAgentVault:(NSURL *)folder {
     self.agentVaultURL = folder.URLByResolvingSymlinksInPath.standardizedURL;
     [NSUserDefaults.standardUserDefaults setObject:self.agentVaultURL.path forKey:@"AgentMD.agentVaultPath"];
+    NSMutableOrderedSet *boards = [NSMutableOrderedSet orderedSetWithArray:
+        [NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.boardVaults"] ?: @[]];
+    [boards addObject:self.agentVaultURL.path];
+    [NSUserDefaults.standardUserDefaults setObject:boards.array forKey:@"AgentMD.boardVaults"];
     [self refreshAgentVaultSetup];
     self.agentVaultStatus.stringValue = @"Add each agent that needs access to this vault.";
     [self refreshProjectBoard];

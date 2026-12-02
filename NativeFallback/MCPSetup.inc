@@ -103,15 +103,15 @@
 - (void)copyAgentPluginSkill:(id)sender {
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"Copy an Agent MD Skill";
-    alert.informativeText = @"Paste the skill into a local agent session. The plugin installs all four for later use.";
+    alert.informativeText = @"Paste the skill into a local agent session. The plugin installs all five for later use.";
     NSPopUpButton *skills = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 280, 28) pullsDown:NO];
-    [skills addItemsWithTitles:@[@"Connect or Check a Vault", @"Search or Edit a Vault", @"Resume or Hand Off a Task", @"Version a Project Prompt"]];
+    [skills addItemsWithTitles:@[@"Connect or Check a Vault", @"Search or Edit a Vault", @"Resume or Hand Off a Task", @"Version a Project Prompt", @"Plan and Run an Agents Board Project"]];
     skills.accessibilityLabel = @"Agent MD skill";
     alert.accessoryView = skills;
     [alert addButtonWithTitle:@"Copy Skill"];
     [alert addButtonWithTitle:@"Cancel"];
     if ([alert runModal] != NSAlertFirstButtonReturn) return;
-    NSArray *names = @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version"];
+    NSArray *names = @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version", @"agents-board"];
     NSString *skill = [self agentPluginSkill:names[skills.indexOfSelectedItem]];
     if (skill) [self copyMCPSetup:skill];
     else [self showError:@"Agent MD could not find this skill in the app."];

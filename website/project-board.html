@@ -28,7 +28,7 @@ h1{font-size:clamp(24px,4vw,36px);line-height:1.12;letter-spacing:-.04em}
 .progress strong{color:var(--ink)}progress{width:80px;height:7px;accent-color:var(--accent)}
 h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-bottom:10px}.columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .actions { flex-wrap:wrap }
-.columns{align-items:start;gap:12px}
+.columns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(214px,1fr);grid-template-columns:none;align-items:start;gap:12px;overflow-x:auto;padding:3px 1px 9px}
 .lane{--lane-accent:var(--muted);min-width:0;background:color-mix(in srgb,var(--paper) 93%,var(--lane-accent));border:1px solid color-mix(in srgb,var(--line),var(--lane-accent) 15%);border-radius:8px;padding:8px}
 .lane[data-status="In progress"]{--lane-accent:light-dark(#305e99,#8fb2ed)}
 .lane[data-status="Blocked"]{--lane-accent:light-dark(#9a492d,#f6a988)}
@@ -39,15 +39,19 @@ h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-
 .new-lane{margin-top:7px;width:100%;text-align:left;background:transparent;color:var(--lane-accent);border:1px dashed var(--line);border-radius:6px;padding:6px 9px}.new-lane:hover{background:var(--paper)}
 .reports{margin-top:22px}.reports h2{margin-bottom:9px}.report-row{width:100%;text-align:left;border:1px solid var(--line);border-bottom-width:0;background:var(--paper);padding:10px 12px}.report-row:last-child{border-bottom-width:1px}.report-row:first-child{border-radius:9px 9px 0 0}.report-row:last-child{border-radius:0 0 9px 9px}.report-row:hover{background:var(--wash)}.report-row span{overflow-wrap:anywhere}
 .empty{color:var(--muted);font-size:12px;padding:8px 2px}dialog{border:1px solid var(--line);border-radius:13px;width:min(560px,calc(100% - 28px));background:var(--paper);color:var(--ink);padding:20px}dialog::backdrop{background:#12171580}dialog form{margin-top:13px;display:grid;gap:10px}label{display:grid;gap:4px}textarea{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical;min-height:85px}
-footer{color:var(--muted);font-size:12px;margin-top:18px}
-@media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.board-tools{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.column-button,.quiet{background:transparent;border-color:transparent}.column-button:hover,.quiet:hover{background:var(--wash);border-color:var(--line)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.tag{border-radius:4px;padding:1px 6px;font-size:10px;background:var(--wash);color:var(--accent)}
+.danger{color:light-dark(#a02e24,#ffab98)}.task-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}.comment-list{margin:0;padding:0;list-style:none;color:var(--muted);max-height:160px;overflow:auto}.comment-list li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#board-status,#save-error,#column-error{color:var(--muted);font-size:12px;margin-top:8px}.dialog-actions{display:flex;gap:7px;flex-wrap:wrap}footer{color:var(--muted);font-size:12px;margin-top:18px}
+@media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-auto-columns:minmax(184px,1fr)}}
 @media(max-width:410px){.brand small{display:none}.button,select{padding-inline:7px}}
 </style>
 <main>
   <div class="top">
     <div class="brand">Agent MD <small id="mode">Interactive demo</small></div>
     <div class="actions">
-      <button type="button" class="button" id="vault" hidden>Agentic Vault</button>
+      <select id="board-picker" aria-label="Switch board" hidden></select>
+      <button type="button" class="button quiet" id="vault" hidden>Boards &amp; agents</button>
       <button type="button" class="button" id="refresh" hidden>Refresh</button>
     </div>
   </div>
@@ -56,8 +60,8 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
     <div class="progress"><strong id="percent">0%</strong><span id="progress-label">No tasks yet</span><progress id="progress" max="1" value="0" aria-label="Task completion"></progress></div>
   </section>
   <section aria-labelledby="tasks">
-    <div class="section-title"><h2 id="tasks">Tasks</h2><div class="actions"><select id="owner" aria-label="Filter by owner"></select><button class="button primary" id="new-task" type="button">New task</button></div></div>
-    <div class="columns" id="columns"></div>
+    <div class="section-title"><h2 id="tasks">Tasks</h2><div class="actions"><select id="owner" aria-label="Filter by owner"></select><select id="label-filter" aria-label="Filter by label"></select><button class="button column-button" id="new-column" type="button">+ Column</button><button class="button primary" id="new-task" type="button">New task</button></div></div>
+    <div class="columns" id="columns"></div><p id="board-status" role="status"></p>
   </section>
   <section class="reports" aria-labelledby="reports-title"><h2 id="reports-title">Progress reports</h2><div id="reports"></div></section>
   <footer id="hint">Add or edit a task. Add a progress note to see it in the demo reports.</footer>
@@ -66,14 +70,25 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
   <div class="dialog-head"><h2 id="update-title">Agent update</h2><button class="button" id="close" type="button">Close</button></div>
   <form id="update-form">
     <label>Title<input id="task-title" maxlength="160" required></label>
-    <label>Owner<input id="task-owner" maxlength="100" placeholder="Unassigned"></label>
-    <label>Status<select id="status"><option>Ready</option><option>In progress</option><option>Ready for handoff</option><option>Blocked</option><option>Done</option></select></label>
-    <label id="report-field">Progress note<textarea id="update-note" placeholder="What changed? What should happen next?"></textarea></label>
-    <button class="button primary" type="submit">Save task</button>
-    <button class="button" type="button" id="open-note" hidden>Open in MD Pad</button>
+    <div class="task-fields"><label>Owner<input id="task-owner" maxlength="100" placeholder="Unassigned"></label>
+    <label>Status<select id="status"></select></label></div>
+    <label>Labels<input id="task-labels" maxlength="400" placeholder="Design, Review"></label>
+    <ul class="comment-list" id="comments" aria-label="Task comments"></ul>
+    <label id="report-field"><span id="comment-label">Comment</span><textarea id="update-note" maxlength="2000" placeholder="Add a comment"></textarea></label>
+    <div class="dialog-actions">
+      <button class="button primary" type="submit">Save task</button>
+      <button class="button quiet" type="button" id="open-note" hidden>Open in MD Pad</button>
+      <button class="button quiet danger" type="button" id="delete-task" hidden>Delete task</button>
+    </div>
     <p id="save-error" role="status"></p>
   </form>
   <p id="report-text"></p>
+</dialog>
+<dialog id="column-dialog" aria-labelledby="column-title">
+  <div class="dialog-head"><h2 id="column-title">New column</h2><button class="button" id="close-column" type="button">Close</button></div>
+  <form id="column-form"><label>Column name<input id="column-name" maxlength="80" placeholder="Ready for review" required></label>
+    <button class="button primary" type="submit">Add column</button><p id="column-error" role="status"></p>
+  </form>
 </dialog>
 <script>
 const find = (id) => document.getElementById(id);
@@ -94,27 +109,74 @@ let data = bridge ? {name:"Agent Vault", tasks:[], reports:[]} : {
     {title:"Launch risks updated",by:"Codex · LAUNCH-02",body:"Added a backup owner and saved the rollout decision."}
   ]
 };
-let active, dragged;
+const labelFilter = find("label-filter");
+const defaults = ["Ready","In progress","Blocked","Done"];
+let active, editVault, dragged, pending = false;
+function boardColumns() {
+  const columns = data.columns || defaults;
+  return [...new Set([...columns,...data.tasks.map(task=>task.status).filter(status=>status!=="Ready for handoff" || columns.includes(status))])];
+}
+function submitNative(request) {
+  if (pending) return;
+  pending = true;
+  bridge.postMessage(request);
+}
+find("new-column").onclick = () => {
+  find("column-name").value = "";
+  find("column-error").textContent = "";
+  find("column-dialog").showModal();
+};
+find("close-column").onclick = () => find("column-dialog").close();
+find("column-form").onsubmit = (event) => {
+  event.preventDefault();
+  const name = find("column-name").value.trim();
+  if (!name || name.includes(" | ") || boardColumns().includes(name)) {
+    find("column-error").textContent = "Enter a new column name.";
+    return;
+  }
+  if (bridge) { submitNative({action:"column",vault:data.vault,name}); return; }
+  data.columns = [...boardColumns(),name];
+  find("column-dialog").close();
+  render();
+};
+find("board-picker").onchange = (event) => bridge.postMessage({action:"switch",vault:event.target.value});
 const ready = () => !bridge || data.available;
 function editTask(task, status) {
   active = task;
+  editVault = data.vault;
   find("update-title").textContent = task ? "Edit task" : "New task";
   find("task-title").value = task?.title ?? "";
   find("task-owner").value = task?.owner === "Unassigned" ? "" : (task?.owner ?? "");
+  find("status").replaceChildren(...[...new Set([...boardColumns(),"Ready for handoff"])].map(name=>new Option(name,name)));
   find("status").value = status;
+  find("task-labels").value = (task?.labels ?? []).join(", ");
+  find("comments").replaceChildren(...(task?.comments ?? []).map(comment=>element("li",comment)));
+  find("delete-task").hidden = !task;
   find("update-note").value = "";
   find("update-form").hidden = false;
-  find("report-field").hidden = Boolean(bridge);
+  find("report-field").hidden = false;
   find("open-note").hidden = !bridge || !task;
   find("report-text").hidden = true;
   find("save-error").textContent = "";
   find("update").showModal();
 }
 function saveTaskResult(message) {
-  if (message) { find("save-error").textContent = message; return; }
-  find("update").close();
+  pending = false;
+  const destination = find("column-dialog").open ? "column-error" : (find("update").open ? "save-error" : "board-status");
+  find(destination).textContent = message || "";
+  if (message) return;
+  if (find("column-dialog").open) find("column-dialog").close();
+  if (find("update").open) find("update").close();
 }
 find("new-task").onclick = () => editTask(null,"Ready");
+find("delete-task").onclick = () => {
+  if (!active) return;
+  if (bridge) { bridge.postMessage({action:"trash",vault:editVault,path:active.path,revision:active.revision}); return; }
+  if (!window.confirm("Delete this demo task?")) return;
+  data.tasks = data.tasks.filter(task=>task!==active);
+  find("update").close();
+  render();
+};
 find("open-note").onclick = () => {
   find("update").close();
   bridge.postMessage({action:"open",path:active.path});
@@ -126,7 +188,16 @@ function element(tag, value, className) {
   return node;
 }
 function render() {
-  find("new-task").disabled = !ready();
+  find("new-task").disabled = find("new-column").disabled = !ready();
+  const selectedLabel = labelFilter.value;
+  labelFilter.replaceChildren(new Option("All labels",""),...[...new Set(data.tasks.flatMap(task=>task.labels ?? []))].sort().map(label=>new Option(label,label)));
+  if ([...labelFilter.options].some(option=>option.value===selectedLabel)) labelFilter.value = selectedLabel;
+  if (bridge) {
+    const picker = find("board-picker");
+    picker.replaceChildren(...(data.boards ?? []).map(board=>new Option(board.name,board.path)));
+    picker.value = data.vault;
+    picker.hidden = !picker.options.length;
+  }
   const selected = owner.value;
   owner.replaceChildren(new Option("All owners", ""), ...[...new Set(data.tasks.map((task)=>task.owner))].sort().map((name)=>new Option(name,name)));
   if ([...owner.options].some((option)=>option.value===selected)) owner.value = selected;
@@ -137,10 +208,10 @@ function render() {
   find("progress-label").textContent = total ? done + " of " + total + " tasks done" : "No tasks yet";
   find("progress").max = total || 1;
   find("progress").value = done;
-  const visible = data.tasks.filter((task)=>!owner.value || task.owner===owner.value);
-  const lanes = ["Ready","In progress","Blocked","Done"].map((stage)=>{
+  const visible = data.tasks.filter(task=>(!owner.value || task.owner===owner.value) && (!labelFilter.value || task.labels?.includes(labelFilter.value)));
+  const lanes = boardColumns().map((stage)=>{
     const lane = element("section", "", "lane");
-    const tasks = visible.filter((task)=>task.status===stage || (stage==="Ready" && task.status==="Ready for handoff"));
+    const tasks = visible.filter((task)=>task.status===stage || (stage==="Ready" && task.status==="Ready for handoff" && !boardColumns().includes("Ready for handoff")));
     const heading = element("div", "", "lane-title");
     heading.append(element("h3",stage),element("span",String(tasks.length),"count"));
     const body = element("div","","lane-body");
@@ -149,6 +220,11 @@ function render() {
       const row = element("button","","task");
       row.type = "button";
       row.append(element("span",task.id,"id"),element("strong",task.title),element("span",task.status==="Ready for handoff" ? task.status+" · "+task.owner : task.owner,"meta"));
+      if (task.labels?.length) {
+        const tags = element("span","","tags");
+        tags.append(...task.labels.map(label=>element("span",label,"tag")));
+        row.append(tags);
+      }
       row.onclick = () => editTask(task,task.status);
       row.draggable = true;
       row.ondragstart = (event) => {
@@ -165,7 +241,11 @@ function render() {
     lane.ondrop = (event) => {
       event.preventDefault();
       delete lane.dataset.drop;
-      if (dragged && dragged.status !== stage) editTask(dragged,stage);
+      if (dragged && dragged.status !== stage) {
+        if (bridge) submitNative({action:"save",vault:data.vault,path:dragged.path,revision:dragged.revision,
+          title:dragged.title,owner:dragged.owner,status:stage});
+        else { dragged.status = stage; render(); }
+      }
       dragged = null;
     };
     lane.append(heading,body);
@@ -195,7 +275,7 @@ function render() {
   }));
   if (!data.reports.length) find("reports").append(element("p","Agent handoffs will appear here.","empty"));
 }
-owner.onchange = render;
+owner.onchange = labelFilter.onchange = render;
 find("close").onclick = () => find("update").close();
 find("update-form").onsubmit = (event) => {
   event.preventDefault();
@@ -204,14 +284,15 @@ find("update-form").onsubmit = (event) => {
   const status = find("status").value;
   if (!title) return;
   if (bridge) {
-    bridge.postMessage({action:"save",vault:data.vault,title,owner:nextOwner,status,
-      path:active?.path ?? "",revision:active?.revision ?? ""});
+    submitNative({action:"save",vault:editVault,title,owner:nextOwner,status,labels:find("task-labels").value,
+      comment:find("update-note").value,path:active?.path ?? "",revision:active?.revision ?? ""});
     return;
   }
   const task = active ?? {id:"TASK-"+String(data.tasks.length+1).padStart(2,"0")};
-  Object.assign(task,{title,owner:nextOwner,status});
+  Object.assign(task,{title,owner:nextOwner,status,labels:find("task-labels").value.split(",").map(label=>label.trim()).filter(Boolean)});
   if (!active) data.tasks.push(task);
   const note = find("update-note").value.trim();
+  if (note) (task.comments ??= []).unshift(note);
   if (note) data.reports.unshift({title:task.title,by:task.owner+" · "+task.id,body:note});
   find("update").close();
   render();

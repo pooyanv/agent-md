@@ -217,7 +217,7 @@ int main(void) {
             if ([js(guideWeb, @"document.documentElement.dataset.embedded === 'true'") boolValue]) break;
         }
         check(app.mcpGuidePanel.visible && app.mcpGuidePanel.attachedSheet == nil &&
-              [js(guideWeb, @"document.documentElement.dataset.embedded === 'true' && document.querySelectorAll('.workflow-card').length === 5 && !!document.querySelector('#setup')") boolValue],
+              [js(guideWeb, @"document.documentElement.dataset.embedded === 'true' && document.querySelectorAll('.workflow-card').length === 6 && !!document.querySelector('#setup')") boolValue],
               @"MCP Setup opens the embedded landing page and tutorial before taking a setup action");
         check([js(guideWeb, @"document.querySelector('[data-demo=version]').click(); document.querySelector('[data-demo-page] h2').textContent === 'v003' && document.querySelector('[data-demo=version]').getAttribute('aria-pressed') === 'true'") boolValue],
               @"Preview files can be selected in the embedded vault");
@@ -231,12 +231,23 @@ int main(void) {
               ((NSButton *)mcpActions.arrangedSubviews[2]).action == @selector(copyAgentPluginSkill:),
               @"Guide links to connection setup, plugin install, and copyable skills");
         [app.mcpGuidePanel orderOut:nil];
-        for (NSString *name in @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version"]) {
+        for (NSString *name in @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version", @"agents-board"]) {
             check([[app agentPluginSkill:name] containsString:[@"name: " stringByAppendingString:name]],
                   [@"Bundled skill is available to copy: " stringByAppendingString:name]);
         }
         check([[app agentPluginArgumentsForClient:0] lastObject] && [[app agentPluginArgumentsForClient:1] lastObject] &&
               [app agentPluginArgumentsForClient:2].count == 0, @"Plugin install supports Codex and Claude Code");
+
+        NSString *savedRender = app.renderMarkdown;
+        app.renderMarkdown = @"- [ ] Confirm scope\n\n<!-- agentmd-row-headers -->\n| Item | Result |\n| --- | --- |\n| Monday | Ready |";
+        NSString *rowHeaderPreview = [app previewHTMLForMode:2];
+        app.renderMarkdown = savedRender;
+        check([rowHeaderPreview containsString:@"<table data-row-headers>"] &&
+              [rowHeaderPreview containsString:@"<th scope='row'>Monday</th>"] &&
+              [rowHeaderPreview containsString:@"<th scope='col'>Item</th>"],
+              @"MD Pad renders vertical headings as first-column row headers");
+        check([rowHeaderPreview containsString:@"class='task-list'"] && [rowHeaderPreview containsString:@"Confirm scope"],
+              @"MD Pad renders Markdown task list syntax");
 
         NSMenuItem *mdPad = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"MD Pad"];
         check(mdPad.action == @selector(openMDPad:), @"MD Pad opens the document workspace from Tools");
@@ -816,6 +827,25 @@ int main(void) {
             if ([app.projectBoardPayload[@"tasks"] count] == 2) break;
         }
         check([app.projectBoardPayload[@"tasks"] count] == 2, @"A human can create a task on the board");
+        NSDictionary *taskMove = @{@"vault":app.projectBoardVault.path, @"name":@"Ready for review"};
+        check([app addProjectBoardColumn:taskMove vault:app.projectBoardVault] == nil &&
+              [app.projectBoardPayload[@"columns"] containsObject:@"Ready for review"], @"Custom columns persist in the project vault");
+        NSDictionary *taskRecord = [[app.projectBoardPayload[@"tasks"] filteredArrayUsingPredicate:
+            [NSPredicate predicateWithFormat:@"path == %@", @"Tasks/T-001.md"]] firstObject];
+        check([app saveProjectBoardTask:@{@"vault":app.projectBoardVault.path, @"path":taskRecord[@"path"],
+            @"revision":taskRecord[@"revision"], @"title":taskRecord[@"title"], @"status":@"Ready for review",
+            @"owner":@"Pooyan", @"labels":@"Release, Review", @"comment":@"Checks passed."} vault:app.projectBoardVault] == nil,
+            @"A custom status, labels, and comment save to the shared task");
+        NSDictionary *updatedTask = [[app.projectBoardPayload[@"tasks"] filteredArrayUsingPredicate:
+            [NSPredicate predicateWithFormat:@"path == %@", @"Tasks/T-001.md"]] firstObject];
+        check([updatedTask[@"status"] isEqual:@"Ready for review"] && [updatedTask[@"labels"] count] == 2 &&
+            [updatedTask[@"comments"] count] == 1, @"The board reads the task status, labels, and comment back");
+        NSURL *otherBoard = [fixture URLByAppendingPathComponent:@"Second Board" isDirectory:YES];
+        check([app createAgentVaultAtURL:otherBoard error:&vaultError], @"Create a second project board");
+        [app selectAgentVault:otherBoard];
+        check([app.projectBoardChoices count] >= 2 && [app.projectBoardPayload[@"tasks"] count] == 0 &&
+            ![app.projectBoardPayload[@"columns"] containsObject:@"Ready for review"], @"Separate boards keep separate tasks and columns");
+        [app selectAgentVault:sharedVault];
         [app.projectBoardWindow orderOut:nil];
 
         NSURL *skillRoot = [fixture URLByAppendingPathComponent:@"Local Skills" isDirectory:YES];

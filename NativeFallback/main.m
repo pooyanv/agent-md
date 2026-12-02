@@ -2255,7 +2255,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slash commands"];
     NSArray *items = @[
         @[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "],
-        @[@"Task list", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"],
+        @[@"Checklist", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with row headings", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"],
         @[@"Divider", @"\n---\n"],
         @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "],
         @[@"Code block", @"```\n\n```"], @[@"Mermaid diagram", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"]
@@ -2397,7 +2397,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 - (void)insertBlock:(id)sender {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Block"];
-    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Task list", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
+    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with row headings", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
     for (NSArray *pair in items) { NSMenuItem *item = [menu addItemWithTitle:pair[0] action:@selector(applyBlock:) keyEquivalent:@""]; item.representedObject = pair[1]; item.target = self; }
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMidX(self.window.frame), NSMinY(self.window.frame) + 90) inView:nil];
 }
@@ -2533,14 +2533,21 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             continue;
         }
         if (code) { [codeText appendFormat:@"%@\n", line]; continue; }
+        BOOL rowHeaders = [line isEqualToString:@"<!-- agentmd-row-headers -->"] && lineIndex + 2 < lines.count &&
+            [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 2] hasPrefix:@"|"] && [lines[lineIndex + 2] containsString:@"---"];
+        if (rowHeaders) line = lines[++lineIndex];
         if ([line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
-            [html appendString:@"<div class='notion-table'><div class='table-grid'><table><tr>"];
-            for (NSString *cell in [self tableCells:line]) [html appendFormat:@"<th>%@</th>", [self inlineHTML:cell]];
+            [html appendString:rowHeaders ? @"<div class='notion-table'><div class='table-grid'><table data-row-headers><tr>" : @"<div class='notion-table'><div class='table-grid'><table><tr>"];
+            for (NSString *cell in [self tableCells:line]) [html appendFormat:@"<th scope='col'>%@</th>", [self inlineHTML:cell]];
             [html appendString:@"</tr>"];
             lineIndex += 2;
             while (lineIndex < lines.count && [lines[lineIndex] hasPrefix:@"|"]) {
                 [html appendString:@"<tr>"];
-                for (NSString *cell in [self tableCells:lines[lineIndex]]) [html appendFormat:@"<td>%@</td>", [self inlineHTML:cell]];
+                NSUInteger column = 0;
+                for (NSString *cell in [self tableCells:lines[lineIndex]]) {
+                    BOOL rowHeader = column++ == 0 && rowHeaders;
+                    [html appendFormat:rowHeader ? @"<th scope='row'>%@</th>" : @"<td>%@</td>", [self inlineHTML:cell]];
+                }
                 [html appendString:@"</tr>"];
                 lineIndex++;
             }

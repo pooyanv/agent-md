@@ -403,7 +403,7 @@
     const headers = cells(rows[0]);
     const output = [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`];
     rows.slice(1).forEach((row) => output.push(`| ${cells(row).join(" | ")} |`));
-    return output.join("\n");
+    return (tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" : "") + output.join("\n");
   };
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
@@ -470,7 +470,7 @@
 
   const commands = [
     ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
-    ["Bulleted list", "bulleted"], ["Task list", "task"], ["Table", "table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
+    ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table", "table"], ["Table with row headings", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
     ["Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
   ];
   let slashMenu;
@@ -567,7 +567,9 @@
     const output = [];
     let recognized = false;
     for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
+      let line = lines[index];
+      const rowHeaders = line === "<!-- agentmd-row-headers -->" && /^\|.*\|[ \t]*$/.test(lines[index + 1] || "");
+      if (rowHeaders) line = lines[++index];
       const fence = line.match(/^```([a-z][\w-]*)?[ \t]*$/i);
       const end = fence ? lines.findIndex((candidate, offset) => offset > index && /^```[ \t]*$/.test(candidate)) : -1;
       if (end >= 0) {
@@ -591,12 +593,15 @@
         output.push(`<h${level}>${markdownInline(heading[2])}</h${level}>`);
         recognized = true;
       } else if (/^\|.*\|[ \t]*$/.test(line) && /^\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$/.test(lines[index + 1] || "")) {
-        const row = (value, tag) => "<tr>" + value.trim().slice(1, -1).split(/(?<!\\)\|/).map(cell =>
-          `<${tag}>${markdownInline(cell.trim().replaceAll("\\|", "|"))}</${tag}>`).join("") + "</tr>";
-        const rows = [row(line, "th")];
+        const row = (value, top) => "<tr>" + value.trim().slice(1, -1).split(/(?<!\\)\|/).map((cell, column) => {
+          const scope = top ? "col" : (column === 0 && rowHeaders ? "row" : "");
+          const tag = scope ? "th" : "td";
+          return `<${tag}${scope ? ` scope="${scope}"` : ""}>${markdownInline(cell.trim().replaceAll("\\|", "|"))}</${tag}>`;
+        }).join("") + "</tr>";
+        const rows = [row(line, true)];
         index++;
-        while (/^\|.*\|[ \t]*$/.test(lines[index + 1] || "")) rows.push(row(lines[++index], "td"));
-        output.push("<table>" + rows.join("") + "</table>");
+        while (/^\|.*\|[ \t]*$/.test(lines[index + 1] || "")) rows.push(row(lines[++index], false));
+        output.push((rowHeaders ? "<table data-row-headers>" : "<table>") + rows.join("") + "</table>");
         recognized = true;
       } else if (/^(?:[-*+]|\d+[.)]) +/.test(line)) {
         const numbered = /^\d/.test(line);
@@ -843,13 +848,29 @@
       const list = document.createElement(kind === "numbered" ? "ol" : "ul");
       if (kind === "task") list.className = "task-list";
       const item = document.createElement("li");
-      if (kind === "task") item.textContent = "☐ ";
+      if (kind === "task") {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.contentEditable = "false";
+        checkbox.setAttribute("aria-label", "Completed");
+        item.append(checkbox, document.createTextNode(" "));
+      }
       list.appendChild(item);
       element = list;
-    } else if (kind === "table") {
+    } else if (kind === "table" || kind === "row-table") {
       element = document.createElement("div");
       element.className = "notion-table";
       element.innerHTML = `<div class="table-grid"><table><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table></div><button contenteditable="false" class="add-column" aria-label="Add table column"><span class="table-add-glyph" aria-hidden="true">+</span></button><button contenteditable="false" class="add-row" aria-label="Add table row"><span class="table-add-glyph" aria-hidden="true">+</span></button>`;
+      if (kind === "row-table") {
+        const grid = element.querySelector("table");
+        grid.dataset.rowHeaders = "";
+        for (const [index, row] of [...grid.rows].slice(1).entries()) {
+          const header = document.createElement("th");
+          header.scope = "row";
+          header.textContent = `Row ${index + 1}`;
+          row.cells[0].replaceWith(header);
+        }
+      }
     } else if (kind === "link") {
       element = document.createElement("p");
       element.innerHTML = `<a href="https://">link text</a>`;
@@ -897,7 +918,7 @@
     const rapidNotes = document.body.dataset.rapidNotes === "true";
     commands.filter(([label, kind]) =>
       (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
-      (label.toLowerCase().includes(queryText) || kind.startsWith(queryText))
+      (label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
     ).forEach(([label, kind]) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1045,7 +1066,14 @@
     if (button.classList.contains("add-row")) {
       const count = tableNode.rows[0].cells.length;
       const row = tableNode.insertRow();
-      for (let index = 0; index < count; index++) row.insertCell().textContent = "";
+      for (let index = 0; index < count; index++) {
+        if (index === 0 && tableNode.hasAttribute("data-row-headers")) {
+          const header = document.createElement("th");
+          header.scope = "row";
+          header.textContent = `Row ${tableNode.rows.length - 1}`;
+          row.append(header);
+        } else row.insertCell();
+      }
     } else {
       const columnNumber = tableNode.rows[0].cells.length + 1;
       [...tableNode.rows].forEach((row, index) => {
@@ -1059,9 +1087,12 @@
   if (editable()) {
     document.querySelectorAll('.task-list input[type=checkbox]').forEach(input=>{
       input.disabled=false; input.contentEditable='false';
-      input.addEventListener('change',sync);
+
     });
   }
+  document.body.addEventListener("change", (event) => {
+    if (editable() && event.target.matches('.task-list input[type="checkbox"]')) sync();
+  });
   renderMermaidBlocks();
   installDiagramControls();
   document.querySelectorAll(".code-wrap pre").forEach((pre) => {

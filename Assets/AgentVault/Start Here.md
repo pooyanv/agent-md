@@ -20,3 +20,5 @@ The vault stores saved work. Each session reads the latest files when it resumes
 Open Tools > Agents Board in Agent MD to see task status and recent reports. Each vault is one project on the board. Give each task a unique ID and keep its `Assignment: Status | Owner` line current. Use `Ready`, `In progress`, `Ready for handoff`, `Blocked`, or `Done`.
 
 Save progress reports as Markdown in `Handoffs/`. Include the task ID in the title, record checks and blockers, and add the next action. The board lists reports with the most recently updated first.
+
+Add custom columns in Agents Board. Their names are saved in `Board Columns.md`. Use those names in task assignments. Store tags in a `Labels: Design, Review` line and task comments as bullets under `## Comments`.

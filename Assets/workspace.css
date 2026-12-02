@@ -864,3 +864,32 @@ body:is(.lavender,.paper) .mermaid-block[data-visual-canvas=true] {
   --canvas-tint: var(--theme-tint);
   --canvas-accent: var(--theme-accent);
 }
+
+/* Table typography and theme roles shared by Edit, Live Edit and Read. */
+body { --table-body: #fffefa; --table-head: #edf2e8; --table-ink: #38372f; --table-accent: #185f53; --table-line: #d1cdbf; }
+body.dark { --table-body: #23212a; --table-head: #302939; --table-ink: #e3dce8; --table-accent: #d1b3dd; --table-line: #51465a; }
+body.evening { --table-body: #181a15; --table-head: #252820; --table-ink: #d0cfc4; --table-accent: #e5ac82; --table-line: #45483c; }
+body.slate { --table-body: #142033; --table-head: #1e293b; --table-ink: #e2e8f0; --table-accent: #7dd3fc; --table-line: #334155; }
+body.macos { --table-body: #222224; --table-head: #2c2c2e; --table-ink: #f2f2f7; --table-accent: var(--system-accent,#64a8ff); --table-line: #48484a; }
+body.notion-light { --table-body: #fff; --table-head: #f3f3ef; --table-ink: #373632; --table-accent: #28678c; --table-line: #deded5; }
+body.clean { --table-body: #fffafa; --table-head: #f4e8e7; --table-ink: #33363a; --table-accent: #38343a; --table-line: #ddd1d1; }
+body.lavender { --table-body: #fff; --table-head: #f0ebf8; --table-ink: #282035; --table-accent: #684f8c; --table-line: #dfd7eb; }
+body.paper { --table-body: #fffefa; --table-head: #f4ebdc; --table-ink: #252821; --table-accent: #9a391b; --table-line: #e4d8c8; }
+body.un8-light { --table-body: #fff; --table-head: #eef0f8; --table-ink: #39445c; --table-accent: #5b49c1; --table-line: #d3d8e6; }
+body.un8-dark { --table-body: #161f32; --table-head: #222d46; --table-ink: #e5e8f1; --table-accent: #c0b5fa; --table-line: #414c66; }
+body .notion-table .table-grid table,
+body table[data-row-headers] { font-size: .88em; line-height: 1.45; }
+body .notion-table .table-grid table > tbody > tr > :is(th,td),
+body table[data-row-headers] > tbody > tr > :is(th,td) {
+  padding: 6px 9px;
+  background: var(--table-body) !important;
+  color: var(--table-ink) !important;
+  border: 1px solid var(--table-line) !important;
+}
+body .notion-table .table-grid table > tbody > tr > th,
+body table[data-row-headers] > tbody > tr > th {
+  text-align: center;
+  font-weight: 650;
+  background: var(--table-head) !important;
+  color: var(--table-accent) !important;
+}

@@ -83,6 +83,11 @@
 
         <div class="workflow-cards">
           <article class="workflow-card">
+            <h3>Run a project</h3>
+            <p>Let an agent plan the work and update the board as tasks finish.</p>
+            <a href="#workflow-board" aria-label="Read more about running a project">Read more <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="workflow-card">
             <h3>Hand off work</h3>
             <p>Save your progress in one agent. Continue in another.</p>
             <a href="#workflow-handoff" aria-label="Read more about handing off work">Read more <span aria-hidden="true">↗</span></a>
@@ -110,6 +115,19 @@
         </div>
 
         <div class="workflow-details" data-workflow-details>
+          <article id="workflow-board" class="workflow">
+            <h3>Plan a project. Follow it on the board.</h3>
+            <p>Give Codex or Claude Code a project goal. It can write a plan, create task cards with acceptance checks, and execute them one at a time after you approve the plan.</p>
+            <h4>How it works</h4>
+            <p>For a launch, the agent adds three cards: Update the checklist, Run the checks, and Review exceptions. It gives each task an ID and records the order. The first card moves from Ready to In progress when the agent claims it. When the checks pass, the agent saves a report and marks the task Done. A blocked card keeps its reason and next action visible.</p>
+            <h4>Set it up</h4>
+            <p>In Agentic Vault, create or select a vault for the project and add your local Codex or Claude Code client. In MCP Setup, install or update the plugin, then restart the client. Invoke <code>$agents-board</code> in Codex or <code>/agent-md:agents-board</code> in Claude Code. You can also use Copy Skill and choose Plan and Run an Agents Board Project.</p>
+            <p>Open Agents Board and choose the project. Refresh to see saved agent updates. You can edit tasks, leave comments, or move a card to a review column. Ask the agent to read the current board before it resumes so it sees your changes.</p>
+            <div class="prompt-card">
+              <span class="prompt-label">Try asking</span>
+              <blockquote>Use agents-board in my Monday Launch vault. Plan the release checklist, testing, and review as separate tasks with acceptance checks. Show me the plan first. After I approve it, execute one task at a time and keep the board and reports up to date.</blockquote>
+            </div>
+          </article>
           <article id="workflow-handoff" class="workflow">
             <h3>Hand off work</h3>
             <p>Codex records its progress. Claude Code reads the same task and picks up where Codex stopped.</p>
@@ -193,11 +211,12 @@
       </details>
       <details>
         <summary>Install or copy the skills</summary>
-        <p>In <strong>MCP Setup</strong>, click <strong>Install Plugin</strong> for Codex or Claude Code. The plugin adds four skills. Restart the client and start a local session so it can load them.</p>
+        <p>In <strong>MCP Setup</strong>, click <strong>Install Plugin</strong> for Codex or Claude Code. The plugin adds five skills. Restart the client and start a local session so it can load them.</p>
         <dl>
           <dt><code>agent-md-setup</code></dt><dd>Connect to the vault or check the connection and permissions.</dd>
           <dt><code>agent-md-vault</code></dt><dd>Search notes, edit files, use a playbook, or save prompt versions.</dd>
           <dt><code>agent-md-handoff</code></dt><dd>Save, resume, or review a task in Agent Vault.</dd>
+          <dt><code>agents-board</code></dt><dd>Plan a project, execute tasks in order, and keep the shared board current.</dd>
           <dt><code>agentmd-version</code></dt><dd>Save revised prompts as numbered subpages of a project.</dd>
         </dl>
         <p>Use <strong>Copy Skill</strong> to paste one workflow into a session. The client still needs an MCP connection to use the vault tools.</p>
