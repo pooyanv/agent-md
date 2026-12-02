@@ -112,3 +112,121 @@
         }];
     }];
 }
+
+- (void)renderArtifactHTML:(NSString *)html size:(NSSize)size format:(NSString *)format completion:(void (^)(NSData *, NSError *))completion {
+    if (self.artifactRenderer) {
+        completion(nil, [self resourceError:@"An export is already running."]);
+        return;
+    }
+    self.artifactRenderer = [AgentMDRenderedArtifact new];
+    [self.artifactRenderer render:html size:size format:format completion:^(NSData *data, NSError *error) {
+        self.artifactRenderer = nil;
+        completion(data, error);
+    }];
+}
+
+- (void)writeExportData:(NSData *)data destination:(NSURL *)destination error:(NSError *)error {
+    NSError *failure = nil;
+    if (data.length && [data writeToURL:destination options:NSDataWritingAtomic error:&failure]) {
+        [self updateStatus:[@"Exported " stringByAppendingString:destination.pathExtension.uppercaseString]];
+        return;
+    }
+    [self updateStatus:@"Export failed"];
+    [self showError:(error ?: failure).localizedDescription ?: @"Could not export this file."];
+}
+
+- (void)renderReadPDF:(void (^)(NSData *, NSError *))completion {
+    [self renderReadHTML:^(NSString *html, NSError *error) {
+        if (!html) { completion(nil,error); return; }
+        NSString *style = @"<style>body{max-width:none!important;margin:0!important;padding:0!important;min-height:0} img,svg {max-width:100%} pre {white-space:pre-wrap!important;overflow-wrap:anywhere}</style>";
+        NSString *page = [html stringByReplacingOccurrencesOfString:@"</head>" withString:[style stringByAppendingString:@"</head>"]];
+        [self renderArtifactHTML:page size:NSMakeSize(552,240) format:@"document-pdf" completion:completion];
+    }];
+}
+
+- (void)exportReadPDF:(id)sender {
+    if (self.exportPreview || self.artifactRenderer) return;
+    NSSavePanel *panel = NSSavePanel.savePanel;
+    panel.allowedContentTypes = @[UTTypePDF];
+    panel.nameFieldStringValue = [(self.fileURL.lastPathComponent ?: self.fileLabel.stringValue).stringByDeletingPathExtension stringByAppendingPathExtension:@"pdf"];
+    panel.directoryURL = self.fileURL.URLByDeletingLastPathComponent;
+    panel.prompt = @"Export";
+    if ([panel runModal] != NSModalResponseOK) return;
+    NSURL *destination = panel.URL;
+    [self flushPreviewThen:^{
+        [self updateStatus:@"Exporting PDF…"];
+        [self renderReadPDF:^(NSData *data, NSError *error) {
+            [self writeExportData:data destination:destination error:error];
+        }];
+    }];
+}
+
+- (void)showReadExportMenu:(NSButton *)sender {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Export"];
+    [menu addItemWithTitle:@"Export as HTML…" action:@selector(exportReadView:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Export as PDF…" action:@selector(exportReadPDF:) keyEquivalent:@""].target = self;
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,NSHeight(sender.bounds)) inView:sender];
+}
+
+- (NSString *)canvasExportHTML:(NSString *)svg title:(NSString *)title {
+    return [NSString stringWithFormat:@"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\"><title>%@</title><style>body{margin:0}body>svg{display:block;width:100%%;height:100%%}</style></head><body>%@</body></html>", [self escape:title], svg];
+}
+
+- (void)renderCanvasExport:(NSDictionary *)snapshot format:(NSString *)format title:(NSString *)title completion:(void (^)(NSData *, NSError *))completion {
+    if ([format isEqualToString:@"mermaid"]) {
+        completion([snapshot[@"source"] dataUsingEncoding:NSUTF8StringEncoding],nil);
+        return;
+    }
+    NSString *svg = snapshot[@"svg"];
+    if (![svg isKindOfClass:NSString.class] || !svg.length) {
+        completion(nil,[self resourceError:@"Render the diagram before exporting."]);
+        return;
+    }
+    if ([format isEqualToString:@"svg"]) {
+        completion([svg dataUsingEncoding:NSUTF8StringEncoding],nil);
+        return;
+    }
+    NSString *html = [self canvasExportHTML:svg title:title];
+    if ([format isEqualToString:@"html"]) {
+        completion([html dataUsingEncoding:NSUTF8StringEncoding],nil);
+        return;
+    }
+    double width = [snapshot[@"width"] doubleValue], height = [snapshot[@"height"] doubleValue];
+    if (!isfinite(width) || !isfinite(height) || width <= 0 || height <= 0) {
+        completion(nil,[self resourceError:@"The diagram size is invalid."]);
+        return;
+    }
+    double scale = MIN(1, ([format isEqualToString:@"png"] ? 4096.0 : 12000.0) / MAX(width,height));
+    [self renderArtifactHTML:html size:NSMakeSize(ceil(width * scale),ceil(height * scale)) format:format completion:completion];
+}
+
+- (void)exportCanvas:(NSDictionary *)request {
+    NSString *format = request[@"format"];
+    NSNumber *index = request[@"index"];
+    if (![@[@"svg",@"pdf",@"mermaid",@"png",@"html"] containsObject:format ?: NSNull.null] ||
+        ![index isKindOfClass:NSNumber.class] || index.integerValue < 0 ||
+        ![request[@"generation"] isEqual:@(self.previewGeneration)]) return;
+    NSString *extension = [format isEqualToString:@"mermaid"] ? @"mmd" : format;
+    NSUInteger generation = self.previewGeneration;
+    [self.preview callAsyncJavaScript:@"return await window.agentMDCanvasExport(index, format);"
+        arguments:@{@"index":index,@"format":format} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id result, NSError *failure) {
+        if (generation != self.previewGeneration) return;
+        if (![result isKindOfClass:NSDictionary.class] || failure) {
+            [self showError:failure.localizedDescription ?: @"The diagram could not be exported."];
+            return;
+        }
+        NSSavePanel *panel = NSSavePanel.savePanel;
+        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:extension] ?: UTTypeData];
+        NSString *title = (self.fileURL.lastPathComponent ?: self.fileLabel.stringValue).stringByDeletingPathExtension;
+        if (![self isMermaidDocument]) title = [NSString stringWithFormat:@"%@ Diagram %ld",title,index.integerValue + 1];
+        panel.nameFieldStringValue = [title stringByAppendingPathExtension:extension];
+        panel.directoryURL = self.fileURL.URLByDeletingLastPathComponent;
+        panel.prompt = @"Export";
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+            if (response != NSModalResponseOK) return;
+            [self renderCanvasExport:result format:format title:title completion:^(NSData *data, NSError *error) {
+                [self writeExportData:data destination:panel.URL error:error];
+            }];
+        }];
+    }];
+}

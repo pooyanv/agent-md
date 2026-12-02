@@ -967,3 +967,32 @@ body > blockquote {
 body .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: left; }
 body[dir="rtl"] .notion-table table:is([data-row-headers],[data-vertical-headers]) { direction: rtl; }
 body[dir="rtl"] .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: right; }
+
+.diagram-toolbar .canvas-export {
+  background: var(--canvas-card, var(--table-body));
+  color: var(--canvas-ink, var(--table-ink));
+  border: 1px solid var(--canvas-border, var(--table-line));
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+}
+.sequence-editor.canvas-tools {
+  display: grid;
+  max-height: 36vh;
+  overflow: auto;
+  background: var(--canvas-board, var(--table-body));
+  color: var(--canvas-ink, var(--table-ink));
+}
+.sequence-editor[hidden] { display: none !important; }
+.sequence-list { display: grid; gap: 5px; min-width: 0; }
+.sequence-list > button { justify-self: start; }
+.sequence-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.sequence-row input { flex: 1 1 110px; min-width: 0; }
+.sequence-row select { max-width: 135px; }
+.sequence-message input { flex: 2 1 125px; }
+.sequence-editor p { margin: 0 !important; }
+.sequence-editor p:empty { display: none; }
+.sequence-grip { cursor: grab; padding-inline: 3px; user-select: none; }
+.sequence-grip:active { cursor: grabbing; }
+
+.sequence-visual .canvas-hint { display: none; }

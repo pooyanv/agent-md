@@ -156,6 +156,8 @@ static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 
 enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 
+#import "RenderedArtifact.h"
+
 @interface AgentMarkDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, WKScriptMessageHandler, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
 @property(nonatomic,strong) NSTask *naturalTask;
 @property(nonatomic,strong) NSPipe *naturalPipe;
@@ -283,6 +285,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,strong) WKWebView *projectBoardWeb;
 @property(nonatomic,strong) AgentVaultSearch *vaultSearch;
 @property(nonatomic,strong) WKWebView *exportPreview;
+@property(nonatomic,strong) AgentMDRenderedArtifact *artifactRenderer;
 @property(nonatomic,strong) NSURL *exportRoot;
 @property(nonatomic,copy) NSString *exportDocumentTitle;
 @property(nonatomic,copy) void (^exportCompletion)(NSString *, NSError *);
@@ -526,9 +529,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.saveButton = [self button:@"Save" action:@selector(save:)];
     [header addArrangedSubview:self.saveButton];
     [header addArrangedSubview:[self button:@"Save As…" action:@selector(saveAs:)]];
-    NSButton *exportButton = [self button:@"Export" action:@selector(exportReadView:)];
-    exportButton.toolTip = @"Export the Read view as HTML";
-    exportButton.accessibilityLabel = @"Export Read view as HTML";
+    NSButton *exportButton = [self button:@"Export ▾" action:@selector(showReadExportMenu:)];
+    exportButton.toolTip = @"Export the Read view as HTML or PDF";
+    exportButton.accessibilityLabel = @"Export Read view";
     [header addArrangedSubview:exportButton];
     AgentModeControl *modes = [AgentModeControl segmentedControlWithLabels:@[@"Edit", @"Read", @"Live Edit"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeMode:)];
     modes.selectedSegment = self.mode;
@@ -659,6 +662,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.window.delegate = self;
     self.window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"canvasFullscreen"];
+    [previewConfiguration.userContentController addScriptMessageHandler:self name:@"exportCanvas"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"copyCode"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewEdited"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"openLinkedJSON"];
@@ -1421,11 +1425,16 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (BOOL)createPureCanvasAtURL:(NSURL *)url error:(NSError **)error {
+    return [self createPureCanvasAtURL:url sequence:NO error:error];
+}
+- (BOOL)createPureCanvasAtURL:(NSURL *)url sequence:(BOOL)sequence error:(NSError **)error {
     if (![url.pathExtension.lowercaseString isEqualToString:@"mmd"]) {
         if (error) *error = [self resourceError:@"Use the .mmd extension for a Pure Canvas file."];
         return NO;
     }
-    NSData *diagram = [@"flowchart LR\n    A[Start] --> B[Next step]\n" dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *starter = sequence ? @"sequenceDiagram\n    participant A as Sender\n    participant B as Receiver\n    A->>B: First message\n" :
+        @"flowchart LR\n    A[Start] --> B[Next step]\n";
+    NSData *diagram = [starter dataUsingEncoding:NSUTF8StringEncoding];
     return [diagram writeToURL:url options:NSDataWritingWithoutOverwriting error:error];
 }
 
@@ -1434,15 +1443,22 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self flushPreviewThen:^{
         if (![self prepareForDocumentSwitch]) return;
         NSSavePanel *panel = [NSSavePanel savePanel];
-        panel.title = @"New Pure Canvas";
+        panel.title = @"New Diagram Canvas";
         panel.prompt = @"Create Canvas";
         panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"mmd" conformingToType:UTTypePlainText]];
         panel.nameFieldStringValue = @"Untitled Canvas.mmd";
         panel.directoryURL = self.vaultURL;
+        NSPopUpButton *type = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,180,25) pullsDown:NO];
+        [type addItemsWithTitles:@[@"Flowchart", @"Sequence diagram"]];
+        type.accessibilityLabel = @"Diagram type";
+        NSStackView *options = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"Diagram type"], type]];
+        options.spacing = 8;
+        panel.accessoryView = options;
+
         [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
             if (response != NSModalResponseOK) return;
             NSError *error = nil;
-            if (![self createPureCanvasAtURL:panel.URL error:&error]) {
+            if (![self createPureCanvasAtURL:panel.URL sequence:type.indexOfSelectedItem == 1 error:&error]) {
                 [self showError:error.localizedDescription ?: @"Could not create the canvas."];
                 return;
             }
@@ -1506,6 +1522,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     reload.target = self;
     [fileMenu addItemWithTitle:@"Close Tab" action:@selector(closeCurrentDocumentTab:) keyEquivalent:@"w"].target = self;
     [fileMenu addItemWithTitle:@"Export as HTML…" action:@selector(exportReadView:) keyEquivalent:@""].target = self;
+    [fileMenu addItemWithTitle:@"Export as PDF…" action:@selector(exportReadPDF:) keyEquivalent:@""].target = self;
     newItem.target = self; open.target = self; openFolder.target = self; newVaultNote.target = self; newVaultFeature.target = self; closeVault.target = self; save.target = self; saveAs.target = self;
     [fileMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem *defaults = [fileMenu addItemWithTitle:@"Use Agent MD as Default for Markdown and Mermaid…" action:@selector(setDefaultFileHandler:) keyEquivalent:@""];
@@ -2051,7 +2068,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     // Select All in Live Edit can include every child of the editable body.
     NSMutableString *document = [html mutableCopy];
     [document insertString:head atIndex:[html rangeOfString:@"</head>"].location];
-    [document appendFormat:@"<script src='json-table.js'></script><script>document.body.dataset.previewGeneration='%lu'</script><script src='canvas-geometry.js'></script><script src='canvas-shapes.js'></script><script src='canvas-editor.js'></script>", (unsigned long)generation];
+    [document appendFormat:@"<script src='json-table.js'></script><script>document.body.dataset.previewGeneration='%lu'</script><script src='canvas-geometry.js'></script><script src='canvas-shapes.js'></script><script src='canvas-editor.js'></script><script src='sequence-editor.js'></script><script src='canvas-export.js'></script>", (unsigned long)generation];
     [document appendFormat:@"<script>document.body.dataset.diagramEditable='%@'</script>", mode != 1 ? @"true" : @"false"];
     NSColor *accent = self.renderMarkdown ? nil : [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (accent) [document appendFormat:@"<script>document.body.style.setProperty('--system-accent','rgb(%.0f,%.0f,%.0f)')</script>",accent.redComponent*255,accent.greenComponent*255,accent.blueComponent*255];
@@ -2940,6 +2957,11 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
         if ([action isEqualToString:@"page"]) [self newSubpage:nil];
         else if ([action isEqualToString:@"attachment"]) [self attachFiles:nil];
         else if ([action isEqualToString:@"link"]) [self insertLink:nil];
+        return;
+    }
+    if ([message.name isEqualToString:@"exportCanvas"]) {
+        if (message.webView == self.preview && message.frameInfo.isMainFrame &&
+            [message.body isKindOfClass:NSDictionary.class]) [self exportCanvas:message.body];
         return;
     }
     if ([message.name isEqualToString:@"canvasFullscreen"]) {

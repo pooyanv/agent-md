@@ -57,7 +57,7 @@ for guide in agent-vault.html agent-vault.css agent-vault.js project-board.html;
 done
 cp "$ROOT_DIR/Assets/AgentMD-icon.png" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/MenuBarItems.plist" "$APP_DIR/Contents/Resources/"
-cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$APP_DIR/Contents/Resources/"
+cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$ROOT_DIR/Assets/sequence-editor.js" "$ROOT_DIR/Assets/canvas-export.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/export-read-view.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-geometry.js" "$ROOT_DIR/Assets/canvas-shapes.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-navigation.js" "$APP_DIR/Contents/Resources/"
@@ -98,8 +98,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>2.3.37</string>
-    <key>CFBundleVersion</key><string>109</string>
+    <key>CFBundleShortVersionString</key><string>2.3.38</string>
+    <key>CFBundleVersion</key><string>110</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

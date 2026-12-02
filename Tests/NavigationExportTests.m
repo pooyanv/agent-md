@@ -205,6 +205,21 @@ int main(void) {
         [exported loadFileURL:destination allowingReadAccessToURL:fixture];
         for (NSUInteger i = 0; i < 70; i++) { pump(.05); if ([js(exported, @"document.readyState==='complete'&&Boolean(document.querySelector('h1'))") boolValue]) break; }
         check([js(exported, @"document.body.matches('.preview-reader.evening') && document.querySelector('h1').textContent==='Child' && document.querySelector('.canvas-node') && document.querySelector('img').naturalWidth===1 && !document.querySelector('script, [contenteditable], .canvas-dock')") boolValue], @"An independent WebKit view opens the standalone export with its theme, diagram, image, and quiet Read layout");
+        __block NSData *documentPDF;
+        finished = NO;
+        [app renderReadPDF:^(NSData *output, NSError *error) { documentPDF = output; exportError = error; finished = YES; }];
+        for (NSUInteger i = 0; !finished && i < 520; i++) pump(.05);
+        NSPDFImageRep *pagePDF = documentPDF ? [NSPDFImageRep imageRepWithData:documentPDF] : nil;
+        check(pagePDF.pageCount > 0 && !exportError, [NSString stringWithFormat:@"MD Pad exports a readable PDF: %@", exportError]);
+        finished = NO;
+        NSMutableString *longPage = [NSMutableString stringWithString:@"<!doctype html><meta charset='utf-8'><style>body{margin:0}p{height:36px;margin:0}</style>"];
+        for (NSInteger line = 0; line < 70; line++) [longPage appendFormat:@"<p>PDF line %ld</p>",line];
+        [app renderArtifactHTML:longPage size:NSMakeSize(552,240) format:@"document-pdf" completion:^(NSData *output, NSError *error) {
+            documentPDF = output; exportError = error; finished = YES;
+        }];
+        for (NSUInteger i = 0; !finished && i < 520; i++) pump(.05);
+        check(documentPDF && ((NSPDFImageRep *)[NSPDFImageRep imageRepWithData:documentPDF]).pageCount >= 4 && !exportError,
+              @"Long notes span multiple PDF pages");
         NSString *exportedColor = js(exported, @"getComputedStyle(document.querySelector('h1')).color");
         app.mode = 1; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
         check([exportedColor isEqual:js(app.preview, @"getComputedStyle(document.querySelector('h1')).color")], @"HTML export and Read view have the same heading color");
@@ -794,6 +809,58 @@ int main(void) {
         waitForPreview(app);
         check([js(app.preview, @"document.body.classList.contains('standalone-canvas') && document.querySelector('.mermaid-block[data-visual-canvas=true]') !== null") boolValue],
               @"Pure Canvas opens in the editable visual canvas");
+
+        js(app.preview, @"(()=>{const shape=document.querySelector('select[aria-label=\"Node shape\"]');shape.value='table';[...document.querySelectorAll('.canvas-tools button')].find(button=>button.textContent==='Add node').click();window.testTableSVG=null;window.agentMDCanvasExport(0,'svg').then(result=>window.testTableSVG=result.svg).catch(error=>window.testTableSVG=error.message);return true;})()");
+        for (NSUInteger i=0;i<60;i++) {
+            pump(.05);
+            if ([js(app.preview, @"Boolean(window.testTableSVG)") boolValue]) break;
+        }
+        check([js(app.preview, @"window.testTableSVG.includes('agentmd-export-table-0')&&!window.testTableSVG.includes('foreignObject')&&new DOMParser().parseFromString(window.testTableSVG,'image/svg+xml').documentElement.localName==='svg'") boolValue],
+              @"Canvas exports table shapes as valid native SVG elements");
+        [app flushPreviewThen:^{}]; pump(.25);
+        NSURL *sequenceFile = [fixture URLByAppendingPathComponent:@"Sequence Canvas.mmd"];
+        check([app createPureCanvasAtURL:sequenceFile sequence:YES error:nil] && [app openURL:sequenceFile skipConfirmation:YES],
+              @"Diagram Canvas creates a sequence diagram file");
+        waitForPreview(app);
+        check([js(app.preview, @"(()=>{const toggle=document.querySelector('.sequence-toggle');if(document.querySelector('.sequence-editor').hidden)toggle.click();return !document.querySelector('.sequence-editor').hidden&&document.querySelector('.canvas-export').options.length===6;})()") boolValue],
+              @"Sequence Canvas opens visual controls and offers five export formats");
+        js(app.preview, @"(()=>{const panel=document.querySelector('.sequence-editor');const add=name=>[...panel.querySelectorAll('button')].find(button=>button.textContent===name).click();add('Add participant');const name=panel.querySelector('[aria-label=\"Participant 3 name\"]');name.value='Reviewer';name.dispatchEvent(new Event('change',{bubbles:true}));add('Add message');const message=panel.querySelector('[aria-label=\"Message 2\"]');message.value='Review complete';message.dispatchEvent(new Event('change',{bubbles:true}));panel.querySelector('[aria-label=\"Move message 2 earlier\"]').click();return true;})()");
+        pump(.4);
+        check([app.editor.string containsString:@"participant P1 as Reviewer"] &&
+              [app.editor.string rangeOfString:@"Review complete"].location < [app.editor.string rangeOfString:@"First message"].location,
+             @"Participant edits and message order update the Mermaid source");
+        [app updatePreview]; waitForPreview(app);
+        for (NSUInteger i=0;i<60;i++) {
+            pump(.05);
+            if ([js(app.preview, @"Boolean(document.querySelector('.mermaid-diagram svg'))") boolValue]) break;
+        }
+        js(app.preview, @"window.testSnapshots={};Promise.all(['svg','mermaid'].map(async format=>window.testSnapshots[format]=await window.agentMDCanvasExport(0,format))).catch(error=>window.testSnapshots.error=error.message);true");
+        for (NSUInteger i=0;i<60;i++) {
+            pump(.05);
+            if ([js(app.preview, @"Boolean(window.testSnapshots.svg||window.testSnapshots.error)") boolValue]) break;
+        }
+        NSDictionary *snapshots = js(app.preview, @"window.testSnapshots");
+        check([snapshots[@"svg"][@"svg"] containsString:@"Review complete"] && [snapshots[@"mermaid"][@"source"] isEqual:app.editor.string],
+              [NSString stringWithFormat:@"Canvas captures the full SVG and Mermaid source: %@", snapshots[@"error"]]);
+        for (NSString *format in @[@"svg",@"pdf",@"mermaid",@"png",@"html"]) {
+            __block NSData *result;
+            finished = NO;
+            [app renderCanvasExport:snapshots[[format isEqualToString:@"mermaid"] ? @"mermaid" : @"svg"] format:format title:@"Sequence export"
+                         completion:^(NSData *data, NSError *error) { result = data; exportError = error; finished = YES; }];
+            for (NSUInteger i = 0; !finished && i < 520; i++) pump(.05);
+            BOOL valid = NO;
+            if ([format isEqualToString:@"png"]) valid = result && ((NSBitmapImageRep *)[NSBitmapImageRep imageRepWithData:result]).pixelsWide > 0;
+            else if ([format isEqualToString:@"pdf"]) valid = result && ((NSPDFImageRep *)[NSPDFImageRep imageRepWithData:result]).pageCount == 1;
+            else {
+                NSString *output = [[NSString alloc] initWithData:result encoding:NSUTF8StringEncoding];
+                valid = [output containsString:@"Review complete"];
+                if ([format isEqualToString:@"html"]) valid &= [output hasPrefix:@"<!doctype html>"];
+                if ([format isEqualToString:@"svg"]) valid &= [output hasPrefix:@"<svg"];
+                if ([format isEqualToString:@"mermaid"]) valid &= [output hasPrefix:@"sequenceDiagram"];
+            }
+            check(valid && !exportError, [NSString stringWithFormat:@"Canvas %@ export opens: %@",format,exportError]);
+        }
+        check([app openURL:pureCanvas skipConfirmation:YES], @"Return to the flowchart canvas fixture");
 
         NSSize originalSize = app.window.frame.size;
         NSMutableDictionary *savedModeVisibility = [NSMutableDictionary dictionary];
