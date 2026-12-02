@@ -315,18 +315,36 @@
   });
   const pane = document.querySelector("#input-pane");
   const toggle = document.querySelector("#toggle-source");
-  toggle.addEventListener("click", () => {
-    pane.hidden = !pane.hidden;
+  const wrap = document.querySelector("#wrap");
+  const storePreference = (key, value) => window.webkit?.messageHandlers?.jsonTablePreferences?.postMessage({[key]: value});
+  const showSource = (visible) => {
+    pane.hidden = !visible;
     document.querySelector("main").classList.toggle("table-only", pane.hidden);
     toggle.textContent = pane.hidden ? "Show JSON" : "Hide JSON";
     toggle.setAttribute("aria-expanded", String(!pane.hidden));
+  };
+  toggle.addEventListener("click", () => {
+    showSource(pane.hidden);
+    storePreference("source", !pane.hidden);
   });
   const theme = document.querySelector("#theme");
   try { theme.value = localStorage.getItem("agentmd-json-theme") || "system"; } catch {}
   if (!theme.value) theme.value = "system";
   const applyTheme = () => { document.documentElement.dataset.theme = theme.value; };
+  window.agentMDApplyJSONPreferences = (preferences) => {
+    if ([...theme.options].some(option => option.value === preferences.theme)) {
+      theme.value = preferences.theme;
+      applyTheme();
+    }
+    if (typeof preferences.wrap === "boolean") {
+      wrap.checked = preferences.wrap;
+      result.classList.toggle("wrap", wrap.checked);
+    }
+    if (typeof preferences.source === "boolean") showSource(preferences.source);
+  };
   theme.addEventListener("change", () => {
     applyTheme();
+    storePreference("theme", theme.value);
     try { localStorage.setItem("agentmd-json-theme", theme.value); } catch {}
   });
   window.agentMDJSONExport = () => {
@@ -358,7 +376,8 @@
   });
   applyTheme();
   render();
-  document.querySelector("#wrap").addEventListener("change", event => {
-    result.classList.toggle("wrap", event.target.checked);
+  wrap.addEventListener("change", () => {
+    result.classList.toggle("wrap", wrap.checked);
+    storePreference("wrap", wrap.checked);
   });
 })();

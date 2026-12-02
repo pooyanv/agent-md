@@ -213,6 +213,21 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,strong) NSStackView *tabStrip;
 @property(nonatomic,strong) NSScrollView *tabScroll;
 @property(nonatomic,strong) NSWindow *settingsWindow;
+@property(nonatomic,strong) NSArray<NSView *> *settingsPages;
+@property(nonatomic,strong) NSArray<NSButton *> *settingsSections;
+@property(nonatomic,strong) NSView *settingsDetail;
+@property(nonatomic,strong) NSPopUpButton *settingsStartupMode;
+@property(nonatomic,strong) NSPopUpButton *settingsReadSpeed;
+@property(nonatomic,strong) NSPopUpButton *settingsJSONTheme;
+@property(nonatomic,strong) NSButton *settingsJSONWrap;
+@property(nonatomic,strong) NSButton *settingsJSONSource;
+@property(nonatomic,strong) NSArray<NSButton *> *settingsMenuBarVisibility;
+@property(nonatomic,strong) NSButton *settingsRapidStartup;
+@property(nonatomic,strong) NSButton *settingsRapidEdge;
+@property(nonatomic,strong) NSButton *settingsRapidSound;
+@property(nonatomic,strong) NSSlider *settingsRapidHeight;
+@property(nonatomic,strong) NSTextField *settingsRapidVault;
+@property(nonatomic,strong) NSMutableArray<NSString *> *pendingAppCommands;
 @property(nonatomic,strong) NSPopUpButton *settingsTheme;
 @property(nonatomic,strong) NSPopUpButton *settingsNavigation;
 @property(nonatomic,strong) NSPopUpButton *settingsDirection;
@@ -316,10 +331,44 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
-    if (self.editor) [self flushPreviewThen:^{ [self openDocumentURLs:urls]; }];
-    else [self openDocumentURLs:urls];
+    NSMutableArray<NSURL *> *files = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        if (url.isFileURL) {
+            [files addObject:url];
+        } else {
+            NSString *command = [self appCommandFromURL:url];
+            if (!command) continue;
+            if (self.workspaceLaunchComplete) [self runAppCommand:command];
+            else {
+                if (!self.pendingAppCommands) self.pendingAppCommands = [NSMutableArray array];
+                [self.pendingAppCommands addObject:command];
+            }
+        }
+    }
+    if (!files.count) return;
+    if (self.editor) [self flushPreviewThen:^{ [self openDocumentURLs:files]; }];
+    else [self openDocumentURLs:files];
     [self.window makeKeyAndOrderFront:nil];
     [application activateIgnoringOtherApps:YES];
+}
+- (NSString *)appCommandFromURL:(NSURL *)url {
+    NSSet *commands = [NSSet setWithArray:@[@"open", @"settings", @"json", @"canvas", @"agent-vault", @"mcp", @"about"]];
+    NSString *command = url.host;
+    NSString *expected = [@"agent-md://" stringByAppendingString:command ?: @""];
+    return command && [commands containsObject:command] && [url.absoluteString isEqualToString:expected] ? command : nil;
+}
+- (void)runAppCommand:(NSString *)command {
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([command isEqualToString:@"open"]) [self.window makeKeyAndOrderFront:nil];
+    else if ([command isEqualToString:@"settings"]) [self showWorkspaceSettings:nil];
+    else if ([command isEqualToString:@"json"]) [self showJSONTable:nil];
+    else if ([command isEqualToString:@"canvas"]) [self showPureCanvas:nil];
+    else if ([command isEqualToString:@"agent-vault"]) [self showAgentVault:nil];
+    else if ([command isEqualToString:@"mcp"]) [self showMCPSetup:nil];
+    else if ([command isEqualToString:@"about"]) [self showAboutAgentMD:nil];
+}
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    [self syncWorkspaceSettings];
 }
 - (void)openDocumentURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {
@@ -333,6 +382,15 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)application hasVisibleWindows:(BOOL)visible {
     if (!visible) [self.window makeKeyAndOrderFront:nil];
     return YES;
+}
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    if (!self.editor) return NSTerminateNow;
+    [self flushPreviewThen:^{
+        [sender replyToApplicationShouldTerminate:[self prepareForDocumentSwitch]];
+    } ifPreviewChanged:^{
+        [sender replyToApplicationShouldTerminate:NO];
+    }];
+    return NSTerminateLater;
 }
 - (void)launchRapidNotesInBackground:(BOOL)background {
     NSURL *helper = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/Rapid Notes.app"];
@@ -358,10 +416,12 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         if (fontURL) CTFontManagerRegisterFontsForURL((__bridge CFURLRef)fontURL, kCTFontManagerScopeProcess, NULL);
     }
     [self buildMenu];
-    self.mode = 2;
+    NSNumber *startupMode = [NSUserDefaults.standardUserDefaults objectForKey:@"AgentMD.startupMode"];
+    self.mode = startupMode && startupMode.integerValue >= 0 && startupMode.integerValue <= 2 ? startupMode.integerValue : 2;
     self.themeMode = [NSUserDefaults.standardUserDefaults integerForKey:@"AgentMD.theme"];
     if (self.themeMode < 0 || self.themeMode > AgentThemeUn8Dark) self.themeMode = 0;
-    self.directionMode = 0;
+    self.directionMode = MAX(0, MIN(2, [NSUserDefaults.standardUserDefaults integerForKey:@"AgentMD.textDirection"]));
+    self.codeWrap = [NSUserDefaults.standardUserDefaults boolForKey:@"AgentMD.wrapCode"];
     self.slashRange = NSMakeRange(NSNotFound, 0);
     self.window = [[AgentMDWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1120, 760) styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable) backing:NSBackingStoreBuffered defer:NO];
     self.window.title = @"Agent MD";
@@ -382,11 +442,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.pendingDocumentURLs = nil;
     self.workspaceLaunchComplete = YES;
     [self rememberStartupTabs];
-    [self launchRapidNotesInBackground:YES];
+    if (![NSUserDefaults.standardUserDefaults boolForKey:@"AgentMD.skipRapidStartup"]) [self launchRapidNotesInBackground:YES];
     [self.window makeKeyAndOrderFront:nil];
     [self applyWorkspaceMode];
     [self.window makeFirstResponder:self.mode == 0 ? self.editor : self.preview];
     [NSApp activateIgnoringOtherApps:YES];
+    for (NSString *command in self.pendingAppCommands) [self runAppCommand:command];
+    self.pendingAppCommands = nil;
 }
 
 - (void)buildContent {
@@ -513,6 +575,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     directionPicker.spacing = 4;
     self.wrapCodeButton = [NSButton checkboxWithTitle:@"Wrap code" target:self action:@selector(toggleWrap:)];
     self.wrapCodeButton.controlSize = NSControlSizeSmall;
+    self.wrapCodeButton.state = self.codeWrap;
     self.modeToolbarControls = @[modes, self.navigationSelector, themePicker, directionPicker, self.wrapCodeButton];
     for (NSView *control in @[self.navigationSelector, themePicker, directionPicker, self.wrapCodeButton]) {
         [tools addArrangedSubview:control];
@@ -1229,6 +1292,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
         configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
         [configuration.userContentController addScriptMessageHandler:self name:@"exportJSONTable"];
+        [configuration.userContentController addScriptMessageHandler:self name:@"jsonTablePreferences"];
+        [configuration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:self.jsonTablePreferencesScript
+            injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
         WKWebView *web = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
         web.UIDelegate = self;
         self.jsonTableWindow.contentView = web;
@@ -1237,6 +1303,39 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         if (screen) [self.jsonTableWindow setFrame:screen.visibleFrame display:NO];
     }
     [self.jsonTableWindow makeKeyAndOrderFront:nil];
+}
+
+- (BOOL)createPureCanvasAtURL:(NSURL *)url error:(NSError **)error {
+    if (![url.pathExtension.lowercaseString isEqualToString:@"mmd"]) {
+        if (error) *error = [self resourceError:@"Use the .mmd extension for a Pure Canvas file."];
+        return NO;
+    }
+    NSData *diagram = [@"flowchart LR\n    A[Start] --> B[Next step]\n" dataUsingEncoding:NSUTF8StringEncoding];
+    return [diagram writeToURL:url options:NSDataWritingWithoutOverwriting error:error];
+}
+
+- (void)showPureCanvas:(id)sender {
+    [self.window makeKeyAndOrderFront:nil];
+    [self flushPreviewThen:^{
+        if (![self prepareForDocumentSwitch]) return;
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        panel.title = @"New Pure Canvas";
+        panel.prompt = @"Create Canvas";
+        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"mmd" conformingToType:UTTypePlainText]];
+        panel.nameFieldStringValue = @"Untitled Canvas.mmd";
+        panel.directoryURL = self.vaultURL;
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+            if (response != NSModalResponseOK) return;
+            NSError *error = nil;
+            if (![self createPureCanvasAtURL:panel.URL error:&error]) {
+                [self showError:error.localizedDescription ?: @"Could not create the canvas."];
+                return;
+            }
+            self.mode = 2;
+            [self applyWorkspaceMode];
+            [self openURL:panel.URL skipConfirmation:YES];
+        }];
+    }];
 }
 
 - (void)saveJSONTableHTML:(NSString *)fragment {
@@ -1365,6 +1464,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [toolsMenu addItemWithTitle:@"Recordings…" action:@selector(openRecordings:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Rapid Notes…" action:@selector(openRapidNotes:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"JSON to Table…" action:@selector(showJSONTable:) keyEquivalent:@""].target = self;
+    [toolsMenu addItemWithTitle:@"Pure Canvas…" action:@selector(showPureCanvas:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Agent Vault…" action:@selector(showAgentVault:) keyEquivalent:@""].target = self;
     [menu addItem:tools];
     [menu setSubmenu:toolsMenu forItem:tools];
@@ -1736,6 +1836,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 
 - (void)changeDirection:(NSPopUpButton *)sender {
     self.directionMode = sender.indexOfSelectedItem;
+    [NSUserDefaults.standardUserDefaults setInteger:self.directionMode forKey:@"AgentMD.textDirection"];
     [self.directionPopup selectItemAtIndex:self.directionMode];
     [self syncWorkspaceSettings];
     [self applyDocumentDirection];
@@ -1972,6 +2073,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 - (void)windowDidFailToEnterFullScreen:(NSWindow *)window { [self restoreCanvasWorkspace]; }
 - (void)toggleWrap:(NSButton *)sender {
     self.codeWrap = sender.state == NSControlStateValueOn;
+    [NSUserDefaults.standardUserDefaults setBool:self.codeWrap forKey:@"AgentMD.wrapCode"];
     self.wrapCodeButton.state = self.codeWrap;
     [self syncWorkspaceSettings];
     [self updatePreview];
@@ -2034,10 +2136,16 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self flushPreviewThen:^{ [self finishSave]; }];
 }
 - (void)flushPreviewThen:(void (^)(void))completion {
+    [self flushPreviewThen:completion ifPreviewChanged:nil];
+}
+- (void)flushPreviewThen:(void (^)(void))completion ifPreviewChanged:(void (^)(void))changed {
     NSUInteger generation = self.previewGeneration;
     NSString *script = [NSString stringWithFormat:@"Number(document.body?.dataset.previewGeneration) === %lu ? (window.agentMDFlush?.() ?? null) : null", (unsigned long)generation];
     [self.preview evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
-        if (generation != self.previewGeneration) return;
+        if (generation != self.previewGeneration) {
+            if (changed) changed();
+            return;
+        }
         if ([result isKindOfClass:NSDictionary.class]) {
             if ([result[@"markdown"] isKindOfClass:NSString.class]) self.editor.string = result[@"markdown"];
             for (NSDictionary *edit in result[@"diagrams"]) [self applyMermaidEdit:edit];
@@ -2602,6 +2710,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         if (message.webView == self.jsonTableWindow.contentView && message.frameInfo.isMainFrame && [message.body isKindOfClass:NSString.class]) {
             [self saveJSONTableHTML:message.body];
         }
+        return;
+    }
+    if ([message.name isEqualToString:@"jsonTablePreferences"]) {
+        if (message.webView == self.jsonTableWindow.contentView && message.frameInfo.isMainFrame &&
+            [message.body isKindOfClass:NSDictionary.class]) [self storeJSONTablePreferences:message.body];
         return;
     }
     if ([message.name isEqualToString:@"openLink"]) {

@@ -28,7 +28,7 @@ lipo -create "$BIN_DIR/AgentMDMCP-arm64" "$BIN_DIR/AgentMDMCP-x86_64" -output "$
 codesign --force --sign - "$APP_DIR/Contents/MacOS/AgentMDMCP"
 RAPID_DIR="$APP_DIR/Contents/Helpers/Rapid Notes.app"
 mkdir -p "$RAPID_DIR/Contents/MacOS" "$RAPID_DIR/Contents/Resources"
-cp "$ROOT_DIR/Assets/RapidNotesMenuBar.svg" "$RAPID_DIR/Contents/Resources/"
+cp "$ROOT_DIR/Assets/RapidNotesMenuBar.svg" "$ROOT_DIR/Assets/MenuBarItems.plist" "$RAPID_DIR/Contents/Resources/"
 for ARCH in arm64 x86_64; do
   clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -arch "$ARCH" -DAGENTMD_RAPID_RENDERER \
     -c "$ROOT_DIR/NativeFallback/main.m" -o "$BIN_DIR/RapidRenderer-$ARCH.o"
@@ -50,6 +50,7 @@ done
 cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-editor.js"
 cp -R "$ROOT_DIR/Assets/icons" "$APP_DIR/Contents/Resources/icons"
 cp -R "$ROOT_DIR/Assets/AgentVault" "$APP_DIR/Contents/Resources/"
+cp "$ROOT_DIR/Assets/MenuBarItems.plist" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/export-read-view.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/canvas-geometry.js" "$ROOT_DIR/Assets/canvas-shapes.js" "$APP_DIR/Contents/Resources/"
@@ -91,14 +92,19 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.27</string>
-    <key>CFBundleVersion</key><string>98</string>
+    <key>CFBundleShortVersionString</key><string>1.3.28</string>
+    <key>CFBundleVersion</key><string>99</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>
     <key>NSScreenCaptureUsageDescription</key><string>Rapid Notes captures Mac audio when you turn on System sound.</string>
     <key>NSAudioCaptureUsageDescription</key><string>Rapid Notes includes Mac audio when System sound is on.</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleURLTypes</key>
+    <array><dict>
+        <key>CFBundleURLName</key><string>Agent MD Tools</string>
+        <key>CFBundleURLSchemes</key><array><string>agent-md</string></array>
+    </dict></array>
     <key>CFBundleDocumentTypes</key>
     <array><dict>
         <key>CFBundleTypeName</key><string>Markdown document</string>

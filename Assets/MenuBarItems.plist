@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<array>
+		<dict>
+			<key>id</key>
+			<string>open</string>
+			<key>title</key>
+			<string>Open Agent MD</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>rapid</string>
+			<key>title</key>
+			<string>Show Rapid Notes</string>
+		</dict>
+	</array>
+	<array>
+		<dict>
+			<key>id</key>
+			<string>recordings</string>
+			<key>title</key>
+			<string>Recordings…</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>json</string>
+			<key>title</key>
+			<string>JSON to Table…</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>canvas</string>
+			<key>title</key>
+			<string>Pure Canvas…</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>agent-vault</string>
+			<key>title</key>
+			<string>Agent Vault…</string>
+		</dict>
+	</array>
+	<array>
+		<dict>
+			<key>id</key>
+			<string>settings</string>
+			<key>title</key>
+			<string>Settings…</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>edge</string>
+			<key>title</key>
+			<string>Open at screen edge</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>edge-access</string>
+			<key>title</key>
+			<string>Screen Edge Access…</string>
+		</dict>
+		<dict>
+			<key>id</key>
+			<string>mcp</string>
+			<key>title</key>
+			<string>MCP Setup…</string>
+		</dict>
+	</array>
+	<array>
+		<dict>
+			<key>id</key>
+			<string>about</string>
+			<key>title</key>
+			<string>About Agent MD</string>
+		</dict>
+	</array>
+</array>
+</plist>

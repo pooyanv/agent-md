@@ -163,6 +163,7 @@
 
 - (void)changeReadSpeed:(id)sender {
     [NSUserDefaults.standardUserDefaults setInteger:self.readSpeed.indexOfSelectedItem forKey:@"AgentMD.readSpeed"];
+    [self syncWorkspaceSettings];
     if (!self.readUtterance && !self.naturalActive) return;
     if (self.readSynthesizer.isPaused || self.naturalPaused) self.readSpeedChangedWhilePaused = YES;
     else [self speakReadTextFrom:self.readPosition];

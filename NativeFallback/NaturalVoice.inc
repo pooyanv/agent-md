@@ -12,13 +12,14 @@
 }
 
 - (void)installNaturalVoice:(id)sender {
+    NSWindow *host = [sender isKindOfClass:NSView.class] ? [sender window] : self.window;
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.title = @"Install Natural Voice";
     panel.message = @"Unzip the separate Agent MD Natural Voice add-on, then select the extracted folder.";
     panel.prompt = @"Install";
     panel.canChooseFiles = NO;
     panel.canChooseDirectories = YES;
-    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+    [panel beginSheetModalForWindow:host completionHandler:^(NSModalResponse response) {
         if (response != NSModalResponseOK) return;
         NSURL *source = panel.URL;
         if (![self isNaturalVoiceFolder:source]) {
@@ -56,7 +57,7 @@
                 NSAlert *done = [NSAlert new];
                 done.messageText = @"Natural Voice is ready";
                 done.informativeText = @"Heart is selected. You can switch to Michael or a system voice from the Voice menu.";
-                [done beginSheetModalForWindow:self.window completionHandler:nil];
+                [done beginSheetModalForWindow:host completionHandler:nil];
             });
         });
     }];

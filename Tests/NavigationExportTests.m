@@ -567,6 +567,9 @@ int main(void) {
         [app showWorkspaceSettings:nil];
         check(app.settingsWindow.isVisible && app.settingsTheme.indexOfSelectedItem == app.themeMode,
             @"Settings opens with the current workspace options");
+        check(app.settingsSections.count == 6 && [app.settingsSections[2].title isEqual:@"Menu Bar"] &&
+              [app.settingsSections.lastObject.title isEqual:@"Tools and Agents"], @"Settings groups preferences in its sidebar");
+        [app selectSettingsSection:app.settingsSections[1]];
         NSButton *tabSetting = app.settingsVisibility[AgentWorkspaceTabs];
         [tabSetting performClick:nil];
         NSButton *themeSetting = app.settingsVisibility[AgentWorkspaceThemePicker];
@@ -603,6 +606,40 @@ int main(void) {
             else [defaults removeObjectForKey:key];
         }
         [app.settingsWindow close];
+
+        [app showWorkspaceSettings:nil];
+        [app selectSettingsSection:app.settingsSections[2]];
+        NSArray *savedMenuVisibility = [defaults stringArrayForKey:@"AgentMD.hiddenMenuBarCommands"];
+        [defaults setObject:@[@"about"] forKey:@"AgentMD.hiddenMenuBarCommands"];
+        [app syncWorkspaceSettings];
+        NSButton *hideJSON = nil;
+        for (NSButton *button in app.settingsMenuBarVisibility) {
+            if ([button.identifier isEqualToString:@"json"]) hideJSON = button;
+        }
+        check(hideJSON != nil && hideJSON.state == NSControlStateValueOn, @"The menu bar settings list JSON to Table");
+        [hideJSON performClick:nil];
+        check([[defaults stringArrayForKey:@"AgentMD.hiddenMenuBarCommands"] containsObject:@"json"] &&
+              [[defaults stringArrayForKey:@"AgentMD.hiddenMenuBarCommands"] containsObject:@"about"],
+              @"Each menu bar visibility setting preserves the other selections");
+        if (savedMenuVisibility) [defaults setObject:savedMenuVisibility forKey:@"AgentMD.hiddenMenuBarCommands"];
+        else [defaults removeObjectForKey:@"AgentMD.hiddenMenuBarCommands"];
+        [app.settingsWindow close];
+
+        for (NSString *command in @[@"open", @"settings", @"json", @"canvas", @"agent-vault", @"mcp", @"about"]) {
+            NSURL *url = [NSURL URLWithString:[@"agent-md://" stringByAppendingString:command]];
+            check([[app appCommandFromURL:url] isEqualToString:command], @"The app accepts a listed menu bar shortcut");
+        }
+        for (NSString *link in @[@"agent-md://quit", @"agent-md://settings?mode=read", @"agent-md://mcp/auto", @"https://settings"]) {
+            check([app appCommandFromURL:[NSURL URLWithString:link]] == nil, @"The app ignores an unrecognized command URL");
+        }
+        NSURL *pureCanvas = [fixture URLByAppendingPathComponent:@"Pure Canvas.mmd"];
+        check([app createPureCanvasAtURL:pureCanvas error:nil] && ![app createPureCanvasAtURL:pureCanvas error:nil],
+              @"Pure Canvas creates a standalone Mermaid file without overwriting an existing file");
+        app.mode = 2; [app applyWorkspaceMode];
+        check([app openURL:pureCanvas skipConfirmation:YES], @"Open the Pure Canvas fixture");
+        waitForPreview(app);
+        check([js(app.preview, @"document.body.classList.contains('standalone-canvas') && document.querySelector('.mermaid-block[data-visual-canvas=true]') !== null") boolValue],
+              @"Pure Canvas opens in the editable visual canvas");
 
         NSSize originalSize = app.window.frame.size;
         NSMutableDictionary *savedModeVisibility = [NSMutableDictionary dictionary];

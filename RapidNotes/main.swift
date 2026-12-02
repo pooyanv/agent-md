@@ -153,7 +153,11 @@ final class Host: NSObject, NSApplicationDelegate {
     private var hideAfterReveal = false
     var revealID = UUID()
     var display: NSScreen?
-    var parent: [String:Any] { UserDefaults.standard.persistentDomain(forName:Bundle.main.bundleIdentifier!.replacingOccurrences(of:".rapidnotes",with:"")) ?? [:] }
+    var parent: [String:Any] {
+        let defaults = UserDefaults(suiteName: parentBundleIdentifier)
+        defaults?.synchronize()
+        return defaults?.persistentDomain(forName: parentBundleIdentifier) ?? [:]
+    }
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
         let p = ShelfPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -167,16 +171,13 @@ final class Host: NSObject, NSApplicationDelegate {
         menuBarImage?.size = NSSize(width: 18, height: 18)
         menuBarImage?.isTemplate = true
         status.button?.image = menuBarImage ?? NSImage(systemSymbolName: "note.text", accessibilityDescription: "Rapid Notes")
-        status.button?.setAccessibilityLabel("Rapid Notes")
+        status.button?.setAccessibilityLabel("Agent MD")
         let menu = NSMenu()
-        menu.addItem(withTitle:"Show Rapid Notes",action:#selector(show),keyEquivalent:"").target = self
-        menu.addItem(withTitle:"Recordings…",action:#selector(showRecordings),keyEquivalent:"").target = self
-        menu.addItem(withTitle:"Open at screen edge",action:#selector(edge(_:)),keyEquivalent:"").target = self
-        menu.items.last?.state = edgeEnabled ? .on:.off
-        menu.addItem(withTitle:"Screen Edge Access…",action:#selector(screenEdgeAccess),keyEquivalent:"").target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle:"Quit Rapid Notes",action:#selector(quit),keyEquivalent:"").target = self
+        menu.delegate = self
+        menuNeedsUpdate(menu)
         status.menu = menu
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(refreshRapidPreferences),
+            name: Notification.Name("AgentMD.rapidPreferencesChanged"), object: parentBundleIdentifier)
         let edit = NSMenu(title:"Edit")
         for (name,action,key) in [("Undo","undo:","z"),("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
             edit.addItem(withTitle:name,action:Selector(action),keyEquivalent:key)
@@ -207,14 +208,25 @@ final class Host: NSObject, NSApplicationDelegate {
     @objc func edge(_ item: NSMenuItem) {
         UserDefaults.standard.set(!edgeEnabled, forKey: "edge")
         item.state = edgeEnabled ? .on : .off
+        UserDefaults.standard.synchronize()
+        refreshRapidPreferences()
+    }
+
+    @objc func refreshRapidPreferences() {
+        UserDefaults.standard.synchronize()
         if edgeEnabled { installScrollTap() }
         else if let scrollTap { CGEvent.tapEnable(tap: scrollTap, enable: false) }
+        if let height = UserDefaults.standard.object(forKey: "noteHeight") as? Double { desk.setNoteHeight(height) }
+        desk.system = UserDefaults.standard.bool(forKey: "systemSound")
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "recordings" }) { DispatchQueue.main.async { self.showRecordings() } }
         if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "screen-edge-access" }) {
             DispatchQueue.main.async { self.screenEdgeAccess() }
+        }
+        if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "choose-vault" }) {
+            DispatchQueue.main.async { self.desk.choose() }
         }
     }
 

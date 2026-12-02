@@ -71,7 +71,11 @@ final class Desk: ObservableObject {
     @Published var capturing = false
     @Published var busy = false
     @Published var playing = false
-    @Published var system = false
+    @Published var system = UserDefaults.standard.bool(forKey: "systemSound") {
+        didSet {
+            if oldValue != system { UserDefaults.standard.set(system, forKey: "systemSound") }
+        }
+    }
     @Published var speed: Float = 1 { didSet { players.forEach { $0.rate = speed } } }
     @Published var expanded = true { didSet { resize?() } }
     @Published var stamp: Double? { didSet { resize?() } }
@@ -438,12 +442,13 @@ final class Desk: ObservableObject {
         guard !busy, !capturing else { return }
         if vault == nil { choose() }
         guard let vault, commitDraft() else { return }
+        let captureSystemSound = system
         busy = true; defer { busy = false }
         guard await AVAudioApplication.requestRecordPermission() else { report(failureMessage("Allow microphone access in System Settings to record.")); return }
         let s = Session(page:page.map { String($0.path.dropFirst(vault.path.count + 1)) } ?? "")
         do {
             try fm.createDirectory(at:folder(s),withIntermediateDirectories:true)
-            if system {
+            if captureSystemSound {
                 let sound = SystemTrack(url:folder(s).appendingPathComponent("System.m4a"))
                 track = sound
                 sound.failure = { [weak self] error in self?.stop(); self?.report(error) }
