@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>Project Board · Agent MD</title>
+<title>Agents Board · Agent MD</title>
 <style>
 :root{color-scheme:light;--bg:#f9f8f3;--paper:#fffefa;--ink:#252c27;--muted:#595f58;--accent:#185f53;--line:#d8dbd2;--wash:#e7eee6;--hero:#19382f;--herotext:#f5f3e8}
 :root[data-theme=lavender]{--bg:#fcfbff;--paper:#fff;--ink:#282035;--muted:#61556d;--accent:#634d87;--line:#dfd7eb;--wash:#f0e9f8;--hero:#34264b}
@@ -16,49 +16,62 @@
 :root[data-theme=un8-light]{--bg:#f7f8fc;--paper:#fff;--ink:#232c41;--muted:#39445c;--accent:#5b49c1;--line:#dcdaf0;--wash:#edebfa;--hero:#302960}
 :root[data-theme=notion]{--bg:#f5f5f0;--paper:#fff;--ink:#373632;--muted:#575650;--accent:#28678c;--line:#deded5;--wash:#eaf1f3;--hero:#243944}
 :root[data-theme=clean]{--bg:#edf2f7;--paper:#fbf1ef;--ink:#242832;--muted:#495363;--accent:#343c47;--line:#d3d9e3;--wash:#e4ebf3;--hero:#283345}
-*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.5 system-ui,sans-serif}
 main{width:min(1160px,calc(100% - 48px));margin:auto;padding:22px 0 42px}
-h1,h2,h3,p{margin:0}button,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .top,.section-title,.report-row,.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font-weight:750}.brand small{color:var(--muted);font-weight:500;margin-left:8px}
-.actions{display:flex;gap:7px}.button,select{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:7px 12px}.button:hover{background:var(--wash)}.primary{background:var(--accent);color:var(--bg);border-color:transparent}.primary:hover{background:var(--ink)}
-.hero{margin:17px 0 22px;padding:clamp(20px,4vw,36px);background:var(--hero);color:var(--herotext);border-radius:16px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px}
-.kicker{font-size:12px;color:#dcdfcf;font-weight:650}h1{font:500 clamp(31px,5vw,53px)/1.07 Georgia,serif;margin:5px 0 8px}.hero p:last-child{color:#e4e6d9}.progress strong{font:500 35px/1 Georgia,serif}.progress span{display:block;color:#e4e6d9;font-size:12px;margin:6px 0}
-progress{width:128px;height:7px;accent-color:#b9d6a5}
+.actions{display:flex;gap:7px}.button,select,input{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:7px 12px}.button:hover{background:var(--wash)}.primary{background:var(--accent);color:var(--bg);border-color:transparent}.primary:hover{background:var(--ink)}
+.project-head{margin:28px 0 15px}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.12;letter-spacing:-.04em}
+.progress{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:12px}
+.progress strong{color:var(--ink)}progress{width:80px;height:7px;accent-color:var(--accent)}
 h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-bottom:10px}.columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.lane{min-width:0;background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:11px;min-height:188px}.lane-title{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:0 2px 9px}.count{color:var(--muted);font-size:12px}.lane-body{display:grid;gap:7px}
-.task{width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-wrap:anywhere}.task:hover{border-color:var(--accent)}.task strong{display:block;margin:3px 0 5px}.meta{font-size:11px;color:var(--muted)}.id{color:var(--accent);font:11px ui-monospace,monospace}
+.actions { flex-wrap:wrap }
+.columns{align-items:start;gap:12px}
+.lane{--lane-accent:var(--muted);min-width:0;background:color-mix(in srgb,var(--paper) 93%,var(--lane-accent));border:1px solid color-mix(in srgb,var(--line),var(--lane-accent) 15%);border-radius:8px;padding:8px}
+.lane[data-status="In progress"]{--lane-accent:light-dark(#305e99,#8fb2ed)}
+.lane[data-status="Blocked"]{--lane-accent:light-dark(#9a492d,#f6a988)}
+.lane[data-status="Done"]{--lane-accent:light-dark(#277151,#89cfa7)}
+.lane[data-drop]{outline:2px solid var(--accent)}
+.lane-title{display:flex;align-items:center;gap:8px;padding:1px 2px 8px}.lane-title h3{display:inline-flex;align-items:center;gap:5px;color:var(--lane-accent);background:color-mix(in srgb,var(--paper) 86%,var(--lane-accent));border-radius:6px;padding:2px 7px;font-size:12px}.lane-title h3::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.count{color:var(--muted);font:11px ui-monospace,monospace}.lane-body{display:grid;gap:6px}
+.task{width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:9px 10px;overflow-wrap:anywhere}.task:hover{border-color:var(--accent)}.task strong{display:block;margin:2px 0 4px}.meta{font-size:11px;color:var(--muted)}.id{color:var(--accent);font:11px ui-monospace,monospace}
+.new-lane{margin-top:7px;width:100%;text-align:left;background:transparent;color:var(--lane-accent);border:1px dashed var(--line);border-radius:6px;padding:6px 9px}.new-lane:hover{background:var(--paper)}
 .reports{margin-top:22px}.reports h2{margin-bottom:9px}.report-row{width:100%;text-align:left;border:1px solid var(--line);border-bottom-width:0;background:var(--paper);padding:10px 12px}.report-row:last-child{border-bottom-width:1px}.report-row:first-child{border-radius:9px 9px 0 0}.report-row:last-child{border-radius:0 0 9px 9px}.report-row:hover{background:var(--wash)}.report-row span{overflow-wrap:anywhere}
 .empty{color:var(--muted);font-size:12px;padding:8px 2px}dialog{border:1px solid var(--line);border-radius:13px;width:min(560px,calc(100% - 28px));background:var(--paper);color:var(--ink);padding:20px}dialog::backdrop{background:#12171580}dialog form{margin-top:13px;display:grid;gap:10px}label{display:grid;gap:4px}textarea{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical;min-height:85px}
 footer{color:var(--muted);font-size:12px;margin-top:18px}
 @media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:410px){.hero{grid-template-columns:1fr}.brand small{display:none}.button,select{padding-inline:7px}}
+@media(max-width:410px){.brand small{display:none}.button,select{padding-inline:7px}}
 </style>
 <main>
   <div class="top">
     <div class="brand">Agent MD <small id="mode">Interactive demo</small></div>
     <div class="actions">
-      <button type="button" class="button" id="vault" hidden>Agent Vault…</button>
+      <button type="button" class="button" id="vault" hidden>Agentic Vault</button>
       <button type="button" class="button" id="refresh" hidden>Refresh</button>
     </div>
   </div>
-  <section class="hero" aria-labelledby="project">
-    <div><p class="kicker">Project Board</p><h1 id="project">Monday launch</h1><p id="subtitle">See what agents finished and what needs attention.</p></div>
+  <section class="project-head" aria-labelledby="project">
+    <h1 id="project">Monday launch</h1>
     <div class="progress"><strong id="percent">0%</strong><span id="progress-label">No tasks yet</span><progress id="progress" max="1" value="0" aria-label="Task completion"></progress></div>
   </section>
   <section aria-labelledby="tasks">
-    <div class="section-title"><h2 id="tasks">Tasks</h2><select id="owner" aria-label="Filter by owner"></select></div>
+    <div class="section-title"><h2 id="tasks">Tasks</h2><div class="actions"><select id="owner" aria-label="Filter by owner"></select><button class="button primary" id="new-task" type="button">New task</button></div></div>
     <div class="columns" id="columns"></div>
   </section>
   <section class="reports" aria-labelledby="reports-title"><h2 id="reports-title">Progress reports</h2><div id="reports"></div></section>
-  <footer id="hint">Select a task to try an agent update. It adds a report to the demo.</footer>
+  <footer id="hint">Add or edit a task. Add a progress note to see it in the demo reports.</footer>
 </main>
 <dialog id="update">
   <div class="dialog-head"><h2 id="update-title">Agent update</h2><button class="button" id="close" type="button">Close</button></div>
   <form id="update-form">
+    <label>Title<input id="task-title" maxlength="160" required></label>
+    <label>Owner<input id="task-owner" maxlength="100" placeholder="Unassigned"></label>
     <label>Status<select id="status"><option>Ready</option><option>In progress</option><option>Ready for handoff</option><option>Blocked</option><option>Done</option></select></label>
-    <label>Report<textarea id="update-note" required placeholder="What changed? What should happen next?"></textarea></label>
-    <button class="button primary" type="submit">Save agent update</button>
+    <label id="report-field">Progress note<textarea id="update-note" placeholder="What changed? What should happen next?"></textarea></label>
+    <button class="button primary" type="submit">Save task</button>
+    <button class="button" type="button" id="open-note" hidden>Open in MD Pad</button>
+    <p id="save-error" role="status"></p>
   </form>
   <p id="report-text"></p>
 </dialog>
@@ -81,7 +94,31 @@ let data = bridge ? {name:"Agent Vault", tasks:[], reports:[]} : {
     {title:"Launch risks updated",by:"Codex · LAUNCH-02",body:"Added a backup owner and saved the rollout decision."}
   ]
 };
-let active;
+let active, dragged;
+const ready = () => !bridge || data.available;
+function editTask(task, status) {
+  active = task;
+  find("update-title").textContent = task ? "Edit task" : "New task";
+  find("task-title").value = task?.title ?? "";
+  find("task-owner").value = task?.owner === "Unassigned" ? "" : (task?.owner ?? "");
+  find("status").value = status;
+  find("update-note").value = "";
+  find("update-form").hidden = false;
+  find("report-field").hidden = Boolean(bridge);
+  find("open-note").hidden = !bridge || !task;
+  find("report-text").hidden = true;
+  find("save-error").textContent = "";
+  find("update").showModal();
+}
+function saveTaskResult(message) {
+  if (message) { find("save-error").textContent = message; return; }
+  find("update").close();
+}
+find("new-task").onclick = () => editTask(null,"Ready");
+find("open-note").onclick = () => {
+  find("update").close();
+  bridge.postMessage({action:"open",path:active.path});
+};
 function element(tag, value, className) {
   const node = document.createElement(tag);
   if (value) node.textContent = value;
@@ -89,6 +126,7 @@ function element(tag, value, className) {
   return node;
 }
 function render() {
+  find("new-task").disabled = !ready();
   const selected = owner.value;
   owner.replaceChildren(new Option("All owners", ""), ...[...new Set(data.tasks.map((task)=>task.owner))].sort().map((name)=>new Option(name,name)));
   if ([...owner.options].some((option)=>option.value===selected)) owner.value = selected;
@@ -111,19 +149,33 @@ function render() {
       const row = element("button","","task");
       row.type = "button";
       row.append(element("span",task.id,"id"),element("strong",task.title),element("span",task.status==="Ready for handoff" ? task.status+" · "+task.owner : task.owner,"meta"));
-      row.onclick = () => {
-        if (bridge) { bridge.postMessage({action:"open",path:task.path}); return; }
-        active = task;
-        find("update-title").textContent = task.title;
-        find("status").value = task.status;
-        find("update-note").value = "";
-        find("update-form").hidden = false;
-        find("report-text").hidden = true;
-        find("update").showModal();
+      row.onclick = () => editTask(task,task.status);
+      row.draggable = true;
+      row.ondragstart = (event) => {
+        dragged = task;
+        event.dataTransfer.setData("text/plain",task.id);
+        event.dataTransfer.effectAllowed = "move";
       };
+      row.ondragend = () => { dragged = null; };
       body.append(row);
     }
+    lane.dataset.status = stage;
+    lane.ondragover = (event) => { if (dragged) { event.preventDefault(); lane.dataset.drop = ""; } };
+    lane.ondragleave = (event) => { if (!lane.contains(event.relatedTarget)) delete lane.dataset.drop; };
+    lane.ondrop = (event) => {
+      event.preventDefault();
+      delete lane.dataset.drop;
+      if (dragged && dragged.status !== stage) editTask(dragged,stage);
+      dragged = null;
+    };
     lane.append(heading,body);
+    if (ready()) {
+      const add = element("button","+ New task","new-lane");
+      add.type = "button";
+      add.setAttribute("aria-label","New task in "+stage);
+      add.onclick = () => editTask(null,stage);
+      lane.append(add);
+    }
     return lane;
   });
   find("columns").replaceChildren(...lanes);
@@ -147,17 +199,27 @@ owner.onchange = render;
 find("close").onclick = () => find("update").close();
 find("update-form").onsubmit = (event) => {
   event.preventDefault();
+  const title = find("task-title").value.trim();
+  const nextOwner = find("task-owner").value.trim() || "Unassigned";
+  const status = find("status").value;
+  if (!title) return;
+  if (bridge) {
+    bridge.postMessage({action:"save",vault:data.vault,title,owner:nextOwner,status,
+      path:active?.path ?? "",revision:active?.revision ?? ""});
+    return;
+  }
+  const task = active ?? {id:"TASK-"+String(data.tasks.length+1).padStart(2,"0")};
+  Object.assign(task,{title,owner:nextOwner,status});
+  if (!active) data.tasks.push(task);
   const note = find("update-note").value.trim();
-  if (!active || !note) return;
-  active.status = find("status").value;
-  data.reports.unshift({title:active.title,by:active.owner+" · "+active.id,body:note});
+  if (note) data.reports.unshift({title:task.title,by:task.owner+" · "+task.id,body:note});
   find("update").close();
   render();
 };
 function setProjectBoard(payload) {
   data = payload;
   document.documentElement.dataset.theme = payload.theme;
-  find("hint").textContent = payload.available ? "Agents update Tasks and Handoffs through MCP. Select a file to open it in MD Pad." : "Choose or create an Agent Vault to see task and report files.";
+  find("hint").textContent = payload.available ? "Edit a task here or in MD Pad. Agent updates appear after Refresh." : "Choose or create an Agent Vault to see task and report files.";
   render();
 }
 if (bridge) {

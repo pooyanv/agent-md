@@ -110,6 +110,7 @@ body.un8:not(.dark):not(.evening) blockquote {
 }
 body.un8:not(.dark):not(.evening) blockquote::before { color: var(--un8-action); }
 body.un8:not(.dark):not(.evening) :is(th,td,.notion-table table) { border-color: var(--un8-line) !important; }
+body.un8-light:not(.dark):not(.evening) td { background: var(--un8-surface) !important; }
 body.un8:not(.dark):not(.evening) th {
   background: var(--un8-muted-surface);
   color: var(--un8-action);

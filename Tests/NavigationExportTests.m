@@ -600,7 +600,7 @@ int main(void) {
         check([app.fileURL.lastPathComponent hasPrefix:@"Untitled"] && [app tabIndexForURL:tabA] != NSNotFound,
             @"The plus button creates a tab and keeps earlier files open");
 
-        NSMenuItem *settingsMenu = [[[NSApp.mainMenu itemArray].firstObject submenu] itemWithTitle:@"Settings…"];
+        NSMenuItem *settingsMenu = [[[NSApp.mainMenu itemArray].firstObject submenu] itemWithTitle:@"Settings"];
         check(settingsMenu.action == @selector(showWorkspaceSettings:) && [settingsMenu.keyEquivalent isEqualToString:@","],
             @"The app menu opens Settings with Command-comma");
         [app showWorkspaceSettings:nil];
@@ -749,7 +749,7 @@ int main(void) {
                   @"Typing into the cleared Live Edit note still updates Markdown");
         }
 
-        NSMenuItem *vaultTool = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"Agent Vault…"];
+        NSMenuItem *vaultTool = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"Agentic Vault"];
         NSMenuItem *vaultHelp = [NSApp.helpMenu itemWithTitle:@"Agent Vault Setup…"];
         check(vaultTool.action == @selector(showAgentVault:) && vaultHelp.action == vaultTool.action &&
               [app.aboutAgentMDText.string containsString:@"Remove Access"],
@@ -803,6 +803,19 @@ int main(void) {
         pump(.15);
         check([js(app.projectBoardWeb, @"document.querySelector('#percent')?.textContent === '100%'") boolValue],
               @"Refresh shows an updated assignment from disk");
+        js(app.projectBoardWeb, @"document.querySelector('.task').click(); document.querySelector('#task-title').value = 'Review the revised plan'; document.querySelector('#task-owner').value = 'Pooyan'; document.querySelector('#status').value = 'Blocked'; document.querySelector('#update-form').requestSubmit()");
+        for (NSUInteger i = 0; i < 80; i++) {
+            pump(.05);
+            if ([[NSString stringWithContentsOfURL:boardTask encoding:NSUTF8StringEncoding error:nil] containsString:@"Blocked | Pooyan"]) break;
+        }
+        check([[NSString stringWithContentsOfURL:boardTask encoding:NSUTF8StringEncoding error:nil] containsString:@"# Review the revised plan\n\nAssignment: Blocked | Pooyan"],
+              @"A human board edit updates the shared Markdown task");
+        js(app.projectBoardWeb, @"document.querySelector('#new-task').click(); document.querySelector('#task-title').value = 'Prepare handoff'; document.querySelector('#update-form').requestSubmit()");
+        for (NSUInteger i = 0; i < 80; i++) {
+            pump(.05);
+            if ([app.projectBoardPayload[@"tasks"] count] == 2) break;
+        }
+        check([app.projectBoardPayload[@"tasks"] count] == 2, @"A human can create a task on the board");
         [app.projectBoardWindow orderOut:nil];
 
         NSURL *skillRoot = [fixture URLByAppendingPathComponent:@"Local Skills" isDirectory:YES];

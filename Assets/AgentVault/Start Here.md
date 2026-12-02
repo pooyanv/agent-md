@@ -1,6 +1,6 @@
 # Agent Vault
 
-This vault keeps task status, knowledge, and results in Markdown. Connect each agent to this same folder with Agent MD. Open Tools > Agent Vault to install or copy the vault skill.
+This vault keeps task status, knowledge, and results in Markdown. Connect each agent to this same folder with Agent MD. Open Tools > Agentic Vault to install or copy the vault skill.
 
 | Folder | Contents |
 | --- | --- |
@@ -17,6 +17,6 @@ The vault stores saved work. Each session reads the latest files when it resumes
 
 ## Project Board
 
-Open Tools > Project Board in Agent MD to see task status and recent reports. Each vault is one project on the board. Give each task a unique ID and keep its `Assignment: Status | Owner` line current. Use `Ready`, `In progress`, `Ready for handoff`, `Blocked`, or `Done`.
+Open Tools > Agents Board in Agent MD to see task status and recent reports. Each vault is one project on the board. Give each task a unique ID and keep its `Assignment: Status | Owner` line current. Use `Ready`, `In progress`, `Ready for handoff`, `Blocked`, or `Done`.
 
 Save progress reports as Markdown in `Handoffs/`. Include the task ID in the title, record checks and blockers, and add the next action. The board lists reports with the most recently updated first.

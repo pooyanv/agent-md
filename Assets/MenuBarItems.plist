@@ -13,7 +13,7 @@
 			<key>id</key>
 			<string>rapid</string>
 			<key>title</key>
-			<string>Show Rapid Notes</string>
+			<string>Quick Notes</string>
 		</dict>
 	</array>
 	<array>
@@ -21,31 +21,31 @@
 			<key>id</key>
 			<string>recordings</string>
 			<key>title</key>
-			<string>Recordings…</string>
+			<string>Audio Notes</string>
 		</dict>
 		<dict>
 			<key>id</key>
 			<string>json</string>
 			<key>title</key>
-			<string>JSON to Table…</string>
+			<string>JSON to Table</string>
 		</dict>
 		<dict>
 			<key>id</key>
 			<string>canvas</string>
 			<key>title</key>
-			<string>Pure Canvas…</string>
+			<string>Diagram Canvas</string>
 		</dict>
 		<dict>
 			<key>id</key>
 			<string>project-board</string>
 			<key>title</key>
-			<string>Project Board…</string>
+			<string>Agents Board</string>
 		</dict>
 		<dict>
 			<key>id</key>
 			<string>agent-vault</string>
 			<key>title</key>
-			<string>Agent Vault…</string>
+			<string>Agentic Vault</string>
 		</dict>
 	</array>
 	<array>
@@ -53,7 +53,7 @@
 			<key>id</key>
 			<string>settings</string>
 			<key>title</key>
-			<string>Settings…</string>
+			<string>Settings</string>
 		</dict>
 		<dict>
 			<key>id</key>
@@ -65,13 +65,13 @@
 			<key>id</key>
 			<string>edge-access</string>
 			<key>title</key>
-			<string>Screen Edge Access…</string>
+			<string>Screen Edge Access</string>
 		</dict>
 		<dict>
 			<key>id</key>
 			<string>mcp</string>
 			<key>title</key>
-			<string>MCP Setup…</string>
+			<string>MCP Setup</string>
 		</dict>
 	</array>
 	<array>
