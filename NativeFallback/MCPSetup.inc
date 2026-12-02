@@ -90,6 +90,33 @@
     [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];
 }
 
+- (NSURL *)agentPluginMarketplace {
+    return [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"AgentPlugins" isDirectory:YES];
+}
+
+- (NSString *)agentPluginSkill:(NSString *)name {
+    NSURL *skills = [self.agentPluginMarketplace URLByAppendingPathComponent:@"agent-md/skills" isDirectory:YES];
+    NSURL *skill = [[skills URLByAppendingPathComponent:name isDirectory:YES] URLByAppendingPathComponent:@"SKILL.md"];
+    return [NSString stringWithContentsOfURL:skill encoding:NSUTF8StringEncoding error:nil];
+}
+
+- (void)copyAgentPluginSkill:(id)sender {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Copy an Agent MD Skill";
+    alert.informativeText = @"Paste the skill into a local agent session. The plugin installs all three for later use.";
+    NSPopUpButton *skills = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 280, 28) pullsDown:NO];
+    [skills addItemsWithTitles:@[@"Connect or Check a Vault", @"Search or Edit a Vault", @"Resume or Hand Off a Task"]];
+    skills.accessibilityLabel = @"Agent MD skill";
+    alert.accessoryView = skills;
+    [alert addButtonWithTitle:@"Copy Skill"];
+    [alert addButtonWithTitle:@"Cancel"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    NSArray *names = @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff"];
+    NSString *skill = [self agentPluginSkill:names[skills.indexOfSelectedItem]];
+    if (skill) [self copyMCPSetup:skill];
+    else [self showError:@"Agent MD could not find this skill in the app."];
+}
+
 - (void)showGuidedMCPSetup:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess reason:(NSString *)reason {
     NSArray *instructions = @[
         @"Run the copied command in Terminal. Then restart Codex.",
@@ -105,11 +132,26 @@
     ];
     NSAlert *alert = [NSAlert new];
     alert.messageText = [@"Set up " stringByAppendingString:self.mcpClientNames[client]];
-    alert.informativeText = reason.length ? [NSString stringWithFormat:@"%@\n\n%@", reason, instructions[client]] : instructions[client];
-    [alert addButtonWithTitle:@"Copy Setup"];
+    NSString *guide = [NSString stringWithFormat:
+        @"Paste the setup message into a local agent session to ask it to connect your vault.\n\nFor manual setup, use Copy Manual Setup. %@",
+        instructions[client]];
+    alert.informativeText = reason.length ? [NSString stringWithFormat:@"%@\n\n%@", reason, guide] : guide;
+    [alert addButtonWithTitle:@"Copy Setup for Agent"];
+    [alert addButtonWithTitle:@"Copy Manual Setup"];
     [alert addButtonWithTitle:@"Cancel"];
-    if ([alert runModal] == NSAlertFirstButtonReturn) {
-        [self copyMCPSetup:[self mcpSetupForFolder:folder client:client writeAccess:writeAccess]];
+    NSModalResponse choice = [alert runModal];
+    NSString *setup = [self mcpSetupForFolder:folder client:client writeAccess:writeAccess];
+    if (choice == NSAlertFirstButtonReturn) {
+        BOOL usesCommand = [self mcpInstallCommand:folder client:client writeAccess:writeAccess] != nil;
+        [self copyMCPSetup:[NSString stringWithFormat:
+            @"Please connect %@ on this Mac to my Agent MD vault using %@ access. %@ "
+             "Preserve the other connections. Keep this setup local.\n\n%@\n\n%@",
+            self.mcpClientNames[client], writeAccess ? @"read and write" : @"read-only",
+            usesCommand ? @"Use this registration command and update only the named entry if it exists."
+                        : @"Merge this one entry into the client's local MCP configuration.",
+            setup, [self agentPluginSkill:@"agent-md-setup"] ?: @"In a new local session, list the first five documents to check the connection."]];
+    } else if (choice == NSAlertSecondButtonReturn) {
+        [self copyMCPSetup:setup];
     }
 }
 
@@ -128,6 +170,93 @@
               completion:(void (^)(NSError *error))completion {
     [self registerMCPClient:client name:[self mcpServerName:folder]
                     server:[self mcpServerCommand:folder writeAccess:writeAccess] completion:completion];
+}
+
+- (NSError *)runAgentExecutable:(NSURL *)executable arguments:(NSArray<NSString *> *)arguments {
+    NSTask *task = [NSTask new];
+    task.executableURL = executable;
+    task.arguments = arguments;
+    task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
+    NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+    environment[@"PATH"] = [self.agentExecutableDirectories componentsJoinedByString:@":"];
+    task.environment = environment;
+    task.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    NSError *error = nil;
+    if (![task launchAndReturnError:&error]) return error ?: [self resourceError:@"Could not start the client."];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (task.running) [task terminate];
+    });
+    [task waitUntilExit];
+    return task.terminationStatus == 0 ? nil : [self resourceError:@"The client did not confirm setup."];
+}
+
+- (NSArray<NSArray<NSString *> *> *)agentPluginArgumentsForClient:(NSInteger)client {
+    if (client != 0 && client != 1) return @[];
+    return @[
+        @[@"plugin", @"marketplace", @"add", self.agentPluginMarketplace.path],
+        @[@"plugin", client == 0 ? @"add" : @"install", @"agent-md@agent-md-local"]
+    ];
+}
+
+- (void)installAgentPlugin:(id)sender {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Install the Agent MD Plugin";
+    alert.informativeText = @"Choose an installed client. This adds the Agent MD skills to that client.";
+    NSPopUpButton *clients = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 270, 28) pullsDown:NO];
+    [clients addItemsWithTitles:@[@"Codex", @"Claude Code"]];
+    clients.accessibilityLabel = @"Plugin client";
+    alert.accessoryView = clients;
+    [alert addButtonWithTitle:@"Install"];
+    [alert addButtonWithTitle:@"Cancel"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    NSInteger client = clients.indexOfSelectedItem;
+    NSString *program = client == 0 ? @"codex" : @"claude";
+    NSString *name = clients.titleOfSelectedItem;
+    NSURL *executable = [self agentExecutable:program];
+    NSArray *commands = [self agentPluginArgumentsForClient:client];
+    if (!executable) {
+        [self showError:[NSString stringWithFormat:@"Install %@ first. You can also use Copy Skill in MCP Setup.", name]];
+        return;
+    }
+
+    NSAlert *working = [NSAlert new];
+    working.messageText = [NSString stringWithFormat:@"Installing the Agent MD plugin in %@", name];
+    [working addButtonWithTitle:@"Installing…"].enabled = NO;
+    [working beginSheetModalForWindow:self.mcpGuidePanel completionHandler:nil];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *error = nil;
+        for (NSArray *arguments in commands) {
+            error = [self runAgentExecutable:executable arguments:arguments];
+            if (error) break;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.mcpGuidePanel endSheet:working.window];
+            NSAlert *result = [NSAlert new];
+            if (!error) {
+                result.messageText = @"Agent MD Plugin Installed";
+                result.informativeText = [NSString stringWithFormat:
+                    @"Restart %@ and start a local session. Use Connect a Vault if you have not connected a vault yet.", name];
+                [result addButtonWithTitle:@"Done"];
+            } else {
+                result.messageText = @"Plugin Setup Needs a Step";
+                result.informativeText = [NSString stringWithFormat:
+                    @"%@ Copy the setup message into a local %@ session, or use Copy Skill to use a workflow now.", error.localizedDescription, name];
+                [result addButtonWithTitle:@"Copy Setup for Agent"];
+                [result addButtonWithTitle:@"Done"];
+            }
+            NSModalResponse choice = [result runModal];
+            if (error && choice == NSAlertFirstButtonReturn) {
+                [self copyMCPSetup:[NSString stringWithFormat:
+                    @"Please install the bundled Agent MD plugin in my local %@ client. "
+                     "Use %@ plugin marketplace add with this folder as its single path argument: %@\n"
+                     "Then use %@ plugin %@ agent-md@agent-md-local. Preserve other plugins and connections. "
+                     "If the client needs a restart, tell me.", name, program, self.agentPluginMarketplace.path,
+                    program, client == 0 ? @"add" : @"install"]];
+            }
+        });
+    });
 }
 
 - (void)registerMCPClient:(NSInteger)client name:(NSString *)name server:(NSArray<NSString *> *)server
@@ -154,26 +283,7 @@
                 return;
             }
         }
-        NSTask *task = [NSTask new];
-        task.executableURL = executable;
-        task.arguments = [command subarrayWithRange:NSMakeRange(1, command.count - 1)];
-        task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
-        NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
-        environment[@"PATH"] = [self.agentExecutableDirectories componentsJoinedByString:@":"];
-        task.environment = environment;
-        task.standardInput = NSFileHandle.fileHandleWithNullDevice;
-        task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
-        task.standardError = NSFileHandle.fileHandleWithNullDevice;
-        NSError *launchError = nil;
-        BOOL launched = [task launchAndReturnError:&launchError];
-        if (launched) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                if (task.running) [task terminate];
-            });
-            [task waitUntilExit];
-        }
-        NSError *error = launched && task.terminationStatus == 0 ? nil :
-            (launchError ?: [self resourceError:@"The client did not confirm setup."]);
+        NSError *error = [self runAgentExecutable:executable arguments:[command subarrayWithRange:NSMakeRange(1, command.count - 1)]];
         dispatch_async(dispatch_get_main_queue(), ^{ completion(error); });
     });
 }
@@ -212,16 +322,16 @@
         done.informativeText = [NSString stringWithFormat:@"%@ · %@\n\nRestart %@ and start a new session.%@",
             folder.lastPathComponent, writeAccess ? @"Read and write" : @"Read only", host,
             client == 7 ? @" Select DeepSeek as the provider." : @""];
-        [done addButtonWithTitle:@"Copy Message for Agent"];
+        [done addButtonWithTitle:@"Copy Connection Check"];
         [done addButtonWithTitle:@"Done"];
         if ([done runModal] == NSAlertFirstButtonReturn) {
-            [self copyMCPSetup:[NSString stringWithFormat:@"Use the %@ MCP connection to list the documents in my Agent MD vault.",
+            [self copyMCPSetup:[NSString stringWithFormat:@"Use the %@ MCP connection to list up to five documents in my Agent MD vault. Tell me if the connection works and whether you can edit files. Leave my files as they are.",
                 [self mcpServerName:folder]]];
         }
     }];
 }
 
-- (void)showMCPSetup:(id)sender {
+- (void)chooseMCPVault:(id)sender {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.title = @"Choose a Vault for Agent Access";
     panel.prompt = @"Choose Vault";
@@ -249,8 +359,57 @@
     alert.messageText = @"Connect an Agent";
     alert.informativeText = [NSString stringWithFormat:@"Vault: %@\nChoose the app you use. Read access is on by default.", folder.path];
     alert.accessoryView = settings;
-    [alert addButtonWithTitle:@"Continue"];
+    [alert addButtonWithTitle:@"Connect"];
+    [alert addButtonWithTitle:@"Copy Setup…"];
     [alert addButtonWithTitle:@"Cancel"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return;
-    [self connectMCPFolder:folder client:client.indexOfSelectedItem writeAccess:writeAccess.state == NSControlStateValueOn];
+    NSModalResponse choice = [alert runModal];
+    NSInteger selectedClient = client.indexOfSelectedItem;
+    BOOL canWrite = writeAccess.state == NSControlStateValueOn;
+    if (choice == NSAlertFirstButtonReturn) {
+        [self connectMCPFolder:folder client:selectedClient writeAccess:canWrite];
+    } else if (choice == NSAlertSecondButtonReturn) {
+        [self showGuidedMCPSetup:folder client:selectedClient writeAccess:canWrite reason:nil];
+    }
+}
+
+- (void)showMCPSetup:(id)sender {
+    if (!self.mcpGuidePanel) {
+        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 690, 590)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+            backing:NSBackingStoreBuffered defer:NO];
+        panel.title = @"MCP Setup";
+        panel.releasedWhenClosed = NO;
+        panel.contentMinSize = NSMakeSize(575, 370);
+        NSStackView *layout = [NSStackView new];
+        layout.orientation = NSUserInterfaceLayoutOrientationVertical;
+        layout.alignment = NSLayoutAttributeLeading;
+        layout.edgeInsets = NSEdgeInsetsMake(20, 24, 16, 24);
+        layout.spacing = 12;
+        layout.translatesAutoresizingMaskIntoConstraints = NO;
+        [panel.contentView addSubview:layout];
+        [NSLayoutConstraint activateConstraints:@[
+            [layout.leadingAnchor constraintEqualToAnchor:panel.contentView.leadingAnchor],
+            [layout.trailingAnchor constraintEqualToAnchor:panel.contentView.trailingAnchor],
+            [layout.topAnchor constraintEqualToAnchor:panel.contentView.topAnchor],
+            [layout.bottomAnchor constraintEqualToAnchor:panel.contentView.bottomAnchor]
+        ]];
+        [layout addArrangedSubview:[self label:@"Use Agent MD with your agents" size:25 weight:NSFontWeightSemibold]];
+        [layout addArrangedSubview:[self label:@"Connect a local agent to a vault you choose." size:13 weight:NSFontWeightRegular]];
+        NSScrollView *scroll = [self agentMDGuideScroll:[self agentMDGuideText:self.mcpGuideSections]];
+        [layout addArrangedSubview:scroll];
+        [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor constant:-48].active = YES;
+        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:170].active = YES;
+        NSButton *connect = [self button:@"Connect a Vault…" action:@selector(chooseMCPVault:)];
+        NSStackView *actions = [NSStackView stackViewWithViews:@[
+            connect, [self button:@"Install Plugin…" action:@selector(installAgentPlugin:)],
+            [self button:@"Copy Skill…" action:@selector(copyAgentPluginSkill:)],
+            [self button:@"Agent Vault…" action:@selector(showAgentVault:)]
+        ]];
+        actions.spacing = 8;
+        [layout addArrangedSubview:actions];
+        self.mcpGuidePanel = panel;
+        [panel center];
+    }
+    self.mcpGuidePanel.appearance = self.window.appearance;
+    [self.mcpGuidePanel makeKeyAndOrderFront:nil];
 }

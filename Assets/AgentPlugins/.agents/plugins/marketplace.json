@@ -1,0 +1,6 @@
+{
+  "name": "agent-md-local",
+  "plugins": [
+    {"name": "agent-md", "source": {"source": "local", "path": "./agent-md"}}
+  ]
+}

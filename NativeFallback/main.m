@@ -271,6 +271,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,assign) BOOL notionExport;
 @property(nonatomic,copy) NSSet<NSString *> *exportPageFolders;
 @property(nonatomic,strong) NSPanel *aboutPanel;
+@property(nonatomic,strong) NSPanel *mcpGuidePanel;
 @property(nonatomic,strong) AgentVaultSearch *vaultSearch;
 @property(nonatomic,strong) WKWebView *exportPreview;
 @property(nonatomic,strong) NSURL *exportRoot;

@@ -209,6 +209,29 @@ int main(void) {
         app.mode = 1; [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
         check([exportedColor isEqual:js(app.preview, @"getComputedStyle(document.querySelector('h1')).color")], @"HTML export and Read view have the same heading color");
         check([[app aboutAgentMDText].string containsString:@"Set up MCP"] && [[app aboutAgentMDText].string containsString:@"Export the themed Read view"], @"About lists MCP setup and features");
+        [app showMCPSetup:nil];
+        NSStackView *mcpGuide = (NSStackView *)app.mcpGuidePanel.contentView.subviews.firstObject;
+        NSScrollView *mcpInstructions = (NSScrollView *)mcpGuide.arrangedSubviews[2];
+        NSTextView *mcpText = (NSTextView *)mcpInstructions.documentView;
+        check(app.mcpGuidePanel.visible && app.mcpGuidePanel.attachedSheet == nil && !mcpText.editable,
+              @"MCP Setup opens the instructions before a setup action");
+        for (NSString *heading in @[@"Edit a Markdown file", @"Build a second brain", @"skills, frameworks, and templates",
+                                   @"Track versions of a prompt", @"Hand off work between agents"]) {
+            check([mcpText.string containsString:heading] && [[app aboutAgentMDText].string containsString:heading],
+                  [@"MCP Setup and About explain " stringByAppendingString:heading]);
+        }
+        NSStackView *mcpActions = (NSStackView *)mcpGuide.arrangedSubviews.lastObject;
+        check(((NSButton *)mcpActions.arrangedSubviews[0]).action == @selector(chooseMCPVault:) &&
+              ((NSButton *)mcpActions.arrangedSubviews[1]).action == @selector(installAgentPlugin:) &&
+              ((NSButton *)mcpActions.arrangedSubviews[2]).action == @selector(copyAgentPluginSkill:),
+              @"Guide links to connection setup, plugin install, and copyable skills");
+        [app.mcpGuidePanel orderOut:nil];
+        for (NSString *name in @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff"]) {
+            check([[app agentPluginSkill:name] containsString:[@"name: " stringByAppendingString:name]],
+                  [@"Bundled skill is available to copy: " stringByAppendingString:name]);
+        }
+        check([[app agentPluginArgumentsForClient:0] lastObject] && [[app agentPluginArgumentsForClient:1] lastObject] &&
+              [app agentPluginArgumentsForClient:2].count == 0, @"Plugin install supports Codex and Claude Code");
 
         NSURL *backup = [fixture URLByAppendingPathComponent:@"Notion Backup" isDirectory:YES];
         NSURL *exportRoot = [backup URLByAppendingPathComponent:@"Workspace backup/Workspace export/Export-11111111-2222-3333-4444-555555555555" isDirectory:YES];

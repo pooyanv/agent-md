@@ -1,0 +1,16 @@
+{
+  "name": "agent-md",
+  "version": "1.0.0",
+  "description": "Work with local Agent MD vaults and hand off tasks.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agent MD",
+    "shortDescription": "Search, edit, and hand off work in your Agent MD vault.",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "Check my Agent MD connection and list the first five documents.",
+      "Search my Agent MD vault for decisions about this project.",
+      "Resume the task from its latest Agent MD handoff."
+    ]
+  }
+}
