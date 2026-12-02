@@ -103,15 +103,15 @@
 - (void)copyAgentPluginSkill:(id)sender {
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"Copy an Agent MD Skill";
-    alert.informativeText = @"Paste the skill into a local agent session. The plugin installs all three for later use.";
+    alert.informativeText = @"Paste the skill into a local agent session. The plugin installs all four for later use.";
     NSPopUpButton *skills = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 280, 28) pullsDown:NO];
-    [skills addItemsWithTitles:@[@"Connect or Check a Vault", @"Search or Edit a Vault", @"Resume or Hand Off a Task"]];
+    [skills addItemsWithTitles:@[@"Connect or Check a Vault", @"Search or Edit a Vault", @"Resume or Hand Off a Task", @"Version a Project Prompt"]];
     skills.accessibilityLabel = @"Agent MD skill";
     alert.accessoryView = skills;
     [alert addButtonWithTitle:@"Copy Skill"];
     [alert addButtonWithTitle:@"Cancel"];
     if ([alert runModal] != NSAlertFirstButtonReturn) return;
-    NSArray *names = @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff"];
+    NSArray *names = @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version"];
     NSString *skill = [self agentPluginSkill:names[skills.indexOfSelectedItem]];
     if (skill) [self copyMCPSetup:skill];
     else [self showError:@"Agent MD could not find this skill in the app."];
@@ -200,6 +200,21 @@
     ];
 }
 
+- (NSError *)installClaudeVersionShortcut {
+    NSString *configured = NSProcessInfo.processInfo.environment[@"CLAUDE_CONFIG_DIR"];
+    NSString *root = configured.length ? configured.stringByExpandingTildeInPath :
+        [NSHomeDirectory() stringByAppendingPathComponent:@".claude"];
+    NSURL *directory = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"skills/agentmd-version"] isDirectory:YES];
+    NSData *skill = [[self agentPluginSkill:@"agentmd-version"] dataUsingEncoding:NSUTF8StringEncoding];
+    if (!skill) return [self resourceError:@"The prompt version skill is missing from this app."];
+    NSError *error = nil;
+    if (![NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error]) return error;
+    NSURL *destination = [directory URLByAppendingPathComponent:@"SKILL.md"];
+    if ([skill isEqualToData:[NSData dataWithContentsOfURL:destination]]) return nil;
+    if ([skill writeToURL:destination options:NSDataWritingWithoutOverwriting error:&error]) return nil;
+    return [self resourceError:@"The plugin is installed. Use /agent-md:agentmd-version if an existing local skill or permissions block /agentmd-version."];
+}
+
 - (void)installAgentPlugin:(id)sender {
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"Install the Agent MD Plugin";
@@ -231,13 +246,15 @@
             error = [self runAgentExecutable:executable arguments:arguments];
             if (error) break;
         }
+        NSError *shortcut = !error && client == 1 ? [self installClaudeVersionShortcut] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.mcpGuidePanel endSheet:working.window];
             NSAlert *result = [NSAlert new];
             if (!error) {
                 result.messageText = @"Agent MD Plugin Installed";
                 result.informativeText = [NSString stringWithFormat:
-                    @"Restart %@ and start a local session. Use Connect a Vault if you have not connected a vault yet.", name];
+                    @"Restart %@ and start a local session. Use Connect a Vault if you have not connected a vault yet.%@",
+                    name, shortcut ? [@"\n\n" stringByAppendingString:shortcut.localizedDescription] : @""];
                 [result addButtonWithTitle:@"Done"];
             } else {
                 result.messageText = @"Plugin Setup Needs a Step";
@@ -372,9 +389,18 @@
     }
 }
 
+- (void)syncMCPGuideTheme {
+    NSArray *themes = @[@"housh", @"dreams", @"khesht", @"midnight", @"macos", @"notion",
+                       @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
+    if (self.themeMode >= 0 && self.themeMode < (NSInteger)themes.count) {
+        [self.mcpGuideWeb evaluateJavaScript:[NSString stringWithFormat:@"window.configureEmbeddedGuide?.('%@')",
+            themes[self.themeMode]] completionHandler:nil];
+    }
+}
+
 - (void)showMCPSetup:(id)sender {
     if (!self.mcpGuidePanel) {
-        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 690, 590)
+        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 1020, 710)
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
             backing:NSBackingStoreBuffered defer:NO];
         panel.title = @"MCP Setup";
@@ -383,8 +409,8 @@
         NSStackView *layout = [NSStackView new];
         layout.orientation = NSUserInterfaceLayoutOrientationVertical;
         layout.alignment = NSLayoutAttributeLeading;
-        layout.edgeInsets = NSEdgeInsetsMake(20, 24, 16, 24);
-        layout.spacing = 12;
+        layout.edgeInsets = NSEdgeInsetsMake(0, 0, 12, 0);
+        layout.spacing = 10;
         layout.translatesAutoresizingMaskIntoConstraints = NO;
         [panel.contentView addSubview:layout];
         [NSLayoutConstraint activateConstraints:@[
@@ -393,12 +419,21 @@
             [layout.topAnchor constraintEqualToAnchor:panel.contentView.topAnchor],
             [layout.bottomAnchor constraintEqualToAnchor:panel.contentView.bottomAnchor]
         ]];
-        [layout addArrangedSubview:[self label:@"Use Agent MD with your agents" size:25 weight:NSFontWeightSemibold]];
-        [layout addArrangedSubview:[self label:@"Connect a local agent to a vault you choose." size:13 weight:NSFontWeightRegular]];
-        NSScrollView *scroll = [self agentMDGuideScroll:[self agentMDGuideText:self.mcpGuideSections]];
-        [layout addArrangedSubview:scroll];
-        [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor constant:-48].active = YES;
-        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:170].active = YES;
+        NSURL *guide = [NSBundle.mainBundle URLForResource:@"agent-vault" withExtension:@"html" subdirectory:@"AgentGuide"];
+        NSView *body;
+        if (guide) {
+            WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+            config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+            self.mcpGuideWeb = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
+            self.mcpGuideWeb.navigationDelegate = self;
+            [self.mcpGuideWeb loadFileURL:guide allowingReadAccessToURL:NSBundle.mainBundle.resourceURL];
+            body = self.mcpGuideWeb;
+        } else {
+            body = [self agentMDGuideScroll:[self agentMDGuideText:self.mcpGuideSections]];
+        }
+        [layout addArrangedSubview:body];
+        [body.widthAnchor constraintEqualToAnchor:layout.widthAnchor].active = YES;
+        [body.heightAnchor constraintGreaterThanOrEqualToConstant:170].active = YES;
         NSButton *connect = [self button:@"Connect a Vault…" action:@selector(chooseMCPVault:)];
         NSStackView *actions = [NSStackView stackViewWithViews:@[
             connect, [self button:@"Install Plugin…" action:@selector(installAgentPlugin:)],
@@ -406,6 +441,7 @@
             [self button:@"Agent Vault…" action:@selector(showAgentVault:)]
         ]];
         actions.spacing = 8;
+        actions.edgeInsets = NSEdgeInsetsMake(0, 16, 0, 16);
         [layout addArrangedSubview:actions];
         self.mcpGuidePanel = panel;
         [panel center];

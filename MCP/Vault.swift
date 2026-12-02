@@ -194,6 +194,84 @@ final class Vault {
         }
     }
 
+    func savePromptVersion(project: String, prompt: String) throws -> [String: Any] {
+        guard canWrite else { throw ToolFailure("Write access requires --write.") }
+        guard ["md", "markdown"].contains((project as NSString).pathExtension.lowercased()),
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              prompt.utf8.count <= Self.maximumFileSize - 32 else {
+            throw ToolFailure("Use an existing Markdown project and a nonempty prompt smaller than 8 MiB.")
+        }
+        guard flock(rootDescriptor, LOCK_EX | LOCK_NB) == 0 else {
+            throw ToolFailure("Another Agent MD MCP edit is in progress. Try again.")
+        }
+        defer { flock(rootDescriptor, LOCK_UN) }
+        return try withParent(project) { directory, name in
+            let (projectData, _) = try readFile(directory, name)
+            let stem = (name as NSString).deletingPathExtension
+            let projectText = String(decoding: projectData, as: UTF8.self)
+            let linkedFolderPattern = #"\]\(([^/)\n]+\.subpages)/[^)\n]+\.md\)"#
+            let linkedFolder = projectText.range(of: linkedFolderPattern, options: .regularExpression)
+                .flatMap { projectText[$0].dropFirst(2).split(separator: "/", maxSplits: 1).first }
+                .flatMap { String($0).removingPercentEncoding }
+            let folder = linkedFolder.flatMap { value in
+                !value.hasPrefix(".") && value == (value as NSString).lastPathComponent &&
+                    !value.utf8.contains(0) ? value : nil
+            } ?? stem + ".subpages"
+            guard mkdirat(directory, folder, 0o700) == 0 || errno == EEXIST else {
+                throw ToolFailure("Could not create the project’s subpage folder.")
+            }
+            let pages = openat(directory, folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard pages >= 0 else { throw ToolFailure("The subpage folder must be a real folder inside the vault.") }
+            defer { close(pages) }
+            let latest = try latestPromptVersion(in: pages)
+            let prefix = project.components(separatedBy: "/").dropLast() + [folder]
+            func result(_ version: Int, created: Bool) -> [String: Any] {
+                let label = promptVersionLabel(version)
+                return ["project_path": project, "path": (Array(prefix) + [label + ".md"]).joined(separator: "/"),
+                        "version": label, "created": created]
+            }
+            if latest > 0 {
+                let label = promptVersionLabel(latest)
+                let (data, _) = try readFile(pages, label + ".md")
+                if data == Data("# \(label)\n\n\(prompt)".utf8) { return result(latest, created: false) }
+            }
+            guard latest < Int.max else { throw ToolFailure("The project has reached its version limit.") }
+            let next = latest + 1
+            let label = promptVersionLabel(next)
+            let data = Data("# \(label)\n\n\(prompt)".utf8)
+            return try stagedWrite(pages, data: data, mode: 0o600) { temporary in
+                guard linkat(pages, temporary, pages, label + ".md", 0) == 0 else {
+                    throw ToolFailure("Could not publish the prompt version. Try again.")
+                }
+                return result(next, created: true)
+            }
+        }
+    }
+
+    private func promptVersionLabel(_ version: Int) -> String {
+        String(format: "v%03lld", Int64(version))
+    }
+
+    private func latestPromptVersion(in directory: Int32) throws -> Int {
+        let descriptor = dup(directory)
+        guard descriptor >= 0 else { throw ToolFailure("Could not read the prompt versions.") }
+        guard let entries = fdopendir(descriptor) else {
+            close(descriptor)
+            throw ToolFailure("Could not list the prompt versions.")
+        }
+        defer { closedir(entries) }
+        var latest = 0
+        while let entry = readdir(entries) {
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { buffer in
+                String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if name.hasPrefix("v"), name.hasSuffix(".md"),
+               let version = Int(name.dropFirst().dropLast(3)), version > latest,
+               name == promptVersionLabel(version) + ".md" { latest = version }
+        }
+        return latest
+    }
+
     func replace(path: String, expectedRevision: String, old: String, new: String) throws -> [String: Any] {
         guard canWrite else { throw ToolFailure("Write access requires --write.") }
         guard !old.isEmpty else { throw ToolFailure("old_text must be nonempty and occur exactly once.") }

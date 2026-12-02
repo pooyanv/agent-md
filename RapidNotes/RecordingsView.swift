@@ -32,7 +32,13 @@ struct RecordingsView: View {
                 if desk.capturing || desk.busy {
                     Text("Finish the recording to open the player.")
                 } else if let session = desk.session {
-                    Text(session.date.formatted()).font(.title2)
+                    HStack {
+                        Text(session.date.formatted()).font(.title2)
+                        Spacer()
+                        Button(role: .destructive) { desk.recordingToTrash = session } label: {
+                            Label("Delete recording…", systemImage: "trash")
+                        }
+                    }
                     HStack {
                         Button(action:desk.transport) { Image(systemName:desk.playing ? "pause.fill" : "play.fill") }
                             .accessibilityLabel(desk.playing ? "Pause" : "Play")
@@ -83,6 +89,14 @@ struct RecordingsView: View {
             Button("Delete",role:.destructive) { desk.deleteMark(mark) }
             Button("Cancel",role:.cancel) {}
         } message: { mark in Text(clock(mark.at) + "  " + mark.text) }
+        .confirmationDialog("Move this recording to Trash?", isPresented: Binding(
+            get: { desk.recordingToTrash != nil }, set: { if !$0 { desk.recordingToTrash = nil } }),
+            titleVisibility: .visible, presenting: desk.recordingToTrash) { recording in
+            Button("Move to Trash", role: .destructive) { desk.trashRecording(recording) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The audio and its timestamped notes will move to Trash.")
+        }
         .background(theme >= 9 ? color(RapidTheme.backgrounds[theme]) : .clear)
         .tint(theme >= 9 ? color(RapidTheme.accents[theme]) : nil)
         .preferredColorScheme(RapidTheme.scheme(theme))

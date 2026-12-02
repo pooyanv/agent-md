@@ -51,6 +51,11 @@ cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-edi
 cp -R "$ROOT_DIR/Assets/icons" "$APP_DIR/Contents/Resources/icons"
 cp -R "$ROOT_DIR/Assets/AgentVault" "$APP_DIR/Contents/Resources/"
 cp -R "$ROOT_DIR/Assets/AgentPlugins" "$APP_DIR/Contents/Resources/"
+mkdir -p "$APP_DIR/Contents/Resources/AgentGuide"
+for guide in agent-vault.html agent-vault.css agent-vault.js; do
+  sed 's#\./assets/#../#g' "$ROOT_DIR/website/$guide" > "$APP_DIR/Contents/Resources/AgentGuide/$guide"
+done
+cp "$ROOT_DIR/Assets/AgentMD-icon.png" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/MenuBarItems.plist" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/preview-state.js" "$ROOT_DIR/Assets/canvas-editor.js" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/export-read-view.js" "$APP_DIR/Contents/Resources/"
@@ -93,8 +98,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>2.3.29</string>
-    <key>CFBundleVersion</key><string>101</string>
+    <key>CFBundleShortVersionString</key><string>2.3.30</string>
+    <key>CFBundleVersion</key><string>102</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

@@ -53,6 +53,7 @@ final class Desk: ObservableObject {
     @Published var filename = ""
     @Published var nameError = ""
     @Published var removal: Mark?
+    @Published var recordingToTrash: Session?
     @Published var vault: URL?
     @Published var files: [URL] = []
     static let tabLimit = 3
@@ -114,7 +115,7 @@ final class Desk: ObservableObject {
     func setVault(_ url: URL) {
         guard !capturing, !busy, save(), commitDraft() else { return }
         clearAudio()
-        naming = false; removal = nil
+        naming = false; removal = nil; recordingToTrash = nil
         vault = url
         activeTabID = nil
         tabs = [NoteTab()]
@@ -426,6 +427,27 @@ final class Desk: ObservableObject {
     }
     func clearAudio() {
         players.forEach { $0.stop() }; players = []; playing = false; session = nil; elapsed = 0
+    }
+    func trashRecording(_ recording: Session) {
+        guard !capturing, !busy, sessions.contains(where: { $0.id == recording.id }), let root else { return }
+        let directory = root.appendingPathComponent(recording.id.uuidString, isDirectory: true)
+        do {
+            let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+            for url in [root, directory] {
+                let info = try url.resourceValues(forKeys: keys)
+                guard info.isDirectory == true, info.isSymbolicLink != true else {
+                    throw failureMessage("The recording folder could not be verified.")
+                }
+            }
+            try fm.trashItem(at: directory, resultingItemURL: nil)
+            sessions.removeAll { $0.id == recording.id }
+            if session?.id == recording.id {
+                removal = nil
+                cancelDraft()
+                clearAudio()
+                if let next = sessions.first { load(next) }
+            }
+        } catch { report(error) }
     }
     func load(_ s: Session) {
         guard !busy, !capturing, commitDraft() else { return }

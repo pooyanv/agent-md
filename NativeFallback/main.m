@@ -272,6 +272,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,copy) NSSet<NSString *> *exportPageFolders;
 @property(nonatomic,strong) NSPanel *aboutPanel;
 @property(nonatomic,strong) NSPanel *mcpGuidePanel;
+@property(nonatomic,strong) WKWebView *mcpGuideWeb;
 @property(nonatomic,strong) AgentVaultSearch *vaultSearch;
 @property(nonatomic,strong) WKWebView *exportPreview;
 @property(nonatomic,strong) NSURL *exportRoot;
@@ -360,7 +361,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 - (void)runAppCommand:(NSString *)command {
     [NSApp activateIgnoringOtherApps:YES];
-    if ([command isEqualToString:@"open"]) [self.window makeKeyAndOrderFront:nil];
+    if ([command isEqualToString:@"open"]) [self openMDPad:nil];
     else if ([command isEqualToString:@"settings"]) [self showWorkspaceSettings:nil];
     else if ([command isEqualToString:@"json"]) [self showJSONTable:nil];
     else if ([command isEqualToString:@"canvas"]) [self showPureCanvas:nil];
@@ -368,8 +369,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     else if ([command isEqualToString:@"mcp"]) [self showMCPSetup:nil];
     else if ([command isEqualToString:@"about"]) [self showAboutAgentMD:nil];
 }
+- (void)openMDPad:(id)sender {
+    [self.window makeKeyAndOrderFront:nil];
+    [self revealOpenVaultFile];
+}
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
     [self syncWorkspaceSettings];
+    if (self.vaultURL) [self reloadVault];
 }
 - (void)openDocumentURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {
@@ -857,7 +863,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self refreshPagePath];
 }
 
-- (void)selectVaultFileAtURL:(NSURL *)url {
+- (BOOL)selectVaultFileAtURL:(NSURL *)url {
+    BOOL wasSelecting = self.selectingVaultItem;
     self.selectingVaultItem = YES;
     NSArray<AgentVaultItem *> *trail = [self vaultTrailForURL:url includeHiddenSidebarItems:NO];
     NSString *targetPath = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;
@@ -867,9 +874,17 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }
     BOOL matched = [leaf.url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath isEqualToString:targetPath];
     NSInteger row = matched ? [self.vaultOutline rowForItem:leaf] : -1;
-    if (row >= 0) [self.vaultOutline selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
+    if (row >= 0) {
+        [self.vaultOutline selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
+        [self.vaultOutline scrollRowToVisible:row];
+    }
     else [self.vaultOutline deselectAll:nil];
-    self.selectingVaultItem = NO;
+    self.selectingVaultItem = wasSelecting;
+    return row >= 0;
+}
+
+- (void)revealOpenVaultFile {
+    if (![self selectVaultFileAtURL:self.fileURL] && [self isURLInVault:self.fileURL]) [self reloadVault];
 }
 
 - (void)showOpenMenu:(NSButton *)button {
@@ -1031,7 +1046,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         row = [AgentPageRow new];
         row.identifier = @"AgentPageRow";
     }
-    row.pageSelectionColor = self.modernNavigation ? self.pageSelectionColor : nil;
+    row.pageSelectionColor = self.pageSelectionColor;
     return row;
 }
 - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTableColumn *)tableColumn item:(id)item {
@@ -1462,6 +1477,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [menu addItem:view]; [menu setSubmenu:viewMenu forItem:view];
     NSMenuItem *tools = [[NSMenuItem alloc] initWithTitle:@"Tools" action:nil keyEquivalent:@""];
     NSMenu *toolsMenu = [[NSMenu alloc] initWithTitle:@"Tools"];
+    [toolsMenu addItemWithTitle:@"MD Pad" action:@selector(openMDPad:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Recordings…" action:@selector(openRecordings:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Rapid Notes…" action:@selector(openRapidNotes:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"JSON to Table…" action:@selector(showJSONTable:) keyEquivalent:@""].target = self;
@@ -1700,6 +1716,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (void)applyTheme {
+    [self syncMCPGuideTheme];
     BOOL evening = self.themeMode == 2;
     BOOL un8 = self.themeMode >= AgentThemeUn8Light;
     BOOL un8Dark = self.themeMode == AgentThemeUn8Dark;
@@ -1776,7 +1793,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self.navigationSelector setNeedsDisplay:YES];
     self.pagePathState = nil;
     [self refreshPagePath];
-    if (self.modernNavigation) [self reloadVault];
+    [self reloadVault];
     self.editor.backgroundColor = surface;
     self.editor.textColor = body;
     self.fileLabel.textColor = title;
@@ -1956,6 +1973,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (webView == self.mcpGuideWeb) { [self syncMCPGuideTheme]; return; }
     if (webView == self.exportPreview) { [self captureExportPreview]; return; }
     if (!self.previewState) return;
     NSData *data = [NSJSONSerialization dataWithJSONObject:self.previewState options:0 error:nil];
@@ -2099,14 +2117,14 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }
     BOOL sameDocument = [self.fileURL.standardizedURL isEqual:url.standardizedURL];
     if (sameDocument && ![self.editor.string isEqualToString:self.lastSavedText]) {
-        [self selectVaultFileAtURL:url];
+        [self revealOpenVaultFile];
         return YES;
     }
     NSError *error = nil;
     NSString *contents = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error];
     if (!contents) { [self showError:error.localizedDescription ?: @"Could not open the document."]; return NO; }
     if (sameDocument && [contents isEqualToString:self.lastSavedText]) {
-        [self selectVaultFileAtURL:url];
+        [self revealOpenVaultFile];
         return YES;
     }
     if (!skipConfirmation && ![self prepareForDocumentSwitch]) return NO;
@@ -2119,7 +2137,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self trackDocumentTab:url replacing:nil];
     [self applyDocumentDirection];
     [self updateStatus:@"Ready"]; [self updatePreview];
-    [self selectVaultFileAtURL:url];
+    [self revealOpenVaultFile];
     [self.window makeFirstResponder:self.mode == 0 ? self.editor : self.preview];
     return YES;
 }
@@ -2196,7 +2214,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.fileURL = url; self.lastSavedText = self.editor.string; self.window.title = url.lastPathComponent; [self updateStatus:@"Saved"];
     if (!sameFile) [self trackDocumentTab:url replacing:nil];
     if (wasFeature != [self isFeatureDocument]) [self updatePreview];
-    if (!sameFile && [self isURLInVault:url]) [self reloadVault];
+    if (!sameFile) [self revealOpenVaultFile];
     return YES;
 }
 

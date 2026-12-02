@@ -9,6 +9,11 @@ cp "$PROJECT_DIR/Assets/export-read-view.js" "$TEST_APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Assets/vendor" "$TEST_APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Assets/AgentVault" "$TEST_APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Assets/AgentPlugins" "$TEST_APP/Contents/Resources/"
+mkdir -p "$TEST_APP/Contents/Resources/AgentGuide"
+for guide in agent-vault.html agent-vault.css agent-vault.js; do
+  sed 's#\./assets/#../#g' "$PROJECT_DIR/website/$guide" > "$TEST_APP/Contents/Resources/AgentGuide/$guide"
+done
+cp "$PROJECT_DIR/Assets/AgentMD-icon.png" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/MenuBarItems.plist" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/canvas-geometry.js" "$PROJECT_DIR/Assets/canvas-shapes.js" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/canvas-navigation.js" "$TEST_APP/Contents/Resources/"

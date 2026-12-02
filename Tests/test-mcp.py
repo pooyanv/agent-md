@@ -183,5 +183,33 @@ def main(server):
         print("PASS: Agent Vault grants are independent, revocable in live sessions, and renewed with fresh tokens")
 
 
+    with tempfile.TemporaryDirectory() as temp:
+        vault = Path(temp)
+        with Client(server, vault, writable=True) as client:
+            assert "save_prompt_version" in client.tools()
+            project = "Support Assistant.md"
+            body = "# Support Assistant\n\nGuide new users."
+            client.result("create_document", path=project, content=body)
+            first = client.result("save_prompt_version", project_path=project, prompt="Ask one question.\n")
+            assert first == {"project_path": project, "path": "Support Assistant.subpages/v001.md",
+                             "version": "v001", "created": True}
+            same = client.result("save_prompt_version", project_path=project, prompt="Ask one question.\n")
+            assert same["path"] == first["path"] and not same["created"]
+            with Client(server, vault, writable=True) as second:
+                updated = second.result("save_prompt_version", project_path=project, prompt="Wait for the reply.\n")
+                assert updated["version"] == "v002" and updated["created"]
+            assert (vault / first["path"]).read_text() == "# v001\n\nAsk one question.\n"
+            assert (vault / project).read_text() == body
+            assert client.call("save_prompt_version", project_path=project, prompt="  ")["result"]["isError"]
+            assert client.call("save_prompt_version", project_path="../Outside.md", prompt="Test")["result"]["isError"]
+            client.result("create_document", path="Unsafe.md", content="# Test")
+            (vault / "Unsafe.subpages").symlink_to(vault)
+            assert client.call("save_prompt_version", project_path="Unsafe.md", prompt="Test")["result"]["isError"]
+            client.result("create_document", path="Existing.md", content="# Project\n[A](Old%20name.subpages/A.md)")
+            result = client.result("save_prompt_version", project_path="Existing.md", prompt="Test")
+            assert result["path"] == "Old name.subpages/v001.md"
+        print("PASS: prompt versions are numbered project subpages with exact text, safe retries, and vault boundaries")
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]).resolve())

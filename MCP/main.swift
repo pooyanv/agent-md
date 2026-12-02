@@ -22,7 +22,7 @@ struct Tool {
          "inputSchema": ["type": "object", "properties": properties, "required": required,
                          "additionalProperties": false],
          "annotations": ["readOnlyHint": !writes, "destructiveHint": name == "replace_text",
-                         "idempotentHint": true, "openWorldHint": false]]
+                         "idempotentHint": name != "save_prompt_version", "openWorldHint": false]]
     }
 
     func call(_ arguments: Object) throws -> Object {
@@ -80,6 +80,12 @@ func makeTools(vault: Vault) -> [Tool] {
         }
     ]
     if vault.canWrite {
+        tools.append(Tool(name: "save_prompt_version",
+            description: "Save the full updated prompt as the next numbered subpage of an existing Markdown project. Identical retries reuse the latest version.",
+            properties: ["project_path": path, "prompt": string("The complete prompt text, with its original formatting.")],
+            required: ["project_path", "prompt"], writes: true) { args in
+                try vault.savePromptVersion(project: args["project_path"] as? String ?? "", prompt: args["prompt"] as? String ?? "")
+        })
         tools.append(Tool(name: "create_document", description: "Create a new document in an existing vault folder without overwriting any file.",
                           properties: ["path": path, "content": string("Complete UTF-8 document source.")],
                           required: ["path", "content"], writes: true) { args in
@@ -203,7 +209,7 @@ do {
     }
     let vault = try Vault(path: arguments[1], canWrite: canWrite, agentAccess: options.last)
     try vault.requireAccess()
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.29"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.30"
     let server = Server(vault: vault, version: version)
     while let line = readLine() {
         try autoreleasepool { try server.receive(line) }

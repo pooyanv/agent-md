@@ -211,27 +211,43 @@ int main(void) {
         check([[app aboutAgentMDText].string containsString:@"Set up MCP"] && [[app aboutAgentMDText].string containsString:@"Export the themed Read view"], @"About lists MCP setup and features");
         [app showMCPSetup:nil];
         NSStackView *mcpGuide = (NSStackView *)app.mcpGuidePanel.contentView.subviews.firstObject;
-        NSScrollView *mcpInstructions = (NSScrollView *)mcpGuide.arrangedSubviews[2];
-        NSTextView *mcpText = (NSTextView *)mcpInstructions.documentView;
-        check(app.mcpGuidePanel.visible && app.mcpGuidePanel.attachedSheet == nil && !mcpText.editable,
-              @"MCP Setup opens the instructions before a setup action");
-        for (NSString *heading in @[@"Edit a Markdown file", @"Build a second brain", @"skills, frameworks, and templates",
-                                   @"Track versions of a prompt", @"Hand off work between agents"]) {
-            check([mcpText.string containsString:heading] && [[app aboutAgentMDText].string containsString:heading],
-                  [@"MCP Setup and About explain " stringByAppendingString:heading]);
+        WKWebView *guideWeb = app.mcpGuideWeb;
+        for (NSUInteger i = 0; i < 80; i++) {
+            pump(.05);
+            if ([js(guideWeb, @"document.documentElement.dataset.embedded === 'true'") boolValue]) break;
         }
+        check(app.mcpGuidePanel.visible && app.mcpGuidePanel.attachedSheet == nil &&
+              [js(guideWeb, @"document.documentElement.dataset.embedded === 'true' && document.querySelectorAll('.workflow-card').length === 5 && !!document.querySelector('#setup')") boolValue],
+              @"MCP Setup opens the embedded landing page and tutorial before taking a setup action");
+        check([js(guideWeb, @"document.querySelector('[data-demo=version]').click(); document.querySelector('[data-demo-page] h2').textContent === 'v003' && document.querySelector('[data-demo=version]').getAttribute('aria-pressed') === 'true'") boolValue],
+              @"Preview files can be selected in the embedded vault");
+        check([js(guideWeb, @"document.querySelector('.demo-link').click(); document.querySelector('dialog').open && document.querySelector('dialog h3').textContent === 'Version a prompt'") boolValue],
+              @"A preview file opens the related use case");
+        js(guideWeb, @"document.querySelector('dialog').close()");
+        check([[app aboutAgentMDText].string containsString:@"/agentmd-version"], @"About explains prompt version shortcuts");
         NSStackView *mcpActions = (NSStackView *)mcpGuide.arrangedSubviews.lastObject;
         check(((NSButton *)mcpActions.arrangedSubviews[0]).action == @selector(chooseMCPVault:) &&
               ((NSButton *)mcpActions.arrangedSubviews[1]).action == @selector(installAgentPlugin:) &&
               ((NSButton *)mcpActions.arrangedSubviews[2]).action == @selector(copyAgentPluginSkill:),
               @"Guide links to connection setup, plugin install, and copyable skills");
         [app.mcpGuidePanel orderOut:nil];
-        for (NSString *name in @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff"]) {
+        for (NSString *name in @[@"agent-md-setup", @"agent-md-vault", @"agent-md-handoff", @"agentmd-version"]) {
             check([[app agentPluginSkill:name] containsString:[@"name: " stringByAppendingString:name]],
                   [@"Bundled skill is available to copy: " stringByAppendingString:name]);
         }
         check([[app agentPluginArgumentsForClient:0] lastObject] && [[app agentPluginArgumentsForClient:1] lastObject] &&
               [app agentPluginArgumentsForClient:2].count == 0, @"Plugin install supports Codex and Claude Code");
+
+        NSMenuItem *mdPad = [[NSApp.mainMenu itemWithTitle:@"Tools"].submenu itemWithTitle:@"MD Pad"];
+        check(mdPad.action == @selector(openMDPad:), @"MD Pad opens the document workspace from Tools");
+        NSURL *newCanvasFolder = [vault URLByAppendingPathComponent:@"New canvas folder" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:newCanvasFolder withIntermediateDirectories:YES attributes:nil error:nil];
+        NSURL *newCanvas = [newCanvasFolder URLByAppendingPathComponent:@"New canvas.mmd"];
+        [@"flowchart LR\n  A --> B\n" writeToURL:newCanvas atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        check([app openURL:newCanvas skipConfirmation:YES] &&
+              [[(AgentVaultItem *)[app.vaultOutline itemAtRow:app.vaultOutline.selectedRow] url].URLByResolvingSymlinksInPath.path
+               isEqualToString:newCanvas.URLByResolvingSymlinksInPath.path],
+              @"A canvas created after the vault loaded is revealed and selected when opened");
 
         NSURL *backup = [fixture URLByAppendingPathComponent:@"Notion Backup" isDirectory:YES];
         NSURL *exportRoot = [backup URLByAppendingPathComponent:@"Workspace backup/Workspace export/Export-11111111-2222-3333-4444-555555555555" isDirectory:YES];
