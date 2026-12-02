@@ -427,6 +427,25 @@ int main(void) {
               [app.editor.string containsString:@"0123theme-proof"], @"A theme change keeps pending fenced code edits");
         [app.themePopup selectItemAtIndex:0]; [app changeTheme:app.themePopup]; pump(.25); waitForPreview(app);
 
+        NSURL *bidiFixture = [fixture URLByAppendingPathComponent:@"Persian table.md"];
+        [@"| Name | Details |\n| --- | --- |\n|  |  |\n\n```text\nfirst\n```"
+            writeToURL:bidiFixture atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSInteger previousDirection = app.directionMode;
+        app.directionMode = 2;
+        [app openURL:bidiFixture]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{const cell=document.querySelector('.table-grid td');document.body.focus();getSelection().collapse(cell,0);return document.body.dir==='ltr'&&getComputedStyle(cell).unicodeBidi==='plaintext'&&document.execCommand('insertText',false,'سلام دنیا');})()") boolValue],
+              @"An empty Markdown table cell accepts Persian in LTR mode");
+        pump(.25);
+        check([app.editor.string containsString:@"| سلام دنیا |"], @"Persian text is saved in the selected table cell");
+        [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"document.querySelector('.table-grid td').textContent==='سلام دنیا' && document.body.dir==='ltr'") boolValue],
+              @"Persian text round-trips with the page still set to LTR");
+        check([js(app.preview, @"(()=>{const card=document.querySelector('.code-wrap');const code=card.querySelector('pre');code.focus();getSelection().collapse(code.firstChild,code.firstChild.length);const wrap=card.querySelector('.code-wrap-toggle');wrap.click();return card.contentEditable==='false'&&code.isContentEditable&&document.execCommand('insertText',false,'\\nsecond\\nthird')&&card.querySelectorAll('pre').length===1&&card.childNodes.length===[...card.children].length;})()") boolValue],
+              @"Wrapped code edits stay inside one source field");
+        pump(.25);
+        check([app.editor.string containsString:@"first\nsecond\nthird"], @"Multiline edits stay in the Markdown code fence");
+        app.directionMode = previousDirection;
+
         NSURL *jsonFixture = [fixture URLByAppendingPathComponent:@"Linked JSON.md"];
         NSString *longValue = [@"x" stringByPaddingToLength:4100 withString:@"x" startingAtIndex:0];
         NSString *prefixJSON = @"# Linked fixture\n\n```json\n{\"small\": true}\n```\n\n```json\n";
@@ -916,6 +935,13 @@ int main(void) {
               [app.projectBoardPayload[@"columns"] containsObject:@"Ready for review"], @"Custom columns persist in the project vault");
         NSDictionary *taskRecord = [[app.projectBoardPayload[@"tasks"] filteredArrayUsingPredicate:
             [NSPredicate predicateWithFormat:@"path == %@", @"Tasks/T-001.md"]] firstObject];
+        NSArray *oldOrder = [app projectBoardColumns:app.projectBoardVault];
+        NSArray *newOrder = @[@"Done", @"Ready", @"Ready for review", @"In progress", @"Blocked"];
+        NSDictionary *newOrderRequest = @{@"vault":app.projectBoardVault.path, @"previous":oldOrder, @"order":newOrder};
+        check([app reorderProjectBoardColumns:newOrderRequest vault:app.projectBoardVault] == nil &&
+              [[app projectBoardColumns:app.projectBoardVault] isEqual:newOrder], @"Column order persists per vault, including default columns");
+        check([app reorderProjectBoardColumns:newOrderRequest vault:app.projectBoardVault] != nil,
+              @"A stale board order cannot overwrite the saved order");
         check([app saveProjectBoardTask:@{@"vault":app.projectBoardVault.path, @"path":taskRecord[@"path"],
             @"revision":taskRecord[@"revision"], @"title":taskRecord[@"title"], @"status":@"Ready for review",
             @"owner":@"Pooyan", @"labels":@"Release, Review", @"comment":@"Checks passed."} vault:app.projectBoardVault] == nil,

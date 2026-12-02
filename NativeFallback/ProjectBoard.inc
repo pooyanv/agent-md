@@ -26,12 +26,26 @@
     [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
     [file getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     if (!regular.boolValue || link.boolValue || size.unsignedLongLongValue > 1024 * 1024) return defaults;
-    NSMutableOrderedSet *columns = [NSMutableOrderedSet orderedSetWithArray:defaults];
     NSString *text = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+    BOOL ordered = [text containsString:@"<!-- agentmd-column-order -->"];
+    NSMutableOrderedSet *columns = [NSMutableOrderedSet orderedSetWithArray:ordered ? @[] : defaults];
     for (NSString *line in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         if ([line hasPrefix:@"- "] && line.length > 2) [columns addObject:[line substringFromIndex:2]];
     }
+    [columns addObjectsFromArray:defaults];
     return columns.array;
+}
+
+- (NSString *)writeProjectBoardColumns:(NSArray<NSString *> *)columns vault:(NSURL *)vault {
+    NSURL *file = [vault URLByAppendingPathComponent:@"Board Columns.md"];
+    NSNumber *link, *directory;
+    [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
+    [file getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
+    if (link.boolValue || directory.boolValue) return @"Board Columns.md must be a regular Markdown file.";
+    NSMutableString *text = [NSMutableString stringWithString:@"# Board Columns\n\n<!-- agentmd-column-order -->\n\n"];
+    for (NSString *column in columns) [text appendFormat:@"- %@\n", column];
+    NSError *error = nil;
+    return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error] ? nil : error.localizedDescription;
 }
 
 - (NSString *)addProjectBoardColumn:(NSDictionary *)request vault:(NSURL *)vault {
@@ -45,15 +59,29 @@
         if (flock(lock, LOCK_EX | LOCK_NB) != 0) return @"An agent is saving a vault edit. Try again.";
         NSArray *columns = [self projectBoardColumns:vault];
         if ([columns containsObject:name]) return @"That column already exists.";
-        NSURL *file = [vault URLByAppendingPathComponent:@"Board Columns.md"];
-        NSNumber *link, *directory;
-        [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
-        [file getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
-        if (link.boolValue || directory.boolValue) return @"Board Columns.md must be a regular Markdown file.";
-        NSMutableString *text = [NSMutableString stringWithString:@"# Board Columns\n\n"];
-        for (NSString *column in [columns arrayByAddingObject:name]) [text appendFormat:@"- %@\n", column];
-        NSError *error = nil;
-        return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error] ? nil : error.localizedDescription;
+        return [self writeProjectBoardColumns:[columns arrayByAddingObject:name] vault:vault];
+    } @finally { close(lock); }
+}
+
+- (NSString *)reorderProjectBoardColumns:(NSDictionary *)request vault:(NSURL *)vault {
+    NSArray *previous = request[@"previous"];
+    NSArray *order = request[@"order"];
+    if (!vault || ![request[@"vault"] isEqual:vault.path] ||
+        ![previous isKindOfClass:NSArray.class] || ![order isKindOfClass:NSArray.class]) return @"Choose a board first.";
+    int lock = open(vault.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (lock < 0) return @"Could not open the vault.";
+    @try {
+        if (flock(lock, LOCK_EX | LOCK_NB) != 0) return @"An agent is saving a vault edit. Try again.";
+        NSDictionary *board = [self projectBoardPayload];
+        NSArray *stored = board[@"columns"];
+        NSMutableOrderedSet *current = [NSMutableOrderedSet orderedSetWithArray:stored];
+        for (NSDictionary *task in board[@"tasks"]) {
+            NSString *status = task[@"status"];
+            if (status.length && (![status isEqualToString:@"Ready for handoff"] || [stored containsObject:status])) [current addObject:status];
+        }
+        if (![current.array isEqual:previous] || order.count != current.count ||
+            ![[NSSet setWithArray:order] isEqualToSet:current.set]) return @"The board changed. Refresh and try again.";
+        return [self writeProjectBoardColumns:order vault:vault];
     } @finally { close(lock); }
 }
 
@@ -307,6 +335,10 @@
     }
     if ([request[@"action"] isEqual:@"column"]) {
         [self finishProjectBoardAction:[self addProjectBoardColumn:request vault:self.projectBoardVault]];
+        return;
+    }
+    if ([request[@"action"] isEqual:@"reorder"]) {
+        [self finishProjectBoardAction:[self reorderProjectBoardColumns:request vault:self.projectBoardVault]];
         return;
     }
     if ([request[@"action"] isEqual:@"switch"]) {

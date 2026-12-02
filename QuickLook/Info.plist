@@ -8,8 +8,8 @@
 <key>CFBundleExecutable</key><string>AgentMDQuickLook</string>
 <key>CFBundleName</key><string>Agent MD Preview</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>2.3.35</string>
-<key>CFBundleVersion</key><string>107</string>
+<key>CFBundleShortVersionString</key><string>2.3.36</string>
+<key>CFBundleVersion</key><string>108</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSExtension</key><dict>
 <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>

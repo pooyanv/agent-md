@@ -34,6 +34,11 @@ h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-
 .lane[data-status="Blocked"]{--lane-accent:light-dark(#9a492d,#f6a988)}
 .lane[data-status="Done"]{--lane-accent:light-dark(#277151,#89cfa7)}
 .lane[data-drop]{outline:2px solid var(--accent)}
+.lane[data-column-drop="before"]{box-shadow:-3px 0 var(--accent)}
+.lane[data-column-drop="after"]{box-shadow:3px 0 var(--accent)}
+.column-grip{flex:none;padding:0 3px;border:0;border-radius:4px;background:transparent;color:var(--muted);font:16px/1 system-ui;cursor:grab}
+.column-grip:hover,.column-grip:active{color:var(--accent)}
+.column-grip:active{cursor:grabbing}
 .lane-title{display:flex;align-items:center;gap:8px;padding:1px 2px 8px}.lane-title h3{display:inline-flex;align-items:center;gap:5px;color:var(--lane-accent);background:color-mix(in srgb,var(--paper) 86%,var(--lane-accent));border-radius:6px;padding:2px 7px;font-size:12px}.lane-title h3::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.count{color:var(--muted);font:11px ui-monospace,monospace}.lane-body{display:grid;gap:6px}
 .task{width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:9px 10px;overflow-wrap:anywhere}.task:hover{border-color:var(--accent)}.task strong{display:block;margin:2px 0 4px}.meta{font-size:11px;color:var(--muted)}.id{color:var(--accent);font:11px ui-monospace,monospace}
 .new-lane{margin-top:7px;width:100%;text-align:left;background:transparent;color:var(--lane-accent);border:1px dashed var(--line);border-radius:6px;padding:6px 9px}.new-lane:hover{background:var(--paper)}
@@ -137,10 +142,24 @@ let data = bridge ? {name:"Agent Vault", tasks:[], reports:[]} : {
 };
 const labelFilter = find("label-filter");
 const defaults = ["Ready","In progress","Blocked","Done"];
-let active, editVault, dragged, pending = false;
+let active, editVault, dragged, draggedColumn, pending = false;
 function boardColumns() {
   const columns = data.columns || defaults;
   return [...new Set([...columns,...data.tasks.map(task=>task.status).filter(status=>status!=="Ready for handoff" || columns.includes(status))])];
+}
+function moveColumn(from, target, after) {
+  if (from === target) return;
+  const previous = boardColumns();
+  if (!previous.includes(from) || !previous.includes(target)) return;
+  const order = previous.filter(stage=>stage!==from);
+  order.splice(order.indexOf(target) + Number(after),0,from);
+  if (order.every((stage,index)=>stage===previous[index])) return;
+  if (bridge) submitNative({action:"reorder",vault:data.vault,previous,order});
+  else { data.columns = order; render(); }
+}
+function clearColumnDrop() {
+  draggedColumn = null;
+  document.querySelectorAll("[data-column-drop]").forEach(lane=>delete lane.dataset.columnDrop);
 }
 function submitNative(request) {
   if (pending) return;
@@ -235,10 +254,34 @@ function render() {
   find("progress").max = total || 1;
   find("progress").value = done;
   const visible = data.tasks.filter(task=>(!owner.value || task.owner===owner.value) && (!labelFilter.value || task.labels?.includes(labelFilter.value)));
-  const lanes = boardColumns().map((stage)=>{
+  const columns = boardColumns();
+  const lanes = columns.map((stage, index)=>{
     const lane = element("section", "", "lane");
-    const tasks = visible.filter((task)=>task.status===stage || (stage==="Ready" && task.status==="Ready for handoff" && !boardColumns().includes("Ready for handoff")));
+    const tasks = visible.filter((task)=>task.status===stage || (stage==="Ready" && task.status==="Ready for handoff" && !columns.includes("Ready for handoff")));
     const heading = element("div", "", "lane-title");
+    if (ready()) {
+      const grip = element("button","⠿","column-grip");
+      grip.type = "button";
+      grip.draggable = true;
+      grip.title = "Drag to reorder";
+      grip.setAttribute("aria-label","Reorder " + stage + " column");
+      grip.setAttribute("aria-keyshortcuts","Alt+ArrowLeft Alt+ArrowRight");
+      grip.ondragstart = event => {
+        dragged = null;
+        draggedColumn = stage;
+        event.dataTransfer.setData("text/plain",stage);
+        event.dataTransfer.effectAllowed = "move";
+      };
+      grip.ondragend = clearColumnDrop;
+      grip.onkeydown = event => {
+        if (!event.altKey || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        const after = event.key === "ArrowRight";
+        const target = columns[index + (after ? 1 : -1)];
+        if (target) moveColumn(stage,target,after);
+      };
+      heading.append(grip);
+    }
     heading.append(element("h3",stage),element("span",String(tasks.length),"count"));
     const body = element("div","","lane-body");
     if (!tasks.length) body.append(element("p","No tasks","empty"));
@@ -254,6 +297,7 @@ function render() {
       row.onclick = () => editTask(task,task.status);
       row.draggable = true;
       row.ondragstart = (event) => {
+        clearColumnDrop();
         dragged = task;
         event.dataTransfer.setData("text/plain",task.id);
         event.dataTransfer.effectAllowed = "move";
@@ -262,11 +306,33 @@ function render() {
       body.append(row);
     }
     lane.dataset.status = stage;
-    lane.ondragover = (event) => { if (dragged) { event.preventDefault(); lane.dataset.drop = ""; } };
-    lane.ondragleave = (event) => { if (!lane.contains(event.relatedTarget)) delete lane.dataset.drop; };
-    lane.ondrop = (event) => {
+    const afterMiddle = event => {
+      const frame = lane.getBoundingClientRect();
+      return event.clientX > frame.left + frame.width / 2;
+    };
+    lane.ondragover = event => {
+      if (draggedColumn && draggedColumn !== stage) {
+        event.preventDefault();
+        lane.dataset.columnDrop = afterMiddle(event) ? "after" : "before";
+      } else if (dragged) {
+        event.preventDefault();
+        lane.dataset.drop = "";
+      }
+    };
+    lane.ondragleave = event => {
+      if (lane.contains(event.relatedTarget)) return;
+      delete lane.dataset.drop;
+      delete lane.dataset.columnDrop;
+    };
+    lane.ondrop = event => {
       event.preventDefault();
       delete lane.dataset.drop;
+      if (draggedColumn) {
+        const from = draggedColumn;
+        clearColumnDrop();
+        moveColumn(from,stage,afterMiddle(event));
+        return;
+      }
       if (dragged && dragged.status !== stage) {
         if (bridge) submitNative({action:"save",vault:data.vault,path:dragged.path,revision:dragged.revision,
           title:dragged.title,owner:dragged.owner,status:stage});

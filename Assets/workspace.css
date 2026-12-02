@@ -278,7 +278,6 @@ body.notion-light:not(.dark):not(.evening) blockquote::before { display: none; }
 body.notion-light:not(.dark):not(.evening) .notion-table th,
 body.notion-light:not(.dark):not(.evening) th { background: #f5f5f0; color: #373632; }
 body.notion-light:not(.dark):not(.evening) :is(td,th,.notion-table table) { border-color: #e6e5df; }
-body.notion-light:not(.dark):not(.evening) .task-list input[type=checkbox]:checked { background: #28678c; border-color: #28678c; }
 
 /* Heading weight is independent of the size of each heading level. */
 body:not(.macos):not(.notion-light) :is(h1,h2,h3,h4,h5,h6) {
@@ -366,7 +365,7 @@ body .code-wrap::before {
   direction: ltr;
   user-select: none;
 }
-body .code-wrap pre[class] {
+body .code-wrap > pre {
   grid-area: 2 / 1 / 3 / -1;
   min-width: 0;
   padding: 13px 14px;
@@ -499,7 +498,7 @@ body.evening .code-wrap::before {
     var(--code-header);
 }
 body.evening .code-wrap .code-language-menu { margin-inline-start: 52px; max-width: calc(100% - 60px); }
-body.evening .code-wrap pre[class] { border-radius: 0 0 17px 17px; }
+body.evening .code-wrap > pre { border-radius: 0 0 17px 17px; }
 body.macos .code-wrap[data-code-language] {
   --code-surface: #181818;
   --code-border: #353535;
@@ -632,13 +631,13 @@ a[data-phosphor="duotone"]::before{font-family:Phosphor-Duotone;opacity:.2}
 a[data-phosphor="duotone"]::after{content:attr(data-icon-second);font-family:Phosphor-Duotone;color:var(--ph-color);margin-inline-start:-1.35em;margin-inline-end:.35em}
 
 /* Keep the code surface and line numbers inside a single frame. */
-body .code-wrap:has(pre[class]) {
+body .code-wrap:has(> pre) {
   direction: ltr;
   text-align: left;
   background: var(--code-surface) !important;
   overflow: hidden;
 }
-body .code-wrap > pre[class] {
+body .code-wrap > pre {
   border-color: transparent !important;
   border-radius: 0 !important;
   outline: none;
@@ -830,22 +829,68 @@ body:not(.live-editor) .notion-table > :is(.add-row,.add-column) { display: none
   background: linear-gradient(90deg, transparent 40%, var(--table-accent) 40% 60%, transparent 60%);
 }
 
-body .task-list { list-style: none; padding-inline-start: 0; }
+body .task-list {
+  --task-accent: #00A693;
+  list-style: none;
+  padding-inline-start: 0;
+  margin-block: 0 1.15em;
+}
+body:is(.dark,.evening,.notion-light,.clean,.lavender,.paper,.un8) .task-list {
+  --task-accent: var(--table-accent);
+}
 body .task-list > li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  gap: .6em;
+  gap: .75em;
+  margin-block: .4em;
+  line-height: 1.5;
 }
 body .task-list .task-text { display: block; min-height: 1lh; }
-body .task-list input[type="checkbox"] { margin: .2em 0 0; }
+body .task-list input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.05em;
+  height: 1.05em;
+  margin: .22em 0 0;
+  border: 1px solid color-mix(in srgb, var(--table-ink) 45%, transparent);
+  border-radius: .24em;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+body .task-list input[type="checkbox"]:checked {
+  border-color: var(--task-accent);
+  background: var(--task-accent);
+  color: var(--table-body);
+}
+body .task-list input[type="checkbox"]:checked::after {
+  content: "";
+  border-style: solid;
+  border-width: 0 1.5px 1.5px 0;
+  width: .22em;
+  height: .44em;
+  transform: translateY(-.05em) rotate(45deg);
+}
+body .task-list input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--task-accent);
+  outline-offset: 2px;
+}
+body .task-list input[type="checkbox"]:disabled { cursor: default; }
+body .notion-table .table-grid :is(th,td) {
+  unicode-bidi: plaintext;
+  font-family: 'Inter Local', 'AzarMehr DS2', system-ui, sans-serif;
+}
 
-body .code-wrap:has(> .code-line-gutter) > pre[class] {
+body .code-wrap:has(> .code-line-gutter) > pre {
   padding-inline-start: calc(max(2, var(--line-digits, 1)) * 1ch + 26px);
   white-space: pre;
 }
-body.code-soft-wrap .code-wrap:not([data-wrap="off"]):has(> .code-line-gutter) > pre[class],
-body .code-wrap[data-wrap="on"]:has(> .code-line-gutter) > pre[class] {
+body.code-soft-wrap .code-wrap:not([data-wrap="off"]):has(> .code-line-gutter) > pre,
+body .code-wrap[data-wrap="on"]:has(> .code-line-gutter) > pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

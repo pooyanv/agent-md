@@ -277,6 +277,8 @@
   const installCodeControls = pre => {
     const card = pre.parentElement;
     if (card.querySelector(".code-line-gutter")) return;
+    card.contentEditable = "false";
+    if (editable()) pre.contentEditable = "plaintext-only";
     const gutter = document.createElement("div");
     gutter.className = "code-line-gutter";
     gutter.contentEditable = "false";
@@ -550,6 +552,11 @@
     const widths = tableWidths(node);
     if (widths.length && !node.querySelector("colgroup")) applyTableWidths(node, widths);
     if (!editable()) return;
+    for (const row of node.rows) {
+      for (const cell of row.cells) {
+        if (!cell.hasChildNodes()) cell.append(document.createElement("br"));
+      }
+    }
     const cells = [...(node.rows[0]?.cells || [])];
     for (const [index, cell] of cells.slice(0, -1).entries()) {
       if (cell.querySelector(".table-column-resize")) continue;
@@ -852,7 +859,7 @@
   };
   const mermaidMarkup = source => `<div class="mermaid-block" contenteditable="false"><pre class="mermaid-source">\n${escapeHTML(source)}\n</pre><div class="mermaid-diagram" aria-label="Mermaid diagram"></div></div>`;
   const pasteRendered = (plain, html, extension = "") => {
-    if (selectionElement()?.closest("pre, .gherkin-grid")) {
+    if (selectionElement()?.closest("pre, .gherkin-grid, .table-grid :is(td,th)")) {
       window.agentMDPastePlainText(plain);
       return;
     }
@@ -1009,7 +1016,7 @@
   const dismissSlashMenu = () => { slashMenu?.remove(); slashMenu = null; savedRange = null; };
   const placeCaret = (target, atStart = false) => {
     if (!target.childNodes.length) target.appendChild(document.createElement("br"));
-    document.body.focus({preventScroll:true});
+    (target.matches(".code-wrap pre") ? target : document.body).focus({preventScroll:true});
     const range = document.createRange();
     if (target.firstChild?.nodeName === "BR") range.setStart(target, 0);
     else {
@@ -1188,7 +1195,7 @@
   };
   const checkSlash = () => {
     if (!editable() || document.body.classList.contains("gherkin-preview") ||
-        selectionElement()?.closest("pre,code,.code-wrap")) return dismissSlashMenu();
+        selectionElement()?.closest("pre,code,.code-wrap,td,th")) return dismissSlashMenu();
     const range = selectionRange();
     if (!range) return dismissSlashMenu();
     const before = range.startContainer.nodeValue.slice(0, range.startOffset);
@@ -1216,7 +1223,7 @@
     const before = node.nodeValue.slice(0, offset);
     let container = node.parentElement?.closest("p,div,h1,h2,h3,h4,li,blockquote,pre");
     if (!container && node.parentElement === document.body) container = document.body;
-    if (!container || node.parentElement?.closest("pre,code,.mermaid-block,.diagram-editor,.inline-json-grid")) return;
+    if (!container || node.parentElement?.closest("pre,code,td,th,.mermaid-block,.diagram-editor,.inline-json-grid")) return;
     const entireBlock = container === document.body ? node.nodeValue === before : container.textContent === before;
 
     if (event.inputType === "insertText" && (event.data === "`" || event.data === "*")) {
@@ -1390,7 +1397,7 @@
           header.scope = "row";
           header.textContent = `Row ${tableNode.rows.length - 1}`;
           row.append(header);
-        } else row.insertCell();
+        } else row.insertCell().append(document.createElement("br"));
       }
     } else {
       const widths = tableWidths(tableNode);
@@ -1403,6 +1410,7 @@
           cell.scope = "col";
           cell.textContent = `Column ${columnNumber}`;
         }
+        if (!heading) cell.append(document.createElement("br"));
         row.appendChild(cell);
       });
       if (widths.length) {
