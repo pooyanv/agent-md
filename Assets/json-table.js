@@ -73,7 +73,7 @@
   const nestedTable = value => nonempty(value) && (!Array.isArray(value) || value.some(compound));
   function addValue(row, value, change, editor, pending, path) {
     const text = value === undefined ? "—" : nestedTable(value) ? "" :
-      Array.isArray(value) ? (value.length ? value.map(item => JSON.stringify(item)).join(", ") : "[]") :
+      Array.isArray(value) ? (value.length ? value.map(String).join(", ") : "[]") :
       record(value) ? "{}" : String(value);
     const cell = addCell(row, "td", text);
     cell.dataset.kind = value === undefined ? "missing" : typeof value;
