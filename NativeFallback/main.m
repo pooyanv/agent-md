@@ -177,6 +177,12 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,assign) NSUInteger readRequest, readOffset, readPosition;
 @property(nonatomic,assign) BOOL readSpeedChangedWhilePaused;
 @property(nonatomic,strong) NSWindow *jsonTableWindow;
+@property(nonatomic,strong) NSWindow *linkedJSONWindow;
+@property(nonatomic,copy) NSString *linkedJSONToken;
+@property(nonatomic,copy) NSString *linkedJSONRevision;
+@property(nonatomic,strong) NSURL *linkedJSONFile;
+@property(nonatomic,assign) NSRange linkedJSONRange;
+
 @property(nonatomic,strong) NSWindow *agentVaultWindow;
 @property(nonatomic,strong) NSURL *agentVaultURL;
 @property(nonatomic,strong) NSPopUpButton *agentVaultClient;
@@ -655,6 +661,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"canvasFullscreen"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"copyCode"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewEdited"];
+    [previewConfiguration.userContentController addScriptMessageHandler:self name:@"openLinkedJSON"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"mermaidEdited"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewSelection"];
     NSString *stateScript = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"preview-state" withExtension:@"js"] encoding:NSUTF8StringEncoding error:nil];
@@ -1299,31 +1306,118 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 - (NSTextField *)label:(NSString *)value size:(CGFloat)size weight:(NSFontWeight)weight { NSTextField *label = [NSTextField labelWithString:value]; label.font = [NSFont systemFontOfSize:size weight:weight]; return label; }
 - (NSButton *)button:(NSString *)title action:(SEL)action { NSButton *button = [NSButton buttonWithTitle:title target:self action:action]; button.bezelStyle = NSBezelStyleTexturedRounded; return button; }
 
+- (NSWindow *)newJSONTableWindow:(BOOL)linked {
+    NSURL *file = [NSBundle.mainBundle URLForResource:@"json-table" withExtension:@"html"];
+    if (!file) { [self showError:@"The JSON to Table tool could not be loaded."]; return nil; }
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 620)
+       styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
+       backing:NSBackingStoreBuffered defer:NO];
+    window.title = @"JSON to Table";
+    window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
+    window.releasedWhenClosed = NO;
+    window.hidesOnDeactivate = NO;
+    WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
+    configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    [configuration.userContentController addScriptMessageHandler:self name:@"exportJSONTable"];
+    [configuration.userContentController addScriptMessageHandler:self name:@"jsonTablePreferences"];
+    if (linked) [configuration.userContentController addScriptMessageHandler:self name:@"writeLinkedJSON"];
+    [configuration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:self.jsonTablePreferencesScript
+        injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
+    WKWebView *web = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
+    web.UIDelegate = self;
+    if (linked) web.navigationDelegate = self;
+    window.contentView = web;
+    [web loadFileURL:file allowingReadAccessToURL:file.URLByDeletingLastPathComponent];
+    NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
+    if (screen) [window setFrame:screen.visibleFrame display:NO];
+    return window;
+}
 - (void)showJSONTable:(id)sender {
-    if (!self.jsonTableWindow) {
-        NSURL *file = [NSBundle.mainBundle URLForResource:@"json-table" withExtension:@"html"];
-        if (!file) { [self showError:@"The JSON to Table tool could not be loaded."]; return; }
-        self.jsonTableWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 620)
-            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
-            backing:NSBackingStoreBuffered defer:NO];
-        self.jsonTableWindow.title = @"JSON to Table";
-        self.jsonTableWindow.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
-        self.jsonTableWindow.releasedWhenClosed = NO;
-        self.jsonTableWindow.hidesOnDeactivate = NO;
-        WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
-        configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
-        [configuration.userContentController addScriptMessageHandler:self name:@"exportJSONTable"];
-        [configuration.userContentController addScriptMessageHandler:self name:@"jsonTablePreferences"];
-        [configuration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:self.jsonTablePreferencesScript
-            injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
-        WKWebView *web = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
-        web.UIDelegate = self;
-        self.jsonTableWindow.contentView = web;
-        [web loadFileURL:file allowingReadAccessToURL:file.URLByDeletingLastPathComponent];
-        NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
-        if (screen) [self.jsonTableWindow setFrame:screen.visibleFrame display:NO];
-    }
+    if (!self.jsonTableWindow) self.jsonTableWindow = [self newJSONTableWindow:NO];
     [self.jsonTableWindow makeKeyAndOrderFront:nil];
+}
+
+- (void)sendLinkedJSONFunction:(NSString *)function argument:(NSDictionary *)argument {
+    NSData *data = [NSJSONSerialization dataWithJSONObject:argument options:0 error:nil];
+    if (!data) return;
+    NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    [(WKWebView *)self.linkedJSONWindow.contentView evaluateJavaScript:
+        [NSString stringWithFormat:@"window.%@?.(%@)", function, json] completionHandler:nil];
+}
+- (void)loadLinkedJSON {
+    if (!self.linkedJSONToken) return;
+    [self sendLinkedJSONFunction:@"agentMDLinkJSON" argument:@{
+        @"token":self.linkedJSONToken, @"name":self.linkedJSONFile.lastPathComponent ?: @"Untitled.md",
+        @"source":[self.linkedJSONRevision substringWithRange:self.linkedJSONRange]}];
+}
+
+- (void)openLinkedJSON:(NSDictionary *)request {
+    NSNumber *lineNumber = request[@"line"];
+    NSString *block = request[@"source"];
+    if (![lineNumber isKindOfClass:NSNumber.class] || lineNumber.integerValue < 0 ||
+        ![block isKindOfClass:NSString.class] || ![request[@"generation"] isEqual:@(self.previewGeneration)]) return;
+    [self flushPreviewThen:^{
+        NSString *source = self.editor.string;
+        NSArray<NSString *> *lines = [source componentsSeparatedByString:@"\n"];
+        NSUInteger first = lineNumber.unsignedIntegerValue;
+        if (first >= lines.count || ![lines[first] hasPrefix:@"```"]) return;
+        NSUInteger last = first + 1;
+        while (last < lines.count && ![[lines[last] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] isEqualToString:@"```"]) last++;
+        if (last == lines.count) { [self showError:@"Close the JSON fence before opening it in JSON to Table."]; return; }
+        NSUInteger location = 0, length = 0;
+        for (NSUInteger index = 0; index <= first; index++) location += lines[index].length + 1;
+        for (NSUInteger index = first + 1; index < last; index++) length += lines[index].length + 1;
+        NSRange range = NSMakeRange(location, length);
+        NSString *value = [source substringWithRange:range];
+        NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        NSString *normalized = [[value stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] stringByTrimmingCharactersInSet:space];
+        if (![normalized isEqualToString:[block stringByTrimmingCharactersInSet:space]] ||
+            ![NSJSONSerialization JSONObjectWithData:[value dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil]) {
+            [self showError:@"The JSON block changed. Open it again after checking its contents."];
+            return;
+        }
+        self.linkedJSONToken = NSUUID.UUID.UUIDString;
+        self.linkedJSONRevision = source;
+        self.linkedJSONFile = self.fileURL;
+        self.linkedJSONRange = range;
+        if (!self.linkedJSONWindow) self.linkedJSONWindow = [self newJSONTableWindow:YES];
+        else [self loadLinkedJSON];
+        [self.linkedJSONWindow makeKeyAndOrderFront:nil];
+    }];
+}
+
+- (void)writeLinkedJSON:(NSDictionary *)request {
+    NSString *token = request[@"token"];
+    NSString *draft = request[@"source"];
+    if (![token isEqual:self.linkedJSONToken] || ![draft isKindOfClass:NSString.class]) return;
+    void (^reply)(NSString *) = ^(NSString *problem) {
+        [self sendLinkedJSONFunction:@"agentMDLinkedJSONResult" argument:@{@"token":token, @"error":problem ?: @""}];
+    };
+    if (![NSJSONSerialization JSONObjectWithData:[draft dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil]) {
+        reply(@"Correct the JSON before updating the note.");
+        return;
+    }
+    [self flushPreviewThen:^{
+        if (![token isEqual:self.linkedJSONToken]) return;
+        if ((self.linkedJSONFile != self.fileURL && ![self.linkedJSONFile isEqual:self.fileURL]) ||
+            ![self.linkedJSONRevision isEqualToString:self.editor.string]) {
+            reply(@"The note changed. Copy your draft, then reopen the JSON block.");
+            return;
+        }
+        NSString *current = [self.linkedJSONRevision substringWithRange:self.linkedJSONRange];
+        BOOL crlf = [current hasSuffix:@"\r\n"];
+        NSString *replacement = [[draft stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
+            stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
+        replacement = [replacement stringByAppendingString:@"\n"];
+        if (crlf) replacement = [replacement stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"];
+        if (![current isEqualToString:replacement]) {
+            self.linkedJSONRevision = [self.linkedJSONRevision stringByReplacingCharactersInRange:self.linkedJSONRange withString:replacement];
+            self.linkedJSONRange = NSMakeRange(self.linkedJSONRange.location, replacement.length);
+            [self applyLiveMarkdown:self.linkedJSONRevision];
+            [self updatePreview];
+        }
+        reply(nil);
+    } ifPreviewChanged:^{ reply(@"The note changed. Copy your draft, then reopen the JSON block."); }];
 }
 
 - (BOOL)createPureCanvasAtURL:(NSURL *)url error:(NSError **)error {
@@ -1359,14 +1453,14 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }];
 }
 
-- (void)saveJSONTableHTML:(NSString *)fragment {
+- (void)saveJSONTableHTML:(NSString *)fragment inWindow:(NSWindow *)window {
     NSString *css = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"json-grid" withExtension:@"css"] encoding:NSUTF8StringEncoding error:nil] ?: @"";
     css = [self exportStylesWithEmbeddedFonts:css];
     NSString *html = [NSString stringWithFormat:@"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><meta http-equiv='Content-Security-Policy' content='default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; font-src data:'><title>JSON Table</title><style>%@ body{font:14px/1.5 system-ui,sans-serif;background:var(--paper);color:var(--ink);margin:20px}#result{overflow:auto;background:var(--paper);color:var(--ink)}</style></head><body>%@</body></html>", css, fragment];
     NSSavePanel *panel = [NSSavePanel savePanel];
     panel.allowedContentTypes = @[UTTypeHTML];
     panel.nameFieldStringValue = @"JSON Table.html";
-    [panel beginSheetModalForWindow:self.jsonTableWindow completionHandler:^(NSModalResponse response) {
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
         if (response != NSModalResponseOK) return;
         NSError *error = nil;
         if (![html writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:&error]) [self showError:error.localizedDescription];
@@ -1983,6 +2077,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (webView == self.linkedJSONWindow.contentView) { [self loadLinkedJSON]; return; }
     if (webView == self.projectBoardWeb) { [self refreshProjectBoard]; return; }
     if (webView == self.mcpGuideWeb) { [self syncMCPGuideTheme]; return; }
     if (webView == self.exportPreview) { [self captureExportPreview]; return; }
@@ -2261,7 +2356,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slash commands"];
     NSArray *items = @[
         @[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "],
-        @[@"Checklist", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with row headings", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"],
+        @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"],
         @[@"Divider", @"\n---\n"],
         @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "],
         @[@"Code block", @"```\n\n```"], @[@"Mermaid diagram", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"]
@@ -2403,7 +2498,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 - (void)insertBlock:(id)sender {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Block"];
-    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Table", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with row headings", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
+    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
     for (NSArray *pair in items) { NSMenuItem *item = [menu addItemWithTitle:pair[0] action:@selector(applyBlock:) keyEquivalent:@""]; item.representedObject = pair[1]; item.target = self; }
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMidX(self.window.frame), NSMinY(self.window.frame) + 90) inView:nil];
 }
@@ -2519,7 +2614,7 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
     affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 0 35px}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".add-row,.add-column{display:flex!important;align-items:center!important;justify-content:center!important;width:42px!important;height:30px!important;opacity:0!important;border:0!important;background:transparent!important;z-index:5!important;pointer-events:auto!important}.add-row{top:calc(100% + 1px)!important;height:30px!important;width:100%!important}.add-column{left:calc(100% + 1px)!important;top:0!important;bottom:0!important}.add-row:hover,.add-column:hover{opacity:1!important}.add-row:focus:not(:hover),.add-column:focus:not(:hover),.notion-table:focus-within .add-row:not(:hover),.notion-table:focus-within .add-column:not(:hover){opacity:0!important}.table-add-glyph{width:20px!important;height:20px!important;border-radius:6px!important;font-size:15px!important;line-height:20px!important;opacity:0!important;pointer-events:none!important}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{opacity:1!important}.dark .notion-table table,.dark .notion-table td,.dark .notion-table th,.evening .notion-table table,.evening .notion-table td,.evening .notion-table th{border-color:transparent!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#866C8D!important}.dark a{color:#B99DC2!important}.dark blockquote{background:#2C2630!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark th{color:#866C8D!important}.dark code{background:#866C8D!important;color:#FFF8FF!important}.dark pre{background:#24202A!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark .copy-code{color:#866C8D!important;border-color:#866C8D!important;background:#2C2630!important}.dark .table-add-glyph{border-color:#866C8D!important;color:#866C8D!important}.dark .table-add-glyph::after{color:#866C8D!important;background:#2C2630!important}.evening code{background:#8D4A35!important;color:#F7E6DE!important}.evening pre{background:#251B18!important;border-color:#8D4A35!important;color:#F2D5C9!important}.evening th{color:#D86A48!important}.evening .table-add-glyph{border-color:#8D4A35!important;color:#D86A48!important}.evening .table-add-glyph::after{color:#D86A48!important;background:#251B18!important}.slash-command-menu{position:fixed;z-index:40;min-width:220px;max-height:300px;overflow:auto;padding:6px;background:#FFFFFF;border:1px solid #D1CDBF;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);font:14px/1.35 'Inter Local',Inter,sans-serif}.slash-command-menu button{display:block;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:#75736A;text-align:left;cursor:pointer}.slash-command-menu button:hover,.slash-command-menu button:focus{background:#E6ECD8;color:#00A693;outline:none}.dark .slash-command-menu{background:#2C2630;border-color:#866C8D}.dark .slash-command-menu button{color:#F4EEF5}.dark .slash-command-menu button:hover,.dark .slash-command-menu button:focus{background:#866C8D;color:#FFF8FF}.evening .slash-command-menu{background:#251B18;border-color:#8D4A35}.evening .slash-command-menu button{color:#EEEAE5}.evening .slash-command-menu button:hover,.evening .slash-command-menu button:focus{background:#8D4A35;color:#F7E6DE}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@"[dir='rtl'],[dir='rtl'] h1,[dir='rtl'] h2,[dir='rtl'] h3,[dir='rtl'] h4,[dir='rtl'] p,[dir='rtl'] li,[dir='rtl'] blockquote,[dir='rtl'] td,[dir='rtl'] th{font-family:'AzarMehr DS2','AzarMehr-DS2','Tahoma',sans-serif!important}"];
-    affordanceCSS = [affordanceCSS stringByAppendingString:@"body:not(.dark):not(.evening){font-family:'Inter Local',Inter,-apple-system,sans-serif;font-size:16px;line-height:1.72;max-width:920px;padding:34px 50px;color:#75736A;background:#F9F8F3}body:not(.dark):not(.evening).preview-reader{max-width:920px;padding:34px 50px 58px}body:not(.dark):not(.evening).split-editor{font-size:14px}body:not(.dark):not(.evening) h1,body:not(.dark):not(.evening) h2,body:not(.dark):not(.evening) h3,body:not(.dark):not(.evening) h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400;color:#00A693;line-height:1.24;letter-spacing:0;margin:0 0 .55em}body:not(.dark):not(.evening) h1{font-size:34px}body:not(.dark):not(.evening) h2{font-size:27px;margin-top:1.2em}body:not(.dark):not(.evening) h3{font-size:22px;margin-top:1.15em}body:not(.dark):not(.evening) h4{font-size:18px;margin-top:1.1em}body:not(.dark):not(.evening).preview-reader{font-size:16px}body:not(.dark):not(.evening).preview-reader h1{font-size:43px}body:not(.dark):not(.evening).preview-reader h2{font-size:32px}body:not(.dark):not(.evening) p{margin:0 0 1em}body:not(.dark):not(.evening) a{color:#00A693;text-decoration-thickness:1px;text-underline-offset:3px}body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;font-weight:400;font-size:.86em;padding:2px 5px;border-radius:5px;background:#E6ECD8;color:#00A693}body:not(.dark):not(.evening) .copy-code{top:8px;right:9px;padding:3px 7px;border:1px solid #D8D5C9;border-radius:4px;background:transparent;color:#185F53;font:10px 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) blockquote{position:relative;display:flex;align-items:center;gap:12px;margin:24px 0;padding:18px 20px;border:0;border-left:4px solid #B39122;border-radius:0 8px 8px 0;background:#F8EFE3;color:#5F5D55}body:not(.dark):not(.evening) blockquote:before{content:'✦';flex:none;color:#B39122;font-size:20px}body:not(.dark):not(.evening) blockquote p{margin:0}body:not(.dark):not(.evening) .task-list{margin:0 0 1.15em;padding:0;list-style:none}body:not(.dark):not(.evening) .task-list li{margin:8px 0;padding:0;line-height:1.5}body:not(.dark):not(.evening) .task-list input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:inline-grid;place-items:center;width:1.05em;height:1.05em;border:1px solid #B6B6AD;border-radius:4px;background:#FBFAF6;vertical-align:middle}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked{border-color:#00A693;background:#00A693}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked:after{content:'✓';color:#FFFFFF;font:600 .72em/1 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) .task-list .task-text{flex:1;min-width:0}body:not(.dark):not(.evening) .notion-table th{color:#00A693;background:#F2F2F0}"];
+    affordanceCSS = [affordanceCSS stringByAppendingString:@"body:not(.dark):not(.evening){font-family:'Inter Local',Inter,-apple-system,sans-serif;font-size:16px;line-height:1.72;max-width:920px;padding:34px 50px;color:#75736A;background:#F9F8F3}body:not(.dark):not(.evening).preview-reader{max-width:920px;padding:34px 50px 58px}body:not(.dark):not(.evening).split-editor{font-size:14px}body:not(.dark):not(.evening) h1,body:not(.dark):not(.evening) h2,body:not(.dark):not(.evening) h3,body:not(.dark):not(.evening) h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400;color:#00A693;line-height:1.24;letter-spacing:0;margin:0 0 .55em}body:not(.dark):not(.evening) h1{font-size:34px}body:not(.dark):not(.evening) h2{font-size:27px;margin-top:1.2em}body:not(.dark):not(.evening) h3{font-size:22px;margin-top:1.15em}body:not(.dark):not(.evening) h4{font-size:18px;margin-top:1.1em}body:not(.dark):not(.evening).preview-reader{font-size:16px}body:not(.dark):not(.evening).preview-reader h1{font-size:43px}body:not(.dark):not(.evening).preview-reader h2{font-size:32px}body:not(.dark):not(.evening) p{margin:0 0 1em}body:not(.dark):not(.evening) a{color:#00A693;text-decoration-thickness:1px;text-underline-offset:3px}body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;font-weight:400;font-size:.86em;padding:2px 5px;border-radius:5px;background:#E6ECD8;color:#00A693}body:not(.dark):not(.evening) blockquote{position:relative;display:flex;align-items:center;gap:12px;margin:24px 0;padding:18px 20px;border:0;border-left:4px solid #B39122;border-radius:0 8px 8px 0;background:#F8EFE3;color:#5F5D55}body:not(.dark):not(.evening) blockquote:before{content:'✦';flex:none;color:#B39122;font-size:20px}body:not(.dark):not(.evening) blockquote p{margin:0}body:not(.dark):not(.evening) .task-list{margin:0 0 1.15em;padding:0;list-style:none}body:not(.dark):not(.evening) .task-list li{margin:8px 0;padding:0;line-height:1.5}body:not(.dark):not(.evening) .task-list input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:inline-grid;place-items:center;width:1.05em;height:1.05em;border:1px solid #B6B6AD;border-radius:4px;background:#FBFAF6;vertical-align:middle}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked{border-color:#00A693;background:#00A693}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked:after{content:'✓';color:#FFFFFF;font:600 .72em/1 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) .task-list .task-text{flex:1;min-width:0}body:not(.dark):not(.evening) .notion-table th{color:#00A693;background:#F2F2F0}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".notion-table{overflow:visible!important}.notion-table>.add-column{right:-35px!important;left:auto!important;top:0!important;bottom:35px!important;width:42px!important;height:auto!important}.notion-table>.add-row{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;height:30px!important}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".mermaid-block{margin:20px 0;padding:0;border-radius:12px;overflow:auto;background:var(--mermaid-bg,#F6F5EF)}.mermaid-source{display:none}.mermaid-svg{display:block;width:100%;min-width:560px;min-height:180px;background:var(--mermaid-bg,#F6F5EF);border:1px solid color-mix(in srgb,var(--mermaid-stroke,#00A693) 28%,transparent);border-radius:12px}.mermaid-shape{fill:var(--mermaid-surface,#E6ECD8);stroke:var(--mermaid-stroke,#00A693);stroke-width:2}.mermaid-text{fill:var(--mermaid-text,#343832);font:500 15px 'Inter Local',Inter,sans-serif}.mermaid-edge{stroke:var(--mermaid-stroke,#00A693);stroke-width:2;fill:none}.mermaid-edge-label{fill:var(--mermaid-muted,#75736A);font-size:12px}.mermaid-lifeline{stroke:var(--mermaid-muted,#75736A);stroke-width:1;stroke-dasharray:5 5}.mermaid-fallback{padding:18px;color:var(--mermaid-text,#343832);font-family:'Cascadia Mono Local','Cascadia Code',monospace;white-space:pre-wrap}.mermaid-error .mermaid-source{display:block;margin:0;padding:18px;background:transparent;border:0}.dark .mermaid-svg,.evening .mermaid-svg{border-color:color-mix(in srgb,var(--mermaid-stroke) 40%,transparent)}hr.markdown-divider{border:0;border-top:1px solid #D8D5C9;margin:28px 0}.dark hr.markdown-divider{border-top-color:#494251}.evening hr.markdown-divider{border-top-color:#3A3531}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".gherkin-preview{--gherkin-accent:#00A693;--gherkin-soft:#E6ECD8;--gherkin-comment:#99978F}.gherkin-preview.dark{--gherkin-accent:#B99DC2;--gherkin-soft:#302A38;--gherkin-comment:#A5A0AD}.gherkin-preview.evening{--gherkin-accent:#D86A48;--gherkin-soft:#29211E;--gherkin-comment:#A99E97}.gherkin-document{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:14px/1.8 'Cascadia Mono Local','Cascadia Code',monospace}.gherkin-line{min-height:1.8em}.gherkin-empty{min-height:1em}.gherkin-feature{font-size:1.35em;margin:0 0 .6em}.gherkin-scenario{font-size:1.08em;margin:1.2em 0 .3em}.gherkin-keyword,.gherkin-tag{color:var(--gherkin-accent);font-weight:600}.gherkin-comment{color:var(--gherkin-comment)}.gherkin-table,.gherkin-docstring{background:var(--gherkin-soft);padding:0 8px}.gherkin-docstring{color:var(--gherkin-accent)}[dir='rtl'] .gherkin-document{font-family:'AzarMehr DS2',Tahoma,sans-serif}"];
@@ -2551,7 +2646,7 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
         NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
         if ([line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
             NSUInteger next = lineIndex + 1;
-            if ([lines[next] isEqualToString:@"<!-- agentmd-row-headers -->"]) next++;
+            if ([@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:lines[next]]) next++;
             NSString *value = [line substringWithRange:NSMakeRange(widthPrefix.length, line.length - widthPrefix.length - 4)];
             if (next + 1 < lines.count && [lines[next] hasPrefix:@"|"] && [lines[next + 1] hasPrefix:@"|"] &&
                 [lines[next + 1] containsString:@"---"] &&
@@ -2565,15 +2660,21 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
                 }
             }
         }
-        BOOL rowHeaders = [line isEqualToString:@"<!-- agentmd-row-headers -->"] && lineIndex + 2 < lines.count &&
+        BOOL rowHeaders = [@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:line] && lineIndex + 2 < lines.count &&
             [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 2] hasPrefix:@"|"] && [lines[lineIndex + 2] containsString:@"---"];
+        BOOL verticalHeaders = rowHeaders && [line isEqualToString:@"<!-- agentmd-vertical-headers -->"];
         if (rowHeaders) line = lines[++lineIndex];
         if ([line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
             [html appendString:@"<div class='notion-table'><div class='table-grid'><table"];
-            if (rowHeaders) [html appendString:@" data-row-headers"];
+            if (rowHeaders) [html appendString:verticalHeaders ? @" data-vertical-headers" : @" data-row-headers"];
             if (columnWidths) [html appendFormat:@" data-column-widths='%@'", columnWidths];
             [html appendString:@"><tr>"];
-            for (NSString *cell in [self tableCells:line]) [html appendFormat:@"<th scope='col'>%@</th>", [self inlineHTML:cell]];
+            NSUInteger firstColumn = 0;
+            for (NSString *cell in [self tableCells:line]) {
+                NSString *format = !verticalHeaders ? @"<th scope='col'>%@</th>" :
+                    firstColumn++ == 0 ? @"<th scope='row'>%@</th>" : @"<td>%@</td>";
+                [html appendFormat:format, [self inlineHTML:cell]];
+            }
             [html appendString:@"</tr>"];
             lineIndex += 2;
             while (lineIndex < lines.count && [lines[lineIndex] hasPrefix:@"|"]) {
@@ -2808,15 +2909,25 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
         [self updatePreview];
         return;
     }
-    if ([message.name isEqualToString:@"exportJSONTable"]) {
-        if (message.webView == self.jsonTableWindow.contentView && message.frameInfo.isMainFrame && [message.body isKindOfClass:NSString.class]) {
-            [self saveJSONTableHTML:message.body];
-        }
+    if ([message.name isEqualToString:@"openLinkedJSON"]) {
+        if (message.webView == self.preview && message.frameInfo.isMainFrame &&
+            [message.body isKindOfClass:NSDictionary.class]) [self openLinkedJSON:message.body];
         return;
     }
-    if ([message.name isEqualToString:@"jsonTablePreferences"]) {
-        if (message.webView == self.jsonTableWindow.contentView && message.frameInfo.isMainFrame &&
-            [message.body isKindOfClass:NSDictionary.class]) [self storeJSONTablePreferences:message.body];
+    if ([message.name isEqualToString:@"writeLinkedJSON"]) {
+        if (message.webView == self.linkedJSONWindow.contentView && message.frameInfo.isMainFrame &&
+            [message.body isKindOfClass:NSDictionary.class]) [self writeLinkedJSON:message.body];
+        return;
+    }
+    if ([message.name isEqualToString:@"exportJSONTable"] || [message.name isEqualToString:@"jsonTablePreferences"]) {
+        NSWindow *window = message.webView == self.jsonTableWindow.contentView ? self.jsonTableWindow :
+            message.webView == self.linkedJSONWindow.contentView ? self.linkedJSONWindow : nil;
+        if (!window || !message.frameInfo.isMainFrame) return;
+        if ([message.name isEqualToString:@"exportJSONTable"] && [message.body isKindOfClass:NSString.class]) {
+            [self saveJSONTableHTML:message.body inWindow:window];
+        } else if ([message.name isEqualToString:@"jsonTablePreferences"] && [message.body isKindOfClass:NSDictionary.class]) {
+            [self storeJSONTablePreferences:message.body];
+        }
         return;
     }
     if ([message.name isEqualToString:@"openLink"]) {

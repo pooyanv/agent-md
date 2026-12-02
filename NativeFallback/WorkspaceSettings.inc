@@ -323,6 +323,7 @@
         @"wrap": @(self.settingsJSONWrap.state == NSControlStateValueOn),
         @"source": @(self.settingsJSONSource.state == NSControlStateValueOn)}];
     [(WKWebView *)self.jsonTableWindow.contentView evaluateJavaScript:self.jsonTablePreferencesScript completionHandler:nil];
+    [(WKWebView *)self.linkedJSONWindow.contentView evaluateJavaScript:self.jsonTablePreferencesScript completionHandler:nil];
 }
 
 - (void)changeSettingsNavigation:(NSPopUpButton *)sender {

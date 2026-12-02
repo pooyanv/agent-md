@@ -251,6 +251,42 @@
   if (!source || !result) return;
   const sizes = {columns:new Map(), rows:new Map()};
   const exportButton = document.querySelector("#export-html");
+  const linkedStatus = document.querySelector("#linked-status");
+  let link;
+  const sendLinkedDraft = () => {
+    if (!link || link.sending || link.stale || link.draft === null) return;
+    link.sending = true;
+    const draft = link.draft;
+    link.draft = null;
+    linkedStatus.textContent = "Updating Markdown…";
+    window.webkit.messageHandlers.writeLinkedJSON.postMessage({token:link.token, source:draft});
+  };
+  const publishLinkedDraft = () => {
+    if (!link) return;
+    link.draft = source.value;
+    sendLinkedDraft();
+  };
+  window.agentMDLinkJSON = ({token, name, source:initial}) => {
+    link = {token, draft:null, sending:false, stale:false};
+    clearTimeout(timer);
+    inputVersion++;
+    source.value = initial;
+    filter.value = "";
+    sizes.columns.clear();
+    sizes.rows.clear();
+    sample.hidden = true;
+    filePicker.closest(".file-button").hidden = true;
+    linkedStatus.hidden = false;
+    linkedStatus.textContent = `Linked to ${name}. Edits update the Markdown block.`;
+    render();
+  };
+  window.agentMDLinkedJSONResult = ({token, error}) => {
+    if (link?.token !== token) return;
+    link.sending = false;
+    link.stale = Boolean(error);
+    linkedStatus.textContent = error || "Updated the Markdown block.";
+    sendLinkedDraft();
+  };
   function render() {
     exportButton.disabled = true;
     status.classList.remove("error");
@@ -271,6 +307,7 @@
       clearTimeout(timer);
       source.value = JSON.stringify(updated, null, 2);
       render();
+      publishLinkedDraft();
     }, sizes));
   }
   let timer;
@@ -279,6 +316,11 @@
     inputVersion++;
     clearTimeout(timer);
     timer = setTimeout(render, 140);
+  });
+  source.addEventListener("change", () => {
+    if (!link) return;
+    try { JSON.parse(source.value); } catch { return; }
+    publishLinkedDraft();
   });
   filePicker.addEventListener("change", async () => {
     const file = filePicker.files[0];

@@ -461,17 +461,6 @@ body:not(.dark):not(.evening) .code-wrap .code-language-menu {
   font: 400 12px/1 'Cascadia Mono Local', monospace;
   text-transform: lowercase;
 }
-body:not(.dark):not(.evening) .code-wrap:not(:has(.json-table-toggle)) .copy-code {
-  display: inline-block !important;
-  height: 20px;
-  min-width: 0;
-  margin-inline-end: 9px;
-  padding: 2px 8px;
-  border: 1px solid var(--code-border) !important;
-  border-radius: 5px;
-  color: #185F53 !important;
-  font: 400 10px 'Inter Local', sans-serif;
-}
 
 .code-token-comment { color: var(--code-comment, var(--code-muted)); }
 .code-token-punctuation { color: var(--code-punctuation, var(--code-muted)); }
@@ -575,56 +564,6 @@ body .code-wrap .copy-code {
 .gherkin-document .gherkin-attachment { margin: 8px 0 16px; color: inherit !important; background: var(--gherkin-soft) !important; }
 .gherkin-block { margin: 16px 0; padding: 14px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; }
 
-body .code-wrap:has(.json-table-toggle) :is(.json-table-toggle, .copy-code) {
-  position: static;
-  grid-area: 1 / -2 / 2 / -1;
-  justify-self: end;
-  align-self: center;
-  box-sizing: border-box;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 70px;
-  height: 24px;
-  margin: 4px 8px 4px 0;
-  padding: 2px 4px;
-  color: var(--json-text) !important;
-  background: transparent !important;
-  border: 1px solid var(--code-border) !important;
-  border-radius: 5px;
-  font: 600 11px/1 'Inter Local', sans-serif;
-  cursor: pointer;
-}
-body .code-wrap:has(.json-table-toggle) .json-table-toggle { margin-inline-end: 84px; }
-body .code-wrap:has(.json-table-toggle) :is(.json-table-toggle, .copy-code)::before {
-  content: "";
-  display: inline-block;
-  flex: 0 0 10px;
-  height: 10px;
-  box-sizing: border-box;
-  color: var(--json-heading);
-}
-body .code-wrap:has(.json-table-toggle) .json-table-toggle::before {
-  border: 1px solid currentColor;
-  border-radius: 1px;
-  background:
-    linear-gradient(currentColor,currentColor) center / 1px 100% no-repeat,
-    linear-gradient(currentColor,currentColor) center / 100% 1px no-repeat;
-}
-body .code-wrap.show-json-grid .json-table-toggle::before {
-  content: "‹›";
-  border: 0;
-  background: none;
-  font-size: 13px;
-  line-height: 9px;
-}
-body .code-wrap:has(.json-table-toggle) .copy-code::before {
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  box-shadow: -2px -2px 0 -1px var(--code-header), -3px -3px 0 -1px currentColor;
-}
-.code-wrap:has(.json-table-toggle) .code-language-menu { max-width: min(100%, 92px); }
 .inline-json-grid {
   grid-area: 2 / 1 / 3 / -1;
   max-width: 100%;
@@ -636,7 +575,7 @@ body .code-wrap:has(.json-table-toggle) .copy-code::before {
   font: 400 13px/1.45 'Inter Local', sans-serif;
 }
 .code-wrap.show-json-grid > pre[hidden],
-.code-wrap.show-json-grid > :is(.code-line-gutter,.code-wrap-toggle) { display: none; }
+.code-wrap.show-json-grid > .code-line-gutter { display: none; }
 .inline-json-grid .json-grid th { background: var(--code-header) !important; }
 .inline-json-grid .json-grid :is(th, td) { border-color: var(--code-border) !important; }
 
@@ -662,7 +601,7 @@ body.clean .code-wrap[data-code-language] {
   --code-ink: #33363A;
   --code-muted: #555B62;
 }
-body.clean .code-wrap :is(.copy-code,.json-table-toggle) { border-radius: 999px; }
+body.clean .code-wrap .code-actions > button { border-radius: 999px; }
 body.clean .canvas-dock { border-radius: 999px; }
 
 .read-word-highlight {
@@ -852,16 +791,16 @@ body.paper { --table-body: #fffefa; --table-head: #f4ebdc; --table-ink: #252821;
 body.un8-light { --table-body: #fff; --table-head: #eef0f8; --table-ink: #39445c; --table-accent: #5b49c1; --table-line: #d3d8e6; }
 body.un8-dark { --table-body: #161f32; --table-head: #222d46; --table-ink: #e5e8f1; --table-accent: #c0b5fa; --table-line: #414c66; }
 body .notion-table .table-grid table,
-body table[data-row-headers] { font-size: .88em; line-height: 1.45; }
+body table:is([data-row-headers],[data-vertical-headers]) { font-size: .88em; line-height: 1.45; }
 body .notion-table .table-grid table > tbody > tr > :is(th,td),
-body table[data-row-headers] > tbody > tr > :is(th,td) {
+body table:is([data-row-headers],[data-vertical-headers]) > tbody > tr > :is(th,td) {
   padding: 6px 9px;
   background: var(--table-body) !important;
   color: var(--table-ink) !important;
   border: 1px solid var(--table-line) !important;
 }
 body .notion-table .table-grid table > tbody > tr > th,
-body table[data-row-headers] > tbody > tr > th {
+body table:is([data-row-headers],[data-vertical-headers]) > tbody > tr > th {
   text-align: center;
   font-weight: 650;
   background: var(--table-head) !important;
@@ -876,11 +815,12 @@ body .notion-table .table-grid > table {
 }
 body:not(.live-editor) .notion-table { padding-bottom: 0; }
 body:not(.live-editor) .notion-table > :is(.add-row,.add-column) { display: none !important; }
-.notion-table th[scope="col"], .notion-table tr:first-child > th { position: relative; }
+.notion-table th[scope="col"], .notion-table tr:first-child > :is(th,td) { position: relative; }
 .table-column-resize {
   position: absolute;
   z-index: 1;
-  inset: 0 -5px 0 auto;
+  inset-block: 0;
+  inset-inline-end: -5px;
   width: 10px;
   cursor: col-resize;
   touch-action: none;
@@ -926,22 +866,59 @@ body .code-wrap[data-wrap="on"]:has(> .code-line-gutter) > pre[class] {
   text-align: right;
 }
 body:not(.dark):not(.evening) .code-line-gutter { color: #C4BFB1; font-size: 12px; }
-body .code-wrap > .code-wrap-toggle {
-  position: static;
+body .code-actions {
+  grid-area: 1 / 2;
   z-index: 2;
-  grid-area: 1 / -2 / 2 / -1;
-  justify-self: end;
-  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 8px;
+}
+body .code-wrap .code-actions > button {
+  position: static;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 70px;
   height: 24px;
-  margin: 4px 76px 4px 0;
-  padding: 2px 6px;
-  border: 1px solid var(--code-border);
-  border-radius: 5px;
-  color: var(--code-muted);
-  background: var(--code-header);
+  margin: 0;
+  padding: 2px 4px;
   font: 600 11px/1 'Inter Local', sans-serif;
+  color: var(--json-text, var(--code-ink)) !important;
+  border: 1px solid var(--code-border) !important;
+  border-radius: 5px;
+  background: var(--code-header) !important;
   cursor: pointer;
 }
-body .code-wrap:has(.json-table-toggle) > .code-wrap-toggle { margin-inline-end: 162px; }
-body .code-wrap > .code-wrap-toggle[aria-pressed="true"] { color: var(--code-key); border-color: currentColor; }
-body .code-wrap:not(:has(.json-table-toggle)) .code-language-menu { max-width: min(100%, 110px); }
+body .code-wrap .code-actions > button:is(:hover,[aria-pressed="true"],:focus-visible) {
+  border-color: var(--json-heading, var(--code-key)) !important;
+}
+body .code-wrap .code-actions > button::before {
+  flex: none;
+  color: var(--json-heading, var(--code-key));
+  font: 14px/1 Phosphor;
+}
+body .code-wrap .code-actions > button:focus-visible {
+  outline: 2px solid var(--json-heading, var(--code-key));
+  outline-offset: 1px;
+}
+.code-actions .copy-code::before { content: "\e1ca"; }
+.code-actions .code-wrap-toggle::before { content: "\e018"; }
+.code-actions .json-table-toggle::before { content: "\e476"; }
+.code-actions .json-tool-open::before { content: "\e5de"; }
+.show-json-grid .code-actions .json-table-toggle::before { content: "\e1bc"; }
+.code-wrap .code-language-menu { max-width: min(100%, 112px); }
+@media (max-width: 520px) {
+  body .code-wrap .code-actions > button { width: 30px; min-width: 0; font-size: 0; gap: 0; }
+}
+body > blockquote {
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: 0;
+}
+body .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: left; }
+body[dir="rtl"] .notion-table table:is([data-row-headers],[data-vertical-headers]) { direction: rtl; }
+body[dir="rtl"] .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: right; }

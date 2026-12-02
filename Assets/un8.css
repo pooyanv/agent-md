@@ -163,20 +163,6 @@ body.un8:not(.dark):not(.evening) .code-wrap .code-language-menu,
 body.un8:not(.dark):not(.evening) .code-wrap > .code-line-gutter {
   color: var(--un8-muted);
 }
-body.un8 .code-wrap:has(.json-table-toggle) :is(.copy-code,.json-table-toggle)::before {
-  display: inline-block;
-  flex: 0 0 14px;
-  width: auto;
-  height: auto;
-  border: 0;
-  box-shadow: none;
-  background: none;
-  mask: none;
-  font: 14px/1 Phosphor;
-}
-body.un8 .code-wrap:has(.json-table-toggle) .copy-code::before { content: "\e1ca"; }
-body.un8 .code-wrap:has(.json-table-toggle) .json-table-toggle::before { content: "\e476"; }
-body.un8 .code-wrap.show-json-grid:has(.json-table-toggle) .json-table-toggle::before { content: "\e1bc"; }
 body.un8 .gherkin-document {
   --gherkin-accent: var(--un8-link);
   --gherkin-soft: var(--un8-muted-surface);

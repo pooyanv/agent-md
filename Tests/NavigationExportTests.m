@@ -353,7 +353,7 @@ int main(void) {
                   @"Language labels are readable and HTML source stays inert");
             check([js(app.preview, @"(()=>{const value=(lang, token)=>[...document.querySelectorAll('.language-'+lang+' .code-token-'+token)].map(e=>e.textContent);return value('json','key').includes('\"count\"')&&value('json','number').includes('-1.2e+3')&&value('html','name').includes('<a')&&value('html','string').includes('\"one > two\"')&&value('py','comment').join()==='# comment'&&value('js','comment').join()==='// comment'&&value('js','keyword').includes('const');})()") boolValue],
                   @"Each language recognizes its tokens, including quoted comment characters and HTML delimiters");
-            check([js(app.preview, @"(()=>{const toggle=document.querySelector('.json-table-toggle');const copy=toggle.parentElement.querySelector('.copy-code');toggle.click();const a=toggle.getBoundingClientRect(),b=copy.getBoundingClientRect();const table=toggle.parentElement.querySelector('table');const headings=getComputedStyle(table.querySelector('th'));const values=getComputedStyle(table.querySelector('td'));const tone=getComputedStyle(toggle,'::before').color;const pass=a.width===b.width&&a.height===b.height&&a.y===b.y&&a.right<b.left&&headings.fontSize==='12px'&&values.fontSize==='12px'&&headings.color===tone;toggle.click();return pass;})()") boolValue], @"JSON table has compact text and aligned, accent-colored controls in each theme");
+            check([js(app.preview, @"(()=>{const toggle=document.querySelector('.json-table-toggle');const copy=toggle.parentElement.querySelector('.copy-code');toggle.click();const a=toggle.getBoundingClientRect(),b=copy.getBoundingClientRect();const table=toggle.closest('.code-wrap').querySelector('table');const headings=getComputedStyle(table.querySelector('th'));const values=getComputedStyle(table.querySelector('td'));const tone=getComputedStyle(toggle,'::before').color;const pass=a.width===b.width&&a.height===b.height&&a.y===b.y&&a.right<b.left&&headings.fontSize==='12px'&&values.fontSize==='12px'&&headings.color===tone;toggle.click();return pass;})()") boolValue], @"JSON table has compact text and aligned, accent-colored controls in each theme");
             NSArray *backgrounds = @[@"245, 243, 237", @"21, 29, 38", @"64, 53, 39",
                                      @"23, 32, 51", @"24, 24, 24", @"245, 243, 237"];
             NSString *paletteCheck = [NSString stringWithFormat:@"[...document.querySelectorAll('.code-wrap pre')].filter(pre=>!pre.matches('.language-json')).every(pre=>getComputedStyle(pre).backgroundColor==='rgb(%@)')", backgrounds[theme]];
@@ -426,6 +426,51 @@ int main(void) {
         check([js(app.preview, @"document.body.classList.contains('lavender') && document.querySelector('.code-wrap pre').textContent.includes('theme-proof')") boolValue] &&
               [app.editor.string containsString:@"0123theme-proof"], @"A theme change keeps pending fenced code edits");
         [app.themePopup selectItemAtIndex:0]; [app changeTheme:app.themePopup]; pump(.25); waitForPreview(app);
+
+        NSURL *jsonFixture = [fixture URLByAppendingPathComponent:@"Linked JSON.md"];
+        NSString *longValue = [@"x" stringByPaddingToLength:4100 withString:@"x" startingAtIndex:0];
+        NSString *prefixJSON = @"# Linked fixture\n\n```json\n{\"small\": true}\n```\n\n```json\n";
+        NSString *suffixJSON = @"\n```\n\n> Keep this callout\n\n| Left | Right |\n| --- | --- |\n| A | B |\n\n<!-- agentmd-vertical-headers -->\n| First | Value |\n| --- | --- |\n| Second | Text |\n\n<!-- agentmd-row-headers -->\n| Both | Top |\n| --- | --- |\n| Row | Text |";
+        NSString *bodyJSON = [NSString stringWithFormat:@"{\"owner\":\"Before\",\"payload\":\"%@\"}", longValue];
+        [[NSString stringWithFormat:@"%@%@%@", prefixJSON, bodyJSON, suffixJSON] writeToURL:jsonFixture atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:jsonFixture]; waitForPreview(app);
+        check([js(app.preview, @"document.querySelectorAll('.json-tool-open').length === 1 && document.querySelectorAll('.code-wrap')[1].querySelector('.json-tool-open') !== null") boolValue],
+              @"Only the large block has Open in JSON to Table");
+        check([js(app.preview, @"(()=>{const card=document.querySelectorAll('.code-wrap')[1];const buttons=[...card.querySelectorAll('.code-actions button')];return buttons.length===4 && buttons.every(button=>button.offsetWidth===buttons[0].offsetWidth&&button.offsetHeight===buttons[0].offsetHeight&&getComputedStyle(button,'::before').content!=='none');})()") boolValue],
+              @"All code toolbar actions use the same size and have an icon");
+        check([js(app.preview, @"(()=>{const card=document.querySelectorAll('.code-wrap')[1];card.querySelector('.json-table-toggle').click();const grid=card.querySelector('.inline-json-grid');const wrap=card.querySelector('.code-wrap-toggle');const started=grid.classList.contains('wrap');wrap.click();const off=!grid.classList.contains('wrap')&&wrap.getAttribute('aria-pressed')==='false';card.querySelector('.json-table-toggle').click();card.querySelector('.json-table-toggle').click();const kept=!card.querySelector('.inline-json-grid').classList.contains('wrap');card.querySelector('.json-table-toggle').click();return started&&off&&kept;})()") boolValue],
+              @"Inline JSON table Wrap toggles the grid and persists when returning to the table");
+        check([js(app.preview, @"(()=>{const [a,b,c]=document.querySelectorAll('.notion-table table');const modes=a.querySelectorAll('th[scope=col]').length===2&&b.querySelectorAll('th[scope=col]').length===0&&b.querySelectorAll('th[scope=row]').length===2&&c.querySelectorAll('th[scope=row]').length===1&&c.querySelectorAll('th[scope=col]').length===2;const headings=()=>[a,b,c].map(table=>getComputedStyle(table.querySelector('th')).textAlign).join(',');const ltr=headings();document.body.dir='rtl';const rtl=headings();document.body.dir='ltr';return modes&&ltr==='center,left,left'&&rtl==='center,right,right';})()") boolValue],
+              @"The three table styles have distinct headers and respect RTL alignment");
+        app.themeMode = 1; [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{const quote=document.querySelector('blockquote').getBoundingClientRect();const code=document.querySelector('.code-wrap').getBoundingClientRect();const table=document.querySelector('.notion-table table').getBoundingClientRect();return Math.abs(quote.left-code.left)<1&&Math.abs(quote.right-table.right)<1;})()") boolValue],
+              @"Dark theme callouts align with Markdown tables and code blocks");
+        [app selectEditorMode:1]; pump(.25); waitForPreview(app);
+        js(app.preview, @"document.querySelector('.json-tool-open').click()");
+        for (NSInteger attempt = 0; attempt < 30 && !app.linkedJSONWindow.contentView; attempt++) pump(.05);
+        WKWebView *linkedJSON = (WKWebView *)app.linkedJSONWindow.contentView;
+        check(linkedJSON != nil, @"The large JSON button opens the linked tool");
+        for (NSInteger attempt = 0; attempt < 30; attempt++) {
+            pump(.05);
+            if ([js(linkedJSON, @"document.querySelector('#source')?.value.includes('Before') ?? false") boolValue]) break;
+        }
+        check([js(linkedJSON, @"!document.querySelector('#linked-status').hidden && document.querySelector('#source').value.includes('Before')") boolValue],
+              @"Linked tool loads the correct block and identifies the note");
+        check([js(linkedJSON, @"(()=>{const cell=[...document.querySelectorAll('#result .json-cell-edit')].find(button=>button.textContent==='Before');if(!cell)return false;cell.click();const input=document.querySelector('#result .json-cell-input');if(!input)return false;input.value=JSON.stringify('After');input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()") boolValue],
+              @"Editing a JSON table value sends a write back to the note");
+        pump(.4); waitForPreview(app);
+        check([app.editor.string hasPrefix:prefixJSON] && [app.editor.string hasSuffix:suffixJSON] && [app.editor.string containsString:@"After"],
+              @"A linked edit replaces exactly the selected JSON contents");
+        app.editor.string = [app.editor.string stringByAppendingString:@"\n\nIndependent edit"];
+        js(linkedJSON, @"(()=>{const source=document.querySelector('#source');source.value=source.value.replace('After','Draft only');source.dispatchEvent(new Event('change'));})()");
+        pump(.3);
+        check([app.editor.string hasSuffix:@"Independent edit"] && ![app.editor.string containsString:@"Draft only"] &&
+              [js(linkedJSON, @"document.querySelector('#linked-status').textContent.includes('note changed') && document.querySelector('#source').value.includes('Draft only')") boolValue],
+              @"A stale JSON edit keeps its draft without replacing the open note");
+        [app.linkedJSONWindow close];
+        app.themeMode = 0; [app applyTheme];
+        [app selectEditorMode:2]; pump(.25); waitForPreview(app);
+        [app.window makeKeyAndOrderFront:nil];
 
         NSURL *pasteFile = [fixture URLByAppendingPathComponent:@"Paste.md"];
         [@"" writeToURL:pasteFile atomically:YES encoding:NSUTF8StringEncoding error:nil];

@@ -10,7 +10,7 @@ const body = document.body.cloneNode(true);
 body.removeAttribute('data-document-url');
 body.removeAttribute('data-preview-generation');
 body.removeAttribute('data-diagram-editable');
-body.querySelectorAll('script, link, style:not(svg style), .diagram-toolbar, .diagram-editor, .canvas-dock, .canvas-zoom, .canvas-tools, .canvas-options, .canvas-hint, .canvas-context-toolbar, .canvas-shape-palette, .canvas-settings-panel, .copy-code, .code-wrap-toggle, .json-table-toggle, .add-row, .add-column, .slash-command-menu').forEach(node => node.remove());
+body.querySelectorAll('script, link, style:not(svg style), .diagram-toolbar, .diagram-editor, .canvas-dock, .canvas-zoom, .canvas-tools, .canvas-options, .canvas-hint, .canvas-context-toolbar, .canvas-shape-palette, .canvas-settings-panel, .code-actions, .copy-code, .code-wrap-toggle, .json-table-toggle, .add-row, .add-column, .slash-command-menu').forEach(node => node.remove());
 body.querySelectorAll('[contenteditable], [spellcheck], [tabindex]').forEach(node => {
   for (const attribute of ['contenteditable', 'spellcheck', 'tabindex']) node.removeAttribute(attribute);
 });

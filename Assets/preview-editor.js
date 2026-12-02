@@ -281,6 +281,10 @@
     gutter.className = "code-line-gutter";
     gutter.contentEditable = "false";
     gutter.setAttribute("aria-hidden", "true");
+    const toolbar = document.createElement("div");
+    toolbar.className = "code-actions";
+    toolbar.contentEditable = "false";
+    const copy = card.querySelector(".copy-code");
     const wrap = document.createElement("button");
     wrap.type = "button";
     wrap.contentEditable = "false";
@@ -288,16 +292,25 @@
     wrap.textContent = "Wrap";
     wrap.setAttribute("aria-label", "Wrap code in this block");
     const wrapped = () => card.dataset.wrap ? card.dataset.wrap === "on" : document.body.classList.contains("code-soft-wrap");
-    const refresh = () => wrap.setAttribute("aria-pressed", String(wrapped()));
+    const refresh = () => {
+      const table = card.querySelector(".inline-json-grid");
+      wrap.setAttribute("aria-pressed", String(table ? table.classList.contains("wrap") : wrapped()));
+      wrap.setAttribute("aria-label", table ? "Wrap text in this table" : "Wrap code in this block");
+    };
     card.addEventListener("agentmd-wrap-restored", refresh);
     wrap.addEventListener("mousedown", event => event.preventDefault());
     wrap.addEventListener("click", () => {
-      card.dataset.wrap = wrapped() ? "off" : "on";
+      const table = card.querySelector(".inline-json-grid");
+      if (table) card.dataset.tableWrap = table.classList.toggle("wrap") ? "on" : "off";
+      else {
+        card.dataset.wrap = wrapped() ? "off" : "on";
+        updateCodeLineNumbers(pre);
+      }
       refresh();
-      updateCodeLineNumbers(pre);
     });
     refresh();
-    card.append(wrap, gutter);
+    toolbar.append(wrap, copy);
+    card.append(toolbar, gutter);
     codeLayoutObserver.observe(pre);
   };
   const installCodeLanguageMenu = (pre) => {
@@ -321,7 +334,7 @@
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       if (!line.startsWith("```") && !line.startsWith("[code]") && !line.startsWith("[/code]")) continue;
-      if (!inside && line.slice(3).trim().toLowerCase() !== "mermaid" && blockIndex-- === 0) return index;
+      if (!inside && !["mermaid", "gherkin", "feature"].includes(line.slice(3).trim().toLowerCase()) && blockIndex-- === 0) return index;
       inside = !inside;
     }
     return -1;
@@ -423,6 +436,37 @@
     pre.hidden = false;
     const toggle = wrapper.querySelector(".json-table-toggle");
     if (toggle) { toggle.textContent = "Table"; toggle.setAttribute("aria-expanded", "false"); }
+    wrapper.dispatchEvent(new Event("agentmd-wrap-restored"));
+  };
+  const installLinkedJSON = pre => {
+    const card = pre.parentElement;
+    const toolbar = card.querySelector(".code-actions");
+    const handler = window.webkit?.messageHandlers?.openLinkedJSON;
+    if (!toolbar || !handler) return;
+    let button = toolbar.querySelector(".json-tool-open");
+    const source = displayedCodeLanguage(pre) === "json" ? codeSource(pre) : "";
+    const large = source.length >= 4096 || source.split("\n", 40).length === 40;
+    let valid = false;
+    if (large) {
+      try { JSON.parse(source); valid = true; } catch {}
+    }
+    if (!valid) { button?.remove(); return; }
+    if (button) return;
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = "json-tool-open";
+    button.textContent = "Open";
+    button.title = "Open in JSON to Table";
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("mousedown", event => event.preventDefault());
+    button.addEventListener("click", () => {
+      const raw = timer ? markdown() : JSON.parse(document.getElementById("agentmd-source").textContent)[0];
+      const index = [...document.querySelectorAll(".code-wrap")].indexOf(card);
+      const line = codeFenceLine(raw.split("\n"), index);
+      if (line < 0) return;
+      handler.postMessage({line, source:codeSource(pre), generation:Number(document.body.dataset.previewGeneration)});
+    });
+    toolbar.querySelector(".copy-code").before(button);
   };
   const installJSONToggle = pre => {
     const wrapper = pre.parentElement;
@@ -439,7 +483,8 @@
       if (wrapper.classList.contains("show-json-grid")) { closeJSONTable(wrapper); return; }
       const source = codeSource(pre);
       const panel = document.createElement("div");
-      panel.className = "inline-json-grid wrap";
+      panel.className = "inline-json-grid";
+      panel.classList.toggle("wrap", wrapper.dataset.tableWrap !== "off");
       panel.contentEditable = "false";
       const render = value => {
         panel.replaceChildren(window.agentMDJSONGrid(value, "", editable() ? updated => {
@@ -447,6 +492,7 @@
           inlineJSONSource.set(pre, next);
           highlightCode(pre, codeLanguage(pre), next);
           render(updated);
+          installLinkedJSON(pre);
           sync();
         } : undefined));
       };
@@ -458,8 +504,10 @@
       wrapper.classList.add("show-json-grid");
       button.textContent = "Code";
       button.setAttribute("aria-expanded", "true");
+      wrapper.dispatchEvent(new Event("agentmd-wrap-restored"));
     });
-    wrapper.prepend(button);
+    const toolbar = wrapper.querySelector(".code-actions");
+    toolbar.querySelector(".code-wrap-toggle").after(button);
   };
   const preparePastedBlocks = () => {
     document.querySelectorAll(".code-wrap pre").forEach(pre => {
@@ -472,8 +520,9 @@
       } else {
         if (!codeLanguage(pre) && !pre.hasAttribute("data-detected-language")) highlightCode(pre, "", pre.textContent);
         installCodeLanguageMenu(pre);
-        installJSONToggle(pre);
         installCodeControls(pre);
+        installJSONToggle(pre);
+        installLinkedJSON(pre);
       }
     });
     document.querySelectorAll(".gherkin-document").forEach(formatFeatureAttachments);
@@ -519,6 +568,7 @@
         const shares = pixels.map(size => Math.round(size / width * 10000));
         shares[shares.length - 1] += 10000 - shares.reduce((sum, share) => sum + share, 0);
         const minimum = Math.min(Math.round(44 / width * 10000), shares[index], shares[index + 1]);
+        const direction = getComputedStyle(node).direction === "rtl" ? -1 : 1;
         const previous = tableWidths(node);
         const input = new AbortController();
         const options = {signal:input.signal};
@@ -534,7 +584,7 @@
         };
         window.addEventListener("pointermove", move => {
           if (move.pointerId !== event.pointerId) return;
-          const delta = Math.round((move.clientX - event.clientX) / width * 10000);
+          const delta = Math.round(direction * (move.clientX - event.clientX) / width * 10000);
           const shift = Math.max(minimum - shares[index], Math.min(shares[index + 1] - minimum, delta));
           if (!shift && !changed) return;
           const next = [...shares];
@@ -562,7 +612,9 @@
     rows.slice(1).forEach((row) => output.push(`| ${cells(row).join(" | ")} |`));
     const widths = tableWidths(tableNode);
     const metadata = widths.length ? `<!-- agentmd-column-widths: ${widths.join(",")} -->\n` : "";
-    return metadata + (tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" : "") + output.join("\n");
+    const headersMode = tableNode.hasAttribute("data-vertical-headers") ? "<!-- agentmd-vertical-headers -->\n" :
+      tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" : "";
+    return metadata + headersMode + output.join("\n");
   };
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
@@ -629,7 +681,7 @@
 
   const commands = [
     ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
-    ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table", "table"], ["Table with row headings", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
+    ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table with horizontal headers", "table"], ["Table with vertical headers", "vertical-table"], ["Table with both headers", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
     ["Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
   ];
   let slashMenu;
@@ -733,11 +785,13 @@
     for (let index = 0; index < lines.length; index++) {
       let line = lines[index];
       const widthMatch = line.match(/^<!-- agentmd-column-widths: ((?:[1-9]\d{0,3},)*[1-9]\d{0,3}) -->$/);
-      const tableLine = index + (lines[index + 1] === "<!-- agentmd-row-headers -->" ? 2 : 1);
+      const headerMarker = /^<!-- agentmd-(?:row|vertical)-headers -->$/;
+      const tableLine = index + (headerMarker.test(lines[index + 1] || "") ? 2 : 1);
       const widths = widthMatch && /^\|.*\|[ \t]*$/.test(lines[tableLine] || "") && /---/.test(lines[tableLine + 1] || "")
         ? widthMatch[1] : "";
       if (widths) line = lines[++index];
-      const rowHeaders = line === "<!-- agentmd-row-headers -->" && /^\|.*\|[ \t]*$/.test(lines[index + 1] || "");
+      const rowHeaders = headerMarker.test(line) && /^\|.*\|[ \t]*$/.test(lines[index + 1] || "");
+      const verticalHeaders = rowHeaders && line.includes("vertical-headers");
       if (rowHeaders) line = lines[++index];
       const fence = line.match(/^```([a-z][\w-]*)?[ \t]*$/i);
       const end = fence ? lines.findIndex((candidate, offset) => offset > index && /^```[ \t]*$/.test(candidate)) : -1;
@@ -763,14 +817,14 @@
         recognized = true;
       } else if (/^\|.*\|[ \t]*$/.test(line) && /^\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$/.test(lines[index + 1] || "")) {
         const row = (value, top) => "<tr>" + value.trim().slice(1, -1).split(/(?<!\\)\|/).map((cell, column) => {
-          const scope = top ? "col" : (column === 0 && rowHeaders ? "row" : "");
+          const scope = top && !verticalHeaders ? "col" : (column === 0 && rowHeaders ? "row" : "");
           const tag = scope ? "th" : "td";
           return `<${tag}${scope ? ` scope="${scope}"` : ""}>${markdownInline(cell.trim().replaceAll("\\|", "|"))}</${tag}>`;
         }).join("") + "</tr>";
         const rows = [row(line, true)];
         index++;
         while (/^\|.*\|[ \t]*$/.test(lines[index + 1] || "")) rows.push(row(lines[++index], false));
-        const attributes = (rowHeaders ? " data-row-headers" : "") + (widths ? ` data-column-widths="${widths}"` : "");
+        const attributes = (verticalHeaders ? " data-vertical-headers" : rowHeaders ? " data-row-headers" : "") + (widths ? ` data-column-widths="${widths}"` : "");
         output.push(tableMarkup(rows.join(""), attributes));
         recognized = true;
       } else if (/^(?:[-*+]|\d+[.)]) +/.test(line)) {
@@ -1040,15 +1094,19 @@
       if (kind === "task") list.className = "task-list";
       list.append(listItem(kind === "task"));
       element = list;
-    } else if (kind === "table" || kind === "row-table") {
+    } else if (["table", "vertical-table", "row-table"].includes(kind)) {
       const template = document.createElement("template");
       template.innerHTML = tableMarkup("<tr><th scope='col'>Column 1</th><th scope='col'>Column 2</th><th scope='col'>Column 3</th></tr>" +
         "<tr><td></td><td></td><td></td></tr>".repeat(2));
       element = template.content.firstElementChild;
-      if (kind === "row-table") {
+      if (kind !== "table") {
         const grid = element.querySelector("table");
-        grid.dataset.rowHeaders = "";
-        for (const [index, row] of [...grid.rows].slice(1).entries()) {
+        const vertical = kind === "vertical-table";
+        if (vertical) {
+          grid.dataset.verticalHeaders = "";
+          for (const cell of [...grid.rows[0].cells]) cell.replaceWith(document.createElement("td"));
+        } else grid.dataset.rowHeaders = "";
+        for (const [index, row] of [...grid.rows].slice(vertical ? 0 : 1).entries()) {
           const header = document.createElement("th");
           header.scope = "row";
           header.textContent = `Row ${index + 1}`;
@@ -1082,6 +1140,8 @@
       const pre = element.querySelector("pre");
       installCodeLanguageMenu(pre);
       installCodeControls(pre);
+      installJSONToggle(pre);
+      installLinkedJSON(pre);
     }
     if (element.matches(".notion-table")) installTableControls(element.querySelector("table"));
     let target = element.querySelector(".task-text") || element.querySelector("li,a,pre,td") || element;
@@ -1140,7 +1200,10 @@
   document.body.addEventListener("input", event => {
     if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return;
     const pre = selectionElement()?.closest(".code-wrap pre");
-    if (pre) updateCodeLineNumbers(pre);
+    if (pre) {
+      updateCodeLineNumbers(pre);
+      installLinkedJSON(pre);
+    }
     sync();
     checkSlash();
   });
@@ -1309,7 +1372,7 @@
     const copy = event.target.closest(".copy-code");
     if (copy) {
       event.preventDefault();
-      window.webkit?.messageHandlers?.copyCode?.postMessage(codeSource(copy.parentElement.querySelector("pre")));
+      window.webkit?.messageHandlers?.copyCode?.postMessage(codeSource(copy.closest(".code-wrap").querySelector("pre")));
       copy.textContent = "Copied";
       setTimeout(() => { copy.textContent = "Copy"; }, 1200);
       return;
@@ -1322,7 +1385,7 @@
       const count = tableNode.rows[0].cells.length;
       const row = tableNode.insertRow();
       for (let index = 0; index < count; index++) {
-        if (index === 0 && tableNode.hasAttribute("data-row-headers")) {
+        if (index === 0 && tableNode.matches("[data-row-headers],[data-vertical-headers]")) {
           const header = document.createElement("th");
           header.scope = "row";
           header.textContent = `Row ${tableNode.rows.length - 1}`;
@@ -1334,8 +1397,12 @@
       tableNode.querySelectorAll(".table-column-resize").forEach(handle => handle.remove());
       const columnNumber = tableNode.rows[0].cells.length + 1;
       [...tableNode.rows].forEach((row, index) => {
-        const cell = document.createElement(index === 0 ? "th" : "td");
-        cell.textContent = index === 0 ? `Column ${columnNumber}` : "";
+        const heading = index === 0 && !tableNode.hasAttribute("data-vertical-headers");
+        const cell = document.createElement(heading ? "th" : "td");
+        if (heading) {
+          cell.scope = "col";
+          cell.textContent = `Column ${columnNumber}`;
+        }
         row.appendChild(cell);
       });
       if (widths.length) {
@@ -1375,6 +1442,7 @@
     const select = previous.parentElement.querySelector(".code-language-menu");
     if (select) select.options[0].textContent = previous.dataset.detectedLanguage ? "Auto · " + codeLanguages[previous.dataset.detectedLanguage] : "Auto";
     installJSONToggle(previous);
+    installLinkedJSON(previous);
     updateCodeLineNumbers(previous);
   });
   preparePastedBlocks();
@@ -1405,6 +1473,7 @@
     highlightCode(pre, language, source);
     select.options[0].textContent = pre.dataset.detectedLanguage ? "Auto · " + codeLanguages[pre.dataset.detectedLanguage] : "Auto";
     installJSONToggle(pre);
+    installLinkedJSON(pre);
     updateCodeLineNumbers(pre);
     bridge(updated, original);
   });

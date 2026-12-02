@@ -58,14 +58,15 @@
   window.agentMDViewState = () => {
     const elements = [...document.body.children].filter(el => !el.matches('script'));
     const anchor = elements.find(el => el.getBoundingClientRect().bottom > 0);
-    const codeWrap = [...document.querySelectorAll(".code-wrap")].map(block => block.dataset.wrap || null);
+    const codeWrap = [...document.querySelectorAll(".code-wrap")].map(block => ({code:block.dataset.wrap, table:block.dataset.tableWrap}));
     return {x:scrollX, y:scrollY, anchor:anchorText(anchor), offset:anchor?.getBoundingClientRect().top, selection:selectionState(), codeWrap};
   };
   window.agentMDRestoreView = state => {
     document.querySelectorAll(".code-wrap").forEach((block, index) => {
       const mode = state.codeWrap?.[index];
       if (!mode) return;
-      block.dataset.wrap = mode;
+      if (mode.code) block.dataset.wrap = mode.code;
+      if (mode.table) block.dataset.tableWrap = mode.table;
       block.dispatchEvent(new Event("agentmd-wrap-restored"));
     });
     const restore = () => {

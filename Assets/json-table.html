@@ -38,6 +38,7 @@ label[for=source]{align-self:center}
 label,summary{cursor:pointer}label[for=source],h2{font-size:13px;font-weight:600;margin:0}
 textarea,#result{flex:1;min-height:0;width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto}
 textarea{resize:none;font:13px/1.55 ui-monospace,monospace}
+#linked-status{margin:0;padding:6px 12px;color:var(--ink);font-size:12px;border-bottom:1px solid var(--line)}
 .bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 #status{margin:0;color:var(--muted);min-height:21px}#status.error{color:var(--error)}
 
@@ -49,6 +50,7 @@ textarea{resize:none;font:13px/1.55 ui-monospace,monospace}
 </style>
 <link rel="stylesheet" href="un8.css">
 <header><h1>JSON to Table</h1><div class="actions"><button type="button" id="export-html" disabled>Export HTML…</button><label>Theme <select id="theme"><option value="system">System</option><option value="housh">Housh UI</option><option value="notion">Notion</option><option value="khesht">Khesht</option><option value="dreams">Deep Dreams</option><option value="midnight">Midnight Slate</option><option value="macos">macOS Dark</option><option value="clean">Clean</option><option value="lavender">Lavender</option><option value="paper">Paper</option><option value="un8-light">Un8 Light</option><option value="un8-dark">Un8 Dark</option></select></label><button type="button" id="sample">Try sample</button><button type="button" id="toggle-source" aria-expanded="true" aria-controls="input-pane">Hide JSON</button><label class="file-button">Open JSON…<input id="file" type="file" accept=".json,application/json" aria-label="Open JSON file"></label></div></header>
+<p id="linked-status" role="status" hidden></p>
 <main>
 <section id="input-pane"><label for="source">JSON input</label><textarea id="source" spellcheck="false" placeholder='Paste JSON here'></textarea></section>
 <section><div class="bar"><h2 id="table-title" class="json-report-title"><input id="table-name" type="text" aria-label="Table name" placeholder="Table name" maxlength="200"></h2><div class="table-tools"><input type="search" id="filter" aria-label="Filter rows" placeholder="Filter rows"><label><input type="checkbox" id="wrap" checked> Wrap text</label></div></div><div id="result" class="wrap" aria-label="JSON table" tabindex="0"></div><p id="status" role="status"></p></section>
