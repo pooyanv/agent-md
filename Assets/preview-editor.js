@@ -1,7 +1,7 @@
 (() => {
-  const bridge = (markdown) => {
-    const payload = document.body.dataset.rapidNotes === "true"
-      ? {updated:markdown,generation:Number(document.body.dataset.previewGeneration)} : markdown;
+  const bridge = (markdown, original) => {
+    const payload = {updated:markdown, generation:Number(document.body.dataset.previewGeneration)};
+    if (original !== undefined) payload.original = original;
     window.webkit?.messageHandlers?.previewEdited?.postMessage(payload);
     const source = document.getElementById("agentmd-source");
     if (source) source.textContent = JSON.stringify([markdown]);
@@ -212,12 +212,93 @@
     if (codeLanguages[language]) pre.innerHTML = highlightedCode(language, source);
     else pre.textContent = source;
   };
-  const updateCodeLineNumbers = () => {
-    if (document.body.classList.contains("code-soft-wrap")) return;
-    for (const pre of document.querySelectorAll(".code-wrap pre")) {
-      pre.parentElement.dataset.codeLines = pre.innerText.replace(/\n$/, "").split("\n")
-        .map((_, index) => index + 1).join("\n");
+  const codeLayoutObserver = new ResizeObserver(entries => {
+    for (const {target} of entries) updateCodeLineNumbers(target);
+  });
+  const updateCodeLineNumbers = pre => {
+    const gutter = pre.parentElement.querySelector(".code-line-gutter");
+    if (!gutter || pre.hidden) return;
+    const frame = pre.getBoundingClientRect();
+    const card = pre.parentElement.getBoundingClientRect();
+    const style = getComputedStyle(pre);
+    const lineHeight = parseFloat(style.lineHeight);
+    const origin = frame.top - card.top - pre.parentElement.clientTop + parseFloat(style.paddingTop);
+    if (!lineHeight || !frame.width) return;
+    const lines = codeSource(pre).split("\n").length;
+    const offsets = [origin];
+    if (style.whiteSpace !== "pre") {
+      const range = document.createRange();
+      const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      const lineTop = rect => {
+        if (!rect) return offsets.at(-1);
+        const row = Math.round((rect.top - frame.top - parseFloat(style.paddingTop)) / lineHeight);
+        return Math.max(offsets.at(-1), origin + row * lineHeight);
+      };
+      const measure = (node, start) => {
+        range.setStart(node, start);
+        range.setEnd(node, start + 1);
+        return lineTop(range.getClientRects()[0]);
+      };
+      let atStart = true;
+      for (let node; (node = walk.nextNode());) {
+        if (node.nodeName === "BR") {
+          offsets.push(lineTop(node.getClientRects()[0]) + lineHeight);
+          atStart = true;
+          continue;
+        }
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        for (let start = 0; start < node.length;) {
+          const end = node.data.indexOf("\n", start);
+          if (atStart) offsets[offsets.length - 1] = measure(node, start);
+          atStart = end >= 0;
+          if (!atStart) break;
+          const previous = end > start ? measure(node, end - 1) : offsets.at(-1);
+          offsets.push(previous + lineHeight);
+          start = end + 1;
+        }
+      }
     }
+    offsets.length = Math.min(offsets.length, lines);
+    while (offsets.length < lines) offsets.push(offsets.at(-1) + lineHeight);
+    const layout = offsets.join(",") + ":" + lineHeight;
+    if (layout === gutter.dataset.layout) return;
+    gutter.dataset.layout = layout;
+    pre.parentElement.style.setProperty("--line-digits", String(lines).length);
+    const fragment = document.createDocumentFragment();
+    for (const [index, y] of offsets.entries()) {
+      const label = document.createElement("span");
+      label.textContent = index + 1;
+      label.style.top = `${y}px`;
+      label.style.lineHeight = `${lineHeight}px`;
+      fragment.append(label);
+    }
+    gutter.replaceChildren(fragment);
+  };
+  const installCodeControls = pre => {
+    const card = pre.parentElement;
+    if (card.querySelector(".code-line-gutter")) return;
+    const gutter = document.createElement("div");
+    gutter.className = "code-line-gutter";
+    gutter.contentEditable = "false";
+    gutter.setAttribute("aria-hidden", "true");
+    const wrap = document.createElement("button");
+    wrap.type = "button";
+    wrap.contentEditable = "false";
+    wrap.className = "code-wrap-toggle";
+    wrap.textContent = "Wrap";
+    wrap.setAttribute("aria-label", "Wrap code in this block");
+    const wrapped = () => card.dataset.wrap ? card.dataset.wrap === "on" : document.body.classList.contains("code-soft-wrap");
+    const refresh = () => wrap.setAttribute("aria-pressed", String(wrapped()));
+    card.addEventListener("agentmd-wrap-restored", refresh);
+    wrap.addEventListener("mousedown", event => event.preventDefault());
+    wrap.addEventListener("click", () => {
+      card.dataset.wrap = wrapped() ? "off" : "on";
+      refresh();
+      updateCodeLineNumbers(pre);
+    });
+    refresh();
+    card.append(wrap, gutter);
+    codeLayoutObserver.observe(pre);
   };
   const installCodeLanguageMenu = (pre) => {
     if (!editable() || pre.parentElement.querySelector(".code-language-menu")) return;
@@ -333,7 +414,7 @@
     return node.innerText;
   }).join("\n");
   const inlineJSONSource = new WeakMap();
-  const codeSource = pre => inlineJSONSource.get(pre) ?? pre.innerText;
+  const codeSource = pre => inlineJSONSource.get(pre) ?? (pre.childNodes.length === 1 && pre.firstChild.nodeName === "BR" ? "" : pre.innerText);
   const closeJSONTable = wrapper => {
     wrapper.querySelector(".inline-json-grid")?.remove();
     wrapper.classList.remove("show-json-grid");
@@ -362,7 +443,7 @@
       panel.contentEditable = "false";
       const render = value => {
         panel.replaceChildren(window.agentMDJSONGrid(value, "", editable() ? updated => {
-          const next = JSON.stringify(updated, null, 2) + "\n";
+          const next = JSON.stringify(updated, null, 2);
           inlineJSONSource.set(pre, next);
           highlightCode(pre, codeLanguage(pre), next);
           render(updated);
@@ -392,9 +473,85 @@
         if (!codeLanguage(pre) && !pre.hasAttribute("data-detected-language")) highlightCode(pre, "", pre.textContent);
         installCodeLanguageMenu(pre);
         installJSONToggle(pre);
+        installCodeControls(pre);
       }
     });
     document.querySelectorAll(".gherkin-document").forEach(formatFeatureAttachments);
+  };
+  const tableWidths = node => {
+    const widths = (node.dataset.columnWidths || "").split(",").map(Number);
+    return widths.length === node.rows[0]?.cells.length && widths.every(width => Number.isInteger(width) && width > 0) &&
+      widths.reduce((total, width) => total + width, 0) === 10000 ? widths : [];
+  };
+  const applyTableWidths = (node, widths) => {
+    let group = node.querySelector("colgroup");
+    if (!group) {
+      group = document.createElement("colgroup");
+      group.contentEditable = "false";
+      node.prepend(group);
+    }
+    group.replaceChildren(...widths.map(width => {
+      const col = document.createElement("col");
+      col.style.width = `${width / 100}%`;
+      return col;
+    }));
+    node.dataset.columnWidths = widths.join(",");
+  };
+  const installTableControls = node => {
+    const widths = tableWidths(node);
+    if (widths.length && !node.querySelector("colgroup")) applyTableWidths(node, widths);
+    if (!editable()) return;
+    const cells = [...(node.rows[0]?.cells || [])];
+    for (const [index, cell] of cells.slice(0, -1).entries()) {
+      if (cell.querySelector(".table-column-resize")) continue;
+      const handle = document.createElement("span");
+      handle.className = "table-column-resize";
+      handle.contentEditable = "false";
+      handle.title = "Drag to resize columns";
+      handle.setAttribute("aria-hidden", "true");
+      cell.append(handle);
+      handle.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        event.preventDefault();
+        const pixels = cells.map(cell => cell.getBoundingClientRect().width);
+        const width = pixels.reduce((sum, size) => sum + size, 0);
+        if (!width) return;
+        const shares = pixels.map(size => Math.round(size / width * 10000));
+        shares[shares.length - 1] += 10000 - shares.reduce((sum, share) => sum + share, 0);
+        const minimum = Math.min(Math.round(44 / width * 10000), shares[index], shares[index + 1]);
+        const previous = tableWidths(node);
+        const input = new AbortController();
+        const options = {signal:input.signal};
+        let changed = false;
+        const cancel = () => {
+          input.abort();
+          if (!changed) return;
+          if (previous.length) applyTableWidths(node, previous);
+          else {
+            node.querySelector("colgroup")?.remove();
+            delete node.dataset.columnWidths;
+          }
+        };
+        window.addEventListener("pointermove", move => {
+          if (move.pointerId !== event.pointerId) return;
+          const delta = Math.round((move.clientX - event.clientX) / width * 10000);
+          const shift = Math.max(minimum - shares[index], Math.min(shares[index + 1] - minimum, delta));
+          if (!shift && !changed) return;
+          const next = [...shares];
+          next[index] += shift;
+          next[index + 1] -= shift;
+          applyTableWidths(node, next);
+          changed = true;
+        }, options);
+        window.addEventListener("pointerup", up => {
+          if (up.pointerId !== event.pointerId) return;
+          input.abort();
+          if (changed) sync();
+        }, options);
+        window.addEventListener("pointercancel", cancel, options);
+        window.addEventListener("blur", cancel, options);
+      });
+    }
   };
   const table = (tableNode) => {
     const rows = [...tableNode.querySelectorAll("tr")];
@@ -403,18 +560,20 @@
     const headers = cells(rows[0]);
     const output = [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`];
     rows.slice(1).forEach((row) => output.push(`| ${cells(row).join(" | ")} |`));
-    return (tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" : "") + output.join("\n");
+    const widths = tableWidths(tableNode);
+    const metadata = widths.length ? `<!-- agentmd-column-widths: ${widths.join(",")} -->\n` : "";
+    return metadata + (tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" : "") + output.join("\n");
   };
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
-    const value = [...node.childNodes].map(inline).join("").trim();
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
     if (node.matches?.(".gherkin-block")) {
       return "```" + node.dataset.language + "\n" + featureSource(node.querySelector(".gherkin-document")) + "\n```";
     }
     if (node.matches?.(".code-wrap")) {
       const pre = node.querySelector("pre");
       const language = codeLanguage(pre);
-      return `\`\`\`${language}\n${codeSource(pre).replace(/\n$/, '')}\n\`\`\``;
+      return `\`\`\`${language}\n${codeSource(pre)}\n\`\`\``;
     }
     if (node.matches?.(".mermaid-block")) {
       const source = node.querySelector(".mermaid-source")?.textContent.trimEnd() || "";
@@ -422,6 +581,7 @@
     }
     if (node.matches?.(".notion-table")) return table(node.querySelector("table"));
     if (node.tagName === "TABLE") return table(node);
+    const value = [...node.childNodes].map(inline).join("").trim();
     if (node.tagName === "HR") return "---";
     if (/^H[1-4]$/.test(node.tagName)) {
       return value ? `${"#".repeat(Number(node.tagName[1]))} ${value}` : "";
@@ -443,7 +603,7 @@
   };
   const markdown = () => document.body.classList.contains("gherkin-preview")
     ? featureSource(document.body.querySelector(".gherkin-document") || document.body)
-    : [...document.body.children]
+    : [...document.body.childNodes]
     .filter((node) => !node.matches?.("script, style, link, .slash-command-menu"))
     .map(block)
     .filter(Boolean)
@@ -454,11 +614,10 @@
     clearTimeout(timer);
     if (document.body.dataset.rapidNotes === "true") {
       timer = null;
-      updateCodeLineNumbers();
       bridge(markdown());
       return;
     }
-    timer = setTimeout(() => { timer = null; updateCodeLineNumbers(); bridge(markdown()); }, 160);
+    timer = setTimeout(() => { timer = null; bridge(markdown()); }, 160);
   };
   window.agentMDFlush = () => {
     if (document.activeElement?.matches('.canvas-inline-label')) document.activeElement.blur();
@@ -562,12 +721,22 @@
     output.push(escapeHTML(text.slice(offset)));
     return output.join("");
   };
+  const tableAddControls = ["column", "row"].map(axis =>
+    `<button contenteditable="false" class="add-${axis}" aria-label="Add table ${axis}"><span class="table-add-glyph" aria-hidden="true">+</span></button>`
+  ).join("");
+  const tableMarkup = (rows, attributes = "") =>
+    `<div class="notion-table"><div class="table-grid"><table${attributes}>${rows}</table></div>${tableAddControls}</div>`;
   const pastedMarkdown = (text) => {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     const output = [];
     let recognized = false;
     for (let index = 0; index < lines.length; index++) {
       let line = lines[index];
+      const widthMatch = line.match(/^<!-- agentmd-column-widths: ((?:[1-9]\d{0,3},)*[1-9]\d{0,3}) -->$/);
+      const tableLine = index + (lines[index + 1] === "<!-- agentmd-row-headers -->" ? 2 : 1);
+      const widths = widthMatch && /^\|.*\|[ \t]*$/.test(lines[tableLine] || "") && /---/.test(lines[tableLine + 1] || "")
+        ? widthMatch[1] : "";
+      if (widths) line = lines[++index];
       const rowHeaders = line === "<!-- agentmd-row-headers -->" && /^\|.*\|[ \t]*$/.test(lines[index + 1] || "");
       if (rowHeaders) line = lines[++index];
       const fence = line.match(/^```([a-z][\w-]*)?[ \t]*$/i);
@@ -582,7 +751,7 @@
           continue;
         }
         const label = codeLanguages[language] || "Plain text";
-        output.push(`<div class="code-wrap" data-code-language="${label}"><button contenteditable="false" class="copy-code" aria-label="Copy code">Copy</button><pre spellcheck="false" class="language-${language}">\n${highlightedCode(language, code)}\n</pre></div>`);
+        output.push(`<div class="code-wrap" data-code-language="${label}"><button contenteditable="false" class="copy-code" aria-label="Copy code">Copy</button><pre spellcheck="false" class="language-${language}">${highlightedCode(language, code)}</pre></div>`);
         index = end;
         recognized = true;
         continue;
@@ -601,15 +770,20 @@
         const rows = [row(line, true)];
         index++;
         while (/^\|.*\|[ \t]*$/.test(lines[index + 1] || "")) rows.push(row(lines[++index], false));
-        output.push((rowHeaders ? "<table data-row-headers>" : "<table>") + rows.join("") + "</table>");
+        const attributes = (rowHeaders ? " data-row-headers" : "") + (widths ? ` data-column-widths="${widths}"` : "");
+        output.push(tableMarkup(rows.join(""), attributes));
         recognized = true;
       } else if (/^(?:[-*+]|\d+[.)]) +/.test(line)) {
         const numbered = /^\d/.test(line);
-        const pattern = numbered ? /^\d+[.)] +(.*)$/ : /^[-*+] +(.*)$/;
-        const items = [line.match(pattern)[1]];
-        while (pattern.test(lines[index + 1] || "")) items.push(lines[++index].match(pattern)[1]);
+        const task = /^[-*+] +\[[ xX]\](?: |$)/.test(line);
+        const pattern = task ? /^[-*+] +\[([ xX])\](?: |$)(.*)$/ : numbered ? /^\d+[.)] +(.*)$/ : /^[-*+] (?! *\[[ xX]\](?: |$))(.*)$/;
+        const items = [line.match(pattern)];
+        while (pattern.test(lines[index + 1] || "")) items.push(lines[++index].match(pattern));
         const tag = numbered ? "ol" : "ul";
-        output.push(`<${tag}>${items.map(item => "<li>" + markdownInline(item) + "</li>").join("")}</${tag}>`);
+        const markup = items.map(item => task
+          ? `<li><input type="checkbox" contenteditable="false" aria-label="Completed"${item[1] === " " ? "" : " checked"}><span class="task-text">${markdownInline(item[2]) || "<br>"}</span></li>`
+          : `<li>${markdownInline(item[1]) || "<br>"}</li>`).join("");
+        output.push(`<${tag}${task ? ' class="task-list"' : ""}>${markup}</${tag}>`);
         recognized = true;
       } else if (line.startsWith("> ")) {
         output.push(`<blockquote>${markdownInline(line.slice(2))}</blockquote>`);
@@ -653,6 +827,7 @@
     const inserted = markup ? document.execCommand("insertHTML", false, markup) : document.execCommand("insertText", false, plain);
     if (!inserted) return;
     preparePastedBlocks();
+    document.querySelectorAll(".notion-table table").forEach(installTableControls);
     if (document.querySelector(".mermaid-block:not(:has(.diagram-toolbar))")) {
       renderMermaidBlocks();
       installDiagramControls();
@@ -727,7 +902,10 @@
         const inserted = document.querySelector("[data-agentmd-insertion]");
         if (inserted) {
           inserted.removeAttribute("data-agentmd-insertion");
-          if (kind === "codeBlock") installCodeLanguageMenu(inserted);
+          if (kind === "codeBlock") {
+            installCodeLanguageMenu(inserted);
+            installCodeControls(inserted);
+          }
           const next = document.createRange();
           next.selectNodeContents(inserted);
           selection.removeAllRanges();
@@ -824,6 +1002,19 @@
     }
     selectionElement()?.scrollIntoView({block:"nearest"});
   };
+  const listItem = (task, checked = false) => {
+    const item = document.createElement("li");
+    if (!task) return item;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = checked;
+    checkbox.contentEditable = "false";
+    checkbox.setAttribute("aria-label", "Completed");
+    const label = document.createElement("span");
+    label.className = "task-text";
+    item.append(checkbox, label);
+    return item;
+  };
   const insertElement = (kind, language = "") => {
     if (!savedRange) return;
     const range = savedRange.cloneRange();
@@ -847,20 +1038,13 @@
     } else if (kind === "bulleted" || kind === "numbered" || kind === "task") {
       const list = document.createElement(kind === "numbered" ? "ol" : "ul");
       if (kind === "task") list.className = "task-list";
-      const item = document.createElement("li");
-      if (kind === "task") {
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.contentEditable = "false";
-        checkbox.setAttribute("aria-label", "Completed");
-        item.append(checkbox, document.createTextNode(" "));
-      }
-      list.appendChild(item);
+      list.append(listItem(kind === "task"));
       element = list;
     } else if (kind === "table" || kind === "row-table") {
-      element = document.createElement("div");
-      element.className = "notion-table";
-      element.innerHTML = `<div class="table-grid"><table><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table></div><button contenteditable="false" class="add-column" aria-label="Add table column"><span class="table-add-glyph" aria-hidden="true">+</span></button><button contenteditable="false" class="add-row" aria-label="Add table row"><span class="table-add-glyph" aria-hidden="true">+</span></button>`;
+      const template = document.createElement("template");
+      template.innerHTML = tableMarkup("<tr><th scope='col'>Column 1</th><th scope='col'>Column 2</th><th scope='col'>Column 3</th></tr>" +
+        "<tr><td></td><td></td><td></td></tr>".repeat(2));
+      element = template.content.firstElementChild;
       if (kind === "row-table") {
         const grid = element.querySelector("table");
         grid.dataset.rowHeaders = "";
@@ -894,8 +1078,13 @@
           !blockNode.textContent.trim() && !blockNode.querySelector("img,hr,table")) blockNode.replaceWith(element);
       else blockNode.after(element);
     } else range.insertNode(element);
-    if (element.matches(".code-wrap")) installCodeLanguageMenu(element.querySelector("pre"));
-    let target = element.querySelector?.("li,a,pre,td") || element;
+    if (element.matches(".code-wrap")) {
+      const pre = element.querySelector("pre");
+      installCodeLanguageMenu(pre);
+      installCodeControls(pre);
+    }
+    if (element.matches(".notion-table")) installTableControls(element.querySelector("table"));
+    let target = element.querySelector(".task-text") || element.querySelector("li,a,pre,td") || element;
     if (kind === "divider") {
       const paragraph = document.createElement("p");
       paragraph.appendChild(document.createElement("br"));
@@ -948,7 +1137,13 @@
     else if (slashMenu) dismissSlashMenu();
   };
 
-  document.body.addEventListener("input", (event) => { if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return; sync(); checkSlash(); });
+  document.body.addEventListener("input", event => {
+    if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return;
+    const pre = selectionElement()?.closest(".code-wrap pre");
+    if (pre) updateCodeLineNumbers(pre);
+    sync();
+    checkSlash();
+  });
   document.body.addEventListener('beforeinput', event => {
     if (!editable() || !event.cancelable || event.isComposing || document.body.classList.contains("gherkin-preview")) return;
     const selection = window.getSelection();
@@ -1005,9 +1200,69 @@
     event.preventDefault();
     document.execCommand('insertLineBreak');
   });
-  document.body.addEventListener('keydown',event=>{
+  document.body.addEventListener("beforeinput", event => {
+    if (!editable() || event.defaultPrevented || !event.cancelable || event.isComposing ||
+        !["insertParagraph", "deleteContentBackward", "deleteContentForward"].includes(event.inputType)) return;
+    const item = selectionElement()?.closest("li");
+    const list = item?.parentElement;
+    if (!list?.matches("ul,ol")) return;
+    const task = list.classList.contains("task-list");
+    const content = task ? item.querySelector(".task-text") : item;
+    const selection = getSelection();
+    if (!content || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (!content.contains(range.startContainer) || !content.contains(range.endContainer)) return;
+    if (event.inputType === "insertParagraph") {
+      event.preventDefault();
+      range.deleteContents();
+      range.setEnd(content, content.childNodes.length);
+      const next = listItem(task);
+      const target = task ? next.querySelector(".task-text") : next;
+      target.append(range.extractContents());
+      item.after(next);
+      placeCaret(target, true);
+    } else {
+      if (!range.collapsed) return;
+      const before = range.cloneRange();
+      before.setStart(content, 0);
+      if (event.inputType === "deleteContentForward" ? content.textContent.trim() :
+          before.toString().length || before.cloneContents().querySelector("img")) return;
+      event.preventDefault();
+      const paragraph = document.createElement("p");
+      paragraph.append(...content.childNodes);
+      const remainder = list.cloneNode(false);
+      while (item.nextElementSibling) remainder.append(item.nextElementSibling);
+      list.after(paragraph, remainder);
+      item.remove();
+      if (!list.children.length) list.remove();
+      if (!remainder.children.length) remainder.remove();
+      placeCaret(paragraph, true);
+    }
+    sync();
+  });
+  let selectedCode;
+  document.body.addEventListener("keydown", event => {
     if (event.isComposing) return;
     const element = selectionElement();
+    if (editable() && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&
+        event.key.toLowerCase() === "a" && !event.target.closest("input,textarea,select,button")) {
+      const pre = element?.closest(".code-wrap pre");
+      if (pre) {
+        const selection = getSelection();
+        const code = document.createRange();
+        code.selectNodeContents(pre);
+        const current = selection.getRangeAt(0);
+        const secondPress = selectedCode === pre && current.compareBoundaryPoints(Range.START_TO_START, code) === 0 &&
+          current.compareBoundaryPoints(Range.END_TO_END, code) === 0;
+        if (secondPress) code.selectNodeContents(document.body);
+        event.preventDefault();
+        selection.removeAllRanges();
+        selection.addRange(code);
+        selectedCode = secondPress ? null : pre;
+        return;
+      }
+    }
+    selectedCode = null;
     const block = element?.closest(escapableBlocks);
     if (editable() && block && event.key === "Enter" && event.metaKey) {
       event.preventDefault();
@@ -1075,19 +1330,28 @@
         } else row.insertCell();
       }
     } else {
+      const widths = tableWidths(tableNode);
+      tableNode.querySelectorAll(".table-column-resize").forEach(handle => handle.remove());
       const columnNumber = tableNode.rows[0].cells.length + 1;
       [...tableNode.rows].forEach((row, index) => {
         const cell = document.createElement(index === 0 ? "th" : "td");
         cell.textContent = index === 0 ? `Column ${columnNumber}` : "";
         row.appendChild(cell);
       });
+      if (widths.length) {
+        const scaled = widths.map(width => Math.round(width * (columnNumber - 1) / columnNumber));
+        scaled.push(10000 - scaled.reduce((sum, width) => sum + width, 0));
+        applyTableWidths(tableNode, scaled);
+      }
+      installTableControls(tableNode);
     }
     sync();
   });
   if (editable()) {
     document.querySelectorAll('.task-list input[type=checkbox]').forEach(input=>{
-      input.disabled=false; input.contentEditable='false';
-
+      input.disabled = false;
+      input.contentEditable = "false";
+      input.setAttribute("aria-label", "Completed");
     });
   }
   document.body.addEventListener("change", (event) => {
@@ -1096,7 +1360,7 @@
   renderMermaidBlocks();
   installDiagramControls();
   document.querySelectorAll(".code-wrap pre").forEach((pre) => {
-    highlightCode(pre, codeLanguage(pre), pre.textContent);
+    highlightCode(pre, codeLanguage(pre), pre.textContent.replace(/\n$/, ""));
     installCodeLanguageMenu(pre);
   });
   let previousAutoBlock;
@@ -1105,15 +1369,16 @@
     const previous = previousAutoBlock;
     previousAutoBlock = pre && !codeLanguage(pre) ? pre : null;
     if (!previous || previous === pre || !previous.isConnected || previous.hidden || codeLanguage(previous)) return;
-    const source = previous.innerText;
+    const source = codeSource(previous);
     if (detectCodeLanguage(source) === previous.dataset.detectedLanguage) return;
     highlightCode(previous, "", source);
     const select = previous.parentElement.querySelector(".code-language-menu");
     if (select) select.options[0].textContent = previous.dataset.detectedLanguage ? "Auto · " + codeLanguages[previous.dataset.detectedLanguage] : "Auto";
     installJSONToggle(previous);
+    updateCodeLineNumbers(previous);
   });
   preparePastedBlocks();
-  updateCodeLineNumbers();
+  document.querySelectorAll(".notion-table table").forEach(installTableControls);
   document.body.addEventListener("change", (event) => {
     const select = event.target;
     if (!select.matches(".code-language-menu") || !editable()) return;
@@ -1140,9 +1405,7 @@
     highlightCode(pre, language, source);
     select.options[0].textContent = pre.dataset.detectedLanguage ? "Auto · " + codeLanguages[pre.dataset.detectedLanguage] : "Auto";
     installJSONToggle(pre);
-    window.webkit?.messageHandlers?.previewEdited?.postMessage({
-      original, updated, generation: Number(document.body.dataset.previewGeneration)
-    });
-    sourceNode.textContent = JSON.stringify([updated]);
+    updateCodeLineNumbers(pre);
+    bridge(updated, original);
   });
 })();

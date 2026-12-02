@@ -160,7 +160,7 @@ body.un8:not(.dark):not(.evening):not(.clean) .code-wrap[data-code-language] {
   border-radius: 12px;
 }
 body.un8:not(.dark):not(.evening) .code-wrap .code-language-menu,
-body.un8:not(.dark):not(.evening):not(.code-soft-wrap) .code-wrap[data-code-lines]::after {
+body.un8:not(.dark):not(.evening) .code-wrap > .code-line-gutter {
   color: var(--un8-muted);
 }
 body.un8 .code-wrap:has(.json-table-toggle) :is(.copy-code,.json-table-toggle)::before {

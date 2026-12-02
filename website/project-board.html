@@ -43,8 +43,34 @@ h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.tag{border-radius:4px;padding:1px 6px;font-size:10px;background:var(--wash);color:var(--accent)}
 .danger{color:light-dark(#a02e24,#ffab98)}.task-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}.comment-list{margin:0;padding:0;list-style:none;color:var(--muted);max-height:160px;overflow:auto}.comment-list li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #board-status,#save-error,#column-error{color:var(--muted);font-size:12px;margin-top:8px}.dialog-actions{display:flex;gap:7px;flex-wrap:wrap}footer{color:var(--muted);font-size:12px;margin-top:18px}
+/* Use the same dimensions for native text fields, menus, and buttons. */
+.button, select, input {
+  min-height: 36px;
+  line-height: 20px;
+}
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) center, calc(100% - 11px) center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.actions, .board-tools, .dialog-actions { align-items: center; }
+.dialog-actions { justify-content: flex-end; }
+.dialog-actions .danger { margin-inline-end: auto; }
+dialog form :is(input, select, textarea) { width: 100%; min-width: 0; }
+.task-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+dialog label { gap: 5px; }
 @media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-auto-columns:minmax(184px,1fr)}}
-@media(max-width:410px){.brand small{display:none}.button,select{padding-inline:7px}}
+@media(max-width:410px){.brand small{display:none}.button{padding-inline:7px}.task-fields{grid-template-columns:1fr}.section-title{align-items:flex-start;flex-wrap:wrap}}
 </style>
 <main>
   <div class="top">

@@ -239,10 +239,10 @@ int main(void) {
               [app agentPluginArgumentsForClient:2].count == 0, @"Plugin install supports Codex and Claude Code");
 
         NSString *savedRender = app.renderMarkdown;
-        app.renderMarkdown = @"- [ ] Confirm scope\n\n<!-- agentmd-row-headers -->\n| Item | Result |\n| --- | --- |\n| Monday | Ready |";
+        app.renderMarkdown = @"- [ ] Confirm scope\n\n<!-- agentmd-column-widths: 4200,5800 -->\n<!-- agentmd-row-headers -->\n| Item | Result |\n| --- | --- |\n| Monday | Ready |";
         NSString *rowHeaderPreview = [app previewHTMLForMode:2];
         app.renderMarkdown = savedRender;
-        check([rowHeaderPreview containsString:@"<table data-row-headers>"] &&
+        check([rowHeaderPreview containsString:@"<table data-row-headers data-column-widths='4200,5800'>"] &&
               [rowHeaderPreview containsString:@"<th scope='row'>Monday</th>"] &&
               [rowHeaderPreview containsString:@"<th scope='col'>Item</th>"],
               @"MD Pad renders vertical headings as first-column row headers");
@@ -345,7 +345,9 @@ int main(void) {
             app.themeMode = theme;
             app.codeWrap = theme != 0 && theme % 2 == 0;
             [app applyTheme]; [app updatePreview]; waitForPreview(app);
-            check([js(app.preview, @"[...document.querySelectorAll('.code-wrap pre')].map(pre=>pre.textContent)") isEqual:examples],
+            NSMutableArray *codeContents = [NSMutableArray array];
+            for (NSString *example in examples) [codeContents addObject:[example substringToIndex:example.length - 1]];
+            check([js(app.preview, @"[...document.querySelectorAll('.code-wrap pre')].map(pre=>pre.textContent)") isEqual:codeContents],
                   @"Highlighting preserves the exact code text and whitespace in all four languages");
             check([js(app.preview, @"[...document.querySelectorAll('.code-wrap')].map(el=>el.dataset.codeLanguage).join(',')==='JSON,HTML,Python,JavaScript' && !document.querySelector('pre a')") boolValue],
                   @"Language labels are readable and HTML source stays inert");
@@ -357,8 +359,8 @@ int main(void) {
             NSString *paletteCheck = [NSString stringWithFormat:@"[...document.querySelectorAll('.code-wrap pre')].filter(pre=>!pre.matches('.language-json')).every(pre=>getComputedStyle(pre).backgroundColor==='rgb(%@)')", backgrounds[theme]];
             check([js(app.preview, paletteCheck) boolValue], @"The code card uses its theme surface");
             check([js(app.preview, @"[...document.querySelectorAll('.copy-code')].every(button=>button.getBoundingClientRect().height>0)") boolValue], @"Copy is visible on all Read mode code cards");
-            if (!app.codeWrap) check([js(app.preview, @"document.querySelector('.code-wrap').dataset.codeLines==='1\\n2' && getComputedStyle(document.querySelector('.code-wrap'),'::after').content!=='none'") boolValue], @"Themes display line numbers separately from the code");
-            if (theme == 0 || theme == 5) check([js(app.preview, @"getComputedStyle(document.querySelector('.code-wrap'),'::after').color==='rgb(196, 191, 177)'") boolValue], @"Light code cards use the requested line number color");
+            check([js(app.preview, @"[...document.querySelectorAll('.code-wrap:first-of-type .code-line-gutter span')].map(line=>line.textContent).join(',')==='1,2'") boolValue], @"Themes display logical line numbers with and without wrap");
+            if (theme == 0 || theme == 5) check([js(app.preview, @"getComputedStyle(document.querySelector('.code-line-gutter')).color==='rgb(196, 191, 177)'") boolValue], @"Light code cards use the requested line number color");
             if (theme != 0 && theme != 5) check([js(app.preview, @"(()=>{const luminance=rgb=>rgb.match(/\\d+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);return [...document.querySelectorAll('pre.language-json span')].every(e=>{const a=luminance(getComputedStyle(e).color),b=luminance(getComputedStyle(e.closest('pre')).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5;});})()") boolValue],
                   [NSString stringWithFormat:@"JSON syntax text reaches 4.5:1 contrast in theme %ld", theme]);
             check([js(app.preview, @"getComputedStyle(document.querySelector('pre')).fontSize===(document.body.matches('.dark,.evening')?'14px':'12px') && getComputedStyle(document.querySelector('pre')).fontFamily.includes('Cascadia Mono Local')") boolValue],
@@ -381,15 +383,49 @@ int main(void) {
             check([js(app.preview, @"[...document.querySelector('.code-language-menu').options].map(e=>e.textContent).join(',')==='Auto,Plain text,HTML,JavaScript,Python,JSON'") boolValue], @"Code language menu offers the five languages in both editing modes");
             check([js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu').getBoundingClientRect();const copy=document.querySelector('.copy-code').getBoundingClientRect();const code=document.querySelector('.code-wrap pre').getBoundingClientRect();return Math.abs((menu.y+menu.height/2)-(copy.y+copy.height/2))<1&&menu.right<copy.left&&menu.bottom<code.top;})()") boolValue], @"Language menu and Copy align above the code");
         }
-        js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu');menu.value='text';menu.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        id languageState = js(app.preview, @"(()=>{let error='';window.addEventListener('error',event=>error=event.message,{once:true});const menu=document.querySelector('.code-language-menu');const before=JSON.parse(document.getElementById('agentmd-source').textContent)[0].slice(0,20);menu.value='text';menu.dispatchEvent(new Event('change',{bubbles:true}));return {error,before,value:menu.value,after:document.querySelector('.code-wrap pre').className,mode:document.body.className};})()");
+        check([languageState[@"after"] isEqual:@"language-text"], [NSString stringWithFormat:@"Language changes in rendered code: %@", languageState]);
         pump(.3);
         NSString *plain = [sample stringByReplacingCharactersInRange:NSMakeRange(3, 4) withString:@"text"];
-        check([app.editor.string isEqualToString:plain], @"Plain text changes only the selected opening fence");
+        check([app.editor.string isEqualToString:plain], [NSString stringWithFormat:@"Plain text changes only the selected opening fence: %@", app.editor.string]);
         check([js(app.preview, @"document.querySelector('pre').querySelectorAll('span').length===0") boolValue], @"Plain text clears highlighting");
         js(app.preview, @"(()=>{const menu=document.querySelector('.code-language-menu');menu.value='json';menu.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
         pump(.3);
         check([app.editor.string isEqualToString:sample], @"Choosing JSON restores the fence and preserves all code and surrounding Markdown");
         check([js(app.preview, @"Boolean(document.querySelector('pre .code-token-key'))") boolValue], @"Changing language refreshes highlighting immediately");
+
+        NSURL *editorFixture = [fixture URLByAppendingPathComponent:@"Editor details.md"];
+        NSString *longLine = [@"0123456789 " stringByPaddingToLength:450 withString:@"0123456789 " startingAtIndex:0];
+        NSString *editorSample = [NSString stringWithFormat:@"- Bullet\n\n- [x] Checklist\n\n| A | B | C |\n| --- | --- | --- |\n| X | Y | Z |\n\n```text\n%@\nnext\n```\n\n> Callout", longLine];
+        [editorSample writeToURL:editorFixture atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openURL:editorFixture]; waitForPreview(app);
+        [app.window makeFirstResponder:app.preview];
+        check([js(app.preview, @"(()=>{const table=document.querySelector('.table-grid table').getBoundingClientRect();const code=document.querySelector('.code-wrap').getBoundingClientRect();const quote=document.querySelector('blockquote').getBoundingClientRect();return Math.abs(table.left-code.left)<1&&Math.abs(table.right-code.right)<1&&Math.abs(table.right-quote.right)<1;})()") boolValue], @"The Markdown table, code, and callout edges align");
+        check([js(app.preview, @"document.querySelectorAll('.table-column-resize').length===2") boolValue], @"Each internal table boundary has a resize handle");
+        js(app.preview, @"(()=>{document.body.focus();const p=document.querySelector('ul:not(.task-list) li');getSelection().collapse(p.firstChild,p.firstChild.length);return true;})()");
+        [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.10);
+        js(app.preview, @"document.execCommand('insertText',false,'Again')");
+        check([js(app.preview, @"[...document.querySelectorAll('ul:not(.task-list) li')].map(li=>li.textContent).join(',')==='Bullet,Again'") boolValue], @"Return creates another bullet with the caret in the new item");
+        js(app.preview, @"(()=>{const p=document.querySelector('.task-text');getSelection().collapse(p.firstChild,p.firstChild.length);return true;})()");
+        [app.preview keyDown:key(app, @"\r", 36, 0)]; pump(.10);
+        js(app.preview, @"document.execCommand('insertText',false,'Next item')");
+        pump(.22);
+        check([app.editor.string containsString:@"- [x] Checklist\n- [ ] Next item"], @"Checklist Return creates an unchecked item and saves its text to Markdown");
+        js(app.preview, @"(()=>{const p=document.querySelectorAll('.task-text')[1];getSelection().collapse(p.firstChild,0);return true;})()");
+        [app.preview keyDown:key(app, @"\x7f", 51, 0)]; pump(.25);
+        check([app.editor.string containsString:@"- [x] Checklist\n\nNext item"], @"Delete at the start of a checklist item makes it body text");
+        check([js(app.preview, @"(()=>{const block=document.querySelector('.code-wrap');const button=block.querySelector('.code-wrap-toggle');if(button.getAttribute('aria-pressed')==='false')button.click();const lines=[...block.querySelectorAll('.code-line-gutter span')];return lines.length===2&&lines[1].offsetTop-lines[0].offsetTop>40&&block.querySelector('pre').scrollWidth<=block.querySelector('pre').clientWidth+1;})()") boolValue], @"Local code wrap keeps two logical numbers aligned on a long and a short line");
+        js(app.preview, @"(()=>{const pre=document.querySelector('.code-wrap pre');getSelection().collapse(pre.firstChild,4);return true;})()");
+        [app.preview keyDown:key(app, @"a", 0, NSEventModifierFlagCommand)]; pump(.12);
+        check([js(app.preview, @"getSelection().toString()===document.querySelector('.code-wrap pre').textContent") boolValue], @"First Command+A selects only the code");
+        [app.preview keyDown:key(app, @"a", 0, NSEventModifierFlagCommand)]; pump(.12);
+        check([js(app.preview, @"getSelection().toString().includes('Callout') && getSelection().toString().includes('Bullet')") boolValue], @"Second Command+A selects the whole document");
+        js(app.preview, @"(()=>{const pre=document.querySelector('.code-wrap pre');getSelection().collapse(pre.firstChild,4);return document.execCommand('insertText',false,'theme-proof');})()");
+        [app.themePopup selectItemAtIndex:7]; [app changeTheme:app.themePopup];
+        pump(.3); waitForPreview(app);
+        check([js(app.preview, @"document.body.classList.contains('lavender') && document.querySelector('.code-wrap pre').textContent.includes('theme-proof')") boolValue] &&
+              [app.editor.string containsString:@"0123theme-proof"], @"A theme change keeps pending fenced code edits");
+        [app.themePopup selectItemAtIndex:0]; [app changeTheme:app.themePopup]; pump(.25); waitForPreview(app);
 
         NSURL *pasteFile = [fixture URLByAppendingPathComponent:@"Paste.md"];
         [@"" writeToURL:pasteFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
@@ -821,6 +857,9 @@ int main(void) {
         }
         check([[NSString stringWithContentsOfURL:boardTask encoding:NSUTF8StringEncoding error:nil] containsString:@"# Review the revised plan\n\nAssignment: Blocked | Pooyan"],
               @"A human board edit updates the shared Markdown task");
+        js(app.projectBoardWeb, @"document.querySelector('#new-task').click()");
+        check([js(app.projectBoardWeb, @"(()=>{const owner=document.querySelector('#task-owner').getBoundingClientRect();const status=document.querySelector('#status').getBoundingClientRect();return Math.abs(owner.top-status.top)<1 && Math.abs(owner.height-status.height)<1;})()") boolValue], @"Board task Owner and Status fields align in WebKit");
+        js(app.projectBoardWeb, @"document.querySelector('#update').close()");
         js(app.projectBoardWeb, @"document.querySelector('#new-task').click(); document.querySelector('#task-title').value = 'Prepare handoff'; document.querySelector('#update-form').requestSubmit()");
         for (NSUInteger i = 0; i < 80; i++) {
             pump(.05);

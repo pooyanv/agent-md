@@ -1832,11 +1832,14 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (void)changeTheme:(NSPopUpButton *)sender {
-    self.themeMode = sender.indexOfSelectedItem;
-    [self.themePopup selectItemAtIndex:self.themeMode];
-    [NSUserDefaults.standardUserDefaults setInteger:self.themeMode forKey:@"AgentMD.theme"];
-    [self applyTheme];
-    [self updatePreview];
+    NSInteger theme = sender.indexOfSelectedItem;
+    [self flushPreviewThen:^{
+        self.themeMode = theme;
+        [self.themePopup selectItemAtIndex:theme];
+        [NSUserDefaults.standardUserDefaults setInteger:theme forKey:@"AgentMD.theme"];
+        [self applyTheme];
+        [self updatePreview];
+    }];
 }
 
 - (BOOL)documentIsRTL {
@@ -1872,7 +1875,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (self.themeMode == 3) return @"body{background:#0F172A;color:#E2E8F0;font-family:'Inter Local',Inter,sans-serif}h1,h2,h3,h4,a{color:#38BDF8}h1,h2,h3,h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400}code,pre,blockquote,th{background:#1E293B;color:#E2E8F0}td,th{border-color:#334155}th,.copy-code{color:#7DD3FC}body:focus{outline:none}";
     if (self.themeMode == 2) return @"body{background:#151515;color:#EEEAE5;font-family:'Inter Local',Inter,-apple-system,sans-serif}h1,h2,h3,h4{color:#D86A48;font-family:'Fraunces Local',Georgia,serif;font-weight:400}a{color:#D86A48}code{background:#8D4A35;color:#F7E6DE;font-weight:400}blockquote{background:#211F1D;border-color:#D86A48;color:#EEEAE5}pre{background:#251B18;border-color:#8D4A35;color:#F2D5C9}pre.language-json{background:#202D25;border-color:#3E5848;color:#F2EFEA}th{color:#D86A48;background:#24211F}td,th{border-color:transparent}.copy-code{color:#D86A48;border-color:#8D4A35;background:#211F1D}.notion-table td,.notion-table th{background:#191919}.notion-table th{background:#24211F}.notion-table table{border-color:transparent}.table-add-glyph{background:#191919;border-color:#8D4A35;color:#D86A48}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{background:#24211F;border-color:#D86A48}body:focus{outline:none}";
     if (self.darkMode) return @"body{background:#1F1D24;color:#F4EEF5;font-family:'Inter Local',Inter,-apple-system,sans-serif}h1,h2,h3,h4{color:#866C8D;font-family:'Fraunces Local',Georgia,serif;font-weight:400}a{color:#B99DC2}code{background:#866C8D;color:#FFF8FF;font-weight:400}blockquote{background:#2C2630;border-color:#866C8D;color:#F4EEF5}pre{background:#24202A;border-color:#866C8D;color:#F4EEF5}pre.language-json{background:#302539;border-color:#866C8D;color:#FFF8FF}th{color:#866C8D;background:#2C2630}td,th{border-color:transparent}.copy-code{color:#866C8D;border-color:#866C8D;background:#2C2630}.notion-table td,.notion-table th{background:#1F1D24}.notion-table th{background:#2C2630}.notion-table table{border-color:transparent}.table-add-glyph{background:#1F1D24;border-color:#866C8D;color:#866C8D}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{background:#2C2630;border-color:#866C8D}body:focus{outline:none}";
-    return @"body{background:#F9F8F3;color:#75736A;font-family:Inter,-apple-system,sans-serif}h1,h2,h3,h4{color:#00A693;font-family:'Fraunces Local',Georgia,serif;font-weight:400}a{color:#185F53;text-decoration-color:#B39122}code{background:#E6ECD8;color:#00A693;font-weight:400}blockquote{background:#F8EFE3;border-color:#B39122;color:#75736A}pre{background:#FBFAF6;border-color:#D1CDBF;color:#75736A}pre.language-json{background:#183B29;border-color:#183B29;color:#FFFFFF}th{color:#00A693;background:#F2F2F0}td,th{border-color:#D1CDBF}.copy-code{color:#185F53;border-color:#D1CDBF;background:#FFFFFF}.notion-table{position:relative;margin:18px 0;padding:0 43px 35px 0}.table-grid{position:relative;width:100%%}.notion-table table{margin:0;width:100%%;border:1px solid #D1CDBF}.notion-table td,.notion-table th{min-height:42px;border:1px solid #D1CDBF;background:#F9F8F3}.notion-table th{background:#F2F2F0}.add-row,.add-column{display:flex;align-items:center;justify-content:center;position:absolute;opacity:0;border:1px solid #D1CDBF;border-radius:9px;background:#FBFAF6;color:#185F53;font-size:22px;cursor:pointer;transition:opacity 120ms ease,border-color 120ms ease}.add-column{top:0;bottom:0;left:calc(100%% + 9px);width:34px}.add-row{top:calc(100%% + 9px);left:0;width:100%%;height:26px}.add-row:hover,.add-column:hover,.add-row:focus,.add-column:focus{opacity:1;border-color:#B39122}.notion-table:focus-within .add-row,.notion-table:focus-within .add-column{opacity:1}body:focus{outline:none}";
+    return @"body{background:#F9F8F3;color:#75736A;font-family:Inter,-apple-system,sans-serif}h1,h2,h3,h4{color:#00A693;font-family:'Fraunces Local',Georgia,serif;font-weight:400}a{color:#185F53;text-decoration-color:#B39122}code{background:#E6ECD8;color:#00A693;font-weight:400}blockquote{background:#F8EFE3;border-color:#B39122;color:#75736A}pre{background:#FBFAF6;border-color:#D1CDBF;color:#75736A}pre.language-json{background:#183B29;border-color:#183B29;color:#FFFFFF}th{color:#00A693;background:#F2F2F0}td,th{border-color:#D1CDBF}.copy-code{color:#185F53;border-color:#D1CDBF;background:#FFFFFF}.notion-table{position:relative;margin:18px 0;padding:0 0 35px}.table-grid{position:relative;width:100%%}.notion-table table{margin:0;width:100%%;border:1px solid #D1CDBF}.notion-table td,.notion-table th{min-height:42px;border:1px solid #D1CDBF;background:#F9F8F3}.notion-table th{background:#F2F2F0}.add-row,.add-column{display:flex;align-items:center;justify-content:center;position:absolute;opacity:0;border:1px solid #D1CDBF;border-radius:9px;background:#FBFAF6;color:#185F53;font-size:22px;cursor:pointer;transition:opacity 120ms ease,border-color 120ms ease}.add-column{top:0;bottom:0;left:calc(100%% + 9px);width:34px}.add-row{top:calc(100%% + 9px);left:0;width:100%%;height:26px}.add-row:hover,.add-column:hover,.add-row:focus,.add-column:focus{opacity:1;border-color:#B39122}.notion-table:focus-within .add-row,.notion-table:focus-within .add-column{opacity:1}body:focus{outline:none}";
 }
 
 - (void)controlTextDidEndEditing:(NSNotification *)notification {
@@ -2099,11 +2102,14 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 - (void)windowDidExitFullScreen:(NSNotification *)notification { [self restoreCanvasWorkspace]; }
 - (void)windowDidFailToEnterFullScreen:(NSWindow *)window { [self restoreCanvasWorkspace]; }
 - (void)toggleWrap:(NSButton *)sender {
-    self.codeWrap = sender.state == NSControlStateValueOn;
-    [NSUserDefaults.standardUserDefaults setBool:self.codeWrap forKey:@"AgentMD.wrapCode"];
-    self.wrapCodeButton.state = self.codeWrap;
-    [self syncWorkspaceSettings];
-    [self updatePreview];
+    BOOL wrap = sender.state == NSControlStateValueOn;
+    [self flushPreviewThen:^{
+        self.codeWrap = wrap;
+        [NSUserDefaults.standardUserDefaults setBool:wrap forKey:@"AgentMD.wrapCode"];
+        self.wrapCodeButton.state = wrap;
+        [self syncWorkspaceSettings];
+        [self updatePreview];
+    }];
 }
 
 - (void)openPanel:(id)sender {
@@ -2174,7 +2180,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             return;
         }
         if ([result isKindOfClass:NSDictionary.class]) {
-            if ([result[@"markdown"] isKindOfClass:NSString.class]) self.editor.string = result[@"markdown"];
+            [self applyLiveMarkdown:result[@"markdown"]];
             for (NSDictionary *edit in result[@"diagrams"]) [self applyMermaidEdit:edit];
         }
         completion();
@@ -2483,10 +2489,18 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self refreshPagePath];
     [self loadPreviewHTML:[self previewHTMLForMode:self.mode]];
 }
+static NSRegularExpression *AgentPreviewBulletPattern(void) {
+    static NSRegularExpression *pattern;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        pattern = [NSRegularExpression regularExpressionWithPattern:@"^[-*+] (?:\\[([ xX])\\](?: |$))?(.*)$" options:0 error:nil];
+    });
+    return pattern;
+}
 - (NSString *)previewHTMLForMode:(NSInteger)mode {
     NSString *source = self.renderMarkdown ?: self.editor.string;
     NSString *renderSource = [self isMermaidDocument] ? [NSString stringWithFormat:@"```mermaid\n%@\n```", source] : source;
-    NSArray *lines = [renderSource componentsSeparatedByString:@"\n"];
+    NSArray *lines = [[renderSource stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] componentsSeparatedByString:@"\n"];
     NSMutableString *html = [NSMutableString stringWithFormat:@"<html><head><meta name='color-scheme' content='light dark'><style>@font-face{font-family:'Fraunces Local';src:url('Fraunces-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Inter Local';src:url('Inter-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Cascadia Mono Local';src:url('CascadiaCode-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Thin.ttf') format('truetype');font-weight:100}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraLight.ttf') format('truetype');font-weight:200}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Light.ttf') format('truetype');font-weight:300}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Medium.ttf') format('truetype');font-weight:500}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-SemiBold.ttf') format('truetype');font-weight:600}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Bold.ttf') format('truetype');font-weight:700}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBold.ttf') format('truetype');font-weight:800}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Black.ttf') format('truetype');font-weight:900}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBlack.ttf') format('truetype');font-weight:950}body{font-size:17px;line-height:1.65;max-width:850px;margin:auto;padding:44px}h1,h2,h3{line-height:1.2}pre{border:1px solid;border-radius:9px;padding:16px;overflow-x:auto;white-space:"];
     [html appendString:self.codeWrap ? @"pre-wrap" : @"pre"];
     NSString *previewClass = mode == 0 ? @"split-editor" : (mode == 2 ? @"live-editor" : @"preview-reader");
@@ -2502,11 +2516,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (self.themeMode == AgentThemeUn8Dark) themeClass = @" un8 un8-dark";
     NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
     NSString *affordanceCSS = @"body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;color:#00A693;background:#E6ECD8;font-weight:400;padding:3px 7px;border-radius:7px}.table-add-glyph{position:relative}.table-add-glyph::after{opacity:0;position:absolute;z-index:5;display:grid;place-items:center;pointer-events:none;font:400 15px/1 'Cascadia Mono Local','Cascadia Code',monospace;white-space:nowrap;border-radius:17px;transition:opacity 120ms ease}.add-column:hover .table-add-glyph::after{content:'Add a column';left:34px;top:-1px;height:30px;padding:0 15px}.add-row:hover .table-add-glyph::after{content:'Add a row';left:50%;top:34px;height:30px;padding:0 15px;transform:translateX(-50%)}body:not(.dark):not(.evening) .table-add-glyph::after{color:#00A693;background:#E6ECD8}.dark{background:#23212A!important;color:#D8D5E0!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#C5A6FF!important}.dark a{color:#B9A1FF!important}.dark code{background:#35313F!important;color:#F5F2FF!important}.dark blockquote{background:#2D2938!important;border-color:#8E47FF!important;color:#D8D5E0!important}.dark pre{background:#1F1D26!important;border-color:#464052!important;color:#D8D5E0!important}.dark th{background:#2D2938!important;color:#C5A6FF!important}.dark td,.dark th{border-color:#464052!important}.dark .table-add-glyph{background:#23212A;border-color:#464052;color:#B9A1FF}.dark .table-add-glyph::after{color:#B9A1FF;background:#2D2938}.evening{background:#191919!important;color:#EEEAE5!important}.evening h1,.evening h2,.evening h3,.evening h4{color:#DB7A56!important}.evening h1{font-size:48px;letter-spacing:-0.02em}.evening a{color:#DB7A56!important}.evening code{background:#292522!important;color:#F2EFEA!important}.evening blockquote{background:#211F1D!important;border-color:#DB7A56!important;color:#EEEAE5!important}.evening pre{background:#1C1B1A!important;border-color:#3A3531!important;color:#EEEAE5!important}.evening th{background:#24211F!important;color:#DB7A56!important}.evening td,.evening th{border-color:#3A3531!important}.evening .table-add-glyph{background:#191919;border-color:#3A3531;color:#DB7A56}.evening .table-add-glyph::after{color:#DB7A56;background:#24211F}[dir='rtl']{direction:rtl;text-align:right;font-family:'AzarMehr DS2','Tahoma',sans-serif}[dir='rtl'] code,[dir='rtl'] pre,[dir='rtl'] table,[dir='rtl'] .notion-table{direction:ltr;text-align:left}[dir='rtl'] .notion-table{font-family:'Inter Local',Inter,sans-serif}";
-    affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 43px 35px 0}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];
+    affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 0 35px}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".add-row,.add-column{display:flex!important;align-items:center!important;justify-content:center!important;width:42px!important;height:30px!important;opacity:0!important;border:0!important;background:transparent!important;z-index:5!important;pointer-events:auto!important}.add-row{top:calc(100% + 1px)!important;height:30px!important;width:100%!important}.add-column{left:calc(100% + 1px)!important;top:0!important;bottom:0!important}.add-row:hover,.add-column:hover{opacity:1!important}.add-row:focus:not(:hover),.add-column:focus:not(:hover),.notion-table:focus-within .add-row:not(:hover),.notion-table:focus-within .add-column:not(:hover){opacity:0!important}.table-add-glyph{width:20px!important;height:20px!important;border-radius:6px!important;font-size:15px!important;line-height:20px!important;opacity:0!important;pointer-events:none!important}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{opacity:1!important}.dark .notion-table table,.dark .notion-table td,.dark .notion-table th,.evening .notion-table table,.evening .notion-table td,.evening .notion-table th{border-color:transparent!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#866C8D!important}.dark a{color:#B99DC2!important}.dark blockquote{background:#2C2630!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark th{color:#866C8D!important}.dark code{background:#866C8D!important;color:#FFF8FF!important}.dark pre{background:#24202A!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark .copy-code{color:#866C8D!important;border-color:#866C8D!important;background:#2C2630!important}.dark .table-add-glyph{border-color:#866C8D!important;color:#866C8D!important}.dark .table-add-glyph::after{color:#866C8D!important;background:#2C2630!important}.evening code{background:#8D4A35!important;color:#F7E6DE!important}.evening pre{background:#251B18!important;border-color:#8D4A35!important;color:#F2D5C9!important}.evening th{color:#D86A48!important}.evening .table-add-glyph{border-color:#8D4A35!important;color:#D86A48!important}.evening .table-add-glyph::after{color:#D86A48!important;background:#251B18!important}.slash-command-menu{position:fixed;z-index:40;min-width:220px;max-height:300px;overflow:auto;padding:6px;background:#FFFFFF;border:1px solid #D1CDBF;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);font:14px/1.35 'Inter Local',Inter,sans-serif}.slash-command-menu button{display:block;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:#75736A;text-align:left;cursor:pointer}.slash-command-menu button:hover,.slash-command-menu button:focus{background:#E6ECD8;color:#00A693;outline:none}.dark .slash-command-menu{background:#2C2630;border-color:#866C8D}.dark .slash-command-menu button{color:#F4EEF5}.dark .slash-command-menu button:hover,.dark .slash-command-menu button:focus{background:#866C8D;color:#FFF8FF}.evening .slash-command-menu{background:#251B18;border-color:#8D4A35}.evening .slash-command-menu button{color:#EEEAE5}.evening .slash-command-menu button:hover,.evening .slash-command-menu button:focus{background:#8D4A35;color:#F7E6DE}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@"[dir='rtl'],[dir='rtl'] h1,[dir='rtl'] h2,[dir='rtl'] h3,[dir='rtl'] h4,[dir='rtl'] p,[dir='rtl'] li,[dir='rtl'] blockquote,[dir='rtl'] td,[dir='rtl'] th{font-family:'AzarMehr DS2','AzarMehr-DS2','Tahoma',sans-serif!important}"];
-    affordanceCSS = [affordanceCSS stringByAppendingString:@"body:not(.dark):not(.evening){font-family:'Inter Local',Inter,-apple-system,sans-serif;font-size:16px;line-height:1.72;max-width:920px;padding:34px 50px;color:#75736A;background:#F9F8F3}body:not(.dark):not(.evening).preview-reader{max-width:920px;padding:34px 50px 58px}body:not(.dark):not(.evening).split-editor{font-size:14px}body:not(.dark):not(.evening) h1,body:not(.dark):not(.evening) h2,body:not(.dark):not(.evening) h3,body:not(.dark):not(.evening) h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400;color:#00A693;line-height:1.24;letter-spacing:0;margin:0 0 .55em}body:not(.dark):not(.evening) h1{font-size:34px}body:not(.dark):not(.evening) h2{font-size:27px;margin-top:1.2em}body:not(.dark):not(.evening) h3{font-size:22px;margin-top:1.15em}body:not(.dark):not(.evening) h4{font-size:18px;margin-top:1.1em}body:not(.dark):not(.evening).preview-reader{font-size:16px}body:not(.dark):not(.evening).preview-reader h1{font-size:43px}body:not(.dark):not(.evening).preview-reader h2{font-size:32px}body:not(.dark):not(.evening) p{margin:0 0 1em}body:not(.dark):not(.evening) a{color:#00A693;text-decoration-thickness:1px;text-underline-offset:3px}body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;font-weight:400;font-size:.86em;padding:2px 5px;border-radius:5px;background:#E6ECD8;color:#00A693}body:not(.dark):not(.evening) .copy-code{top:8px;right:9px;padding:3px 7px;border:1px solid #D8D5C9;border-radius:4px;background:transparent;color:#185F53;font:10px 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) blockquote{position:relative;display:flex;align-items:center;gap:12px;margin:24px 0;padding:18px 20px;border:0;border-left:4px solid #B39122;border-radius:0 8px 8px 0;background:#F8EFE3;color:#5F5D55}body:not(.dark):not(.evening) blockquote:before{content:'✦';flex:none;color:#B39122;font-size:20px}body:not(.dark):not(.evening) blockquote p{margin:0}body:not(.dark):not(.evening) .task-list{margin:0 0 1.15em;padding:0;list-style:none}body:not(.dark):not(.evening) .task-list li{display:flex;align-items:center;gap:12px;margin:12px 0;padding:0;line-height:1.5}body:not(.dark):not(.evening) .task-list input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:inline-grid;place-items:center;width:1.05em;height:1.05em;margin:0;border:1px solid #B6B6AD;border-radius:4px;background:#FBFAF6;vertical-align:middle}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked{border-color:#00A693;background:#00A693}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked:after{content:'✓';color:#FFFFFF;font:600 .72em/1 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) .task-list span{flex:1}body:not(.dark):not(.evening) .notion-table th{color:#00A693;background:#F2F2F0}"];
-    affordanceCSS = [affordanceCSS stringByAppendingString:@".notion-table{overflow:visible!important}.notion-table>.add-column{right:0!important;left:auto!important;top:0!important;bottom:35px!important;width:42px!important;height:auto!important}.notion-table>.add-row{left:0!important;right:43px!important;top:auto!important;bottom:0!important;width:auto!important;height:30px!important}"];
+    affordanceCSS = [affordanceCSS stringByAppendingString:@"body:not(.dark):not(.evening){font-family:'Inter Local',Inter,-apple-system,sans-serif;font-size:16px;line-height:1.72;max-width:920px;padding:34px 50px;color:#75736A;background:#F9F8F3}body:not(.dark):not(.evening).preview-reader{max-width:920px;padding:34px 50px 58px}body:not(.dark):not(.evening).split-editor{font-size:14px}body:not(.dark):not(.evening) h1,body:not(.dark):not(.evening) h2,body:not(.dark):not(.evening) h3,body:not(.dark):not(.evening) h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400;color:#00A693;line-height:1.24;letter-spacing:0;margin:0 0 .55em}body:not(.dark):not(.evening) h1{font-size:34px}body:not(.dark):not(.evening) h2{font-size:27px;margin-top:1.2em}body:not(.dark):not(.evening) h3{font-size:22px;margin-top:1.15em}body:not(.dark):not(.evening) h4{font-size:18px;margin-top:1.1em}body:not(.dark):not(.evening).preview-reader{font-size:16px}body:not(.dark):not(.evening).preview-reader h1{font-size:43px}body:not(.dark):not(.evening).preview-reader h2{font-size:32px}body:not(.dark):not(.evening) p{margin:0 0 1em}body:not(.dark):not(.evening) a{color:#00A693;text-decoration-thickness:1px;text-underline-offset:3px}body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;font-weight:400;font-size:.86em;padding:2px 5px;border-radius:5px;background:#E6ECD8;color:#00A693}body:not(.dark):not(.evening) .copy-code{top:8px;right:9px;padding:3px 7px;border:1px solid #D8D5C9;border-radius:4px;background:transparent;color:#185F53;font:10px 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) blockquote{position:relative;display:flex;align-items:center;gap:12px;margin:24px 0;padding:18px 20px;border:0;border-left:4px solid #B39122;border-radius:0 8px 8px 0;background:#F8EFE3;color:#5F5D55}body:not(.dark):not(.evening) blockquote:before{content:'✦';flex:none;color:#B39122;font-size:20px}body:not(.dark):not(.evening) blockquote p{margin:0}body:not(.dark):not(.evening) .task-list{margin:0 0 1.15em;padding:0;list-style:none}body:not(.dark):not(.evening) .task-list li{margin:8px 0;padding:0;line-height:1.5}body:not(.dark):not(.evening) .task-list input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:inline-grid;place-items:center;width:1.05em;height:1.05em;border:1px solid #B6B6AD;border-radius:4px;background:#FBFAF6;vertical-align:middle}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked{border-color:#00A693;background:#00A693}body:not(.dark):not(.evening) .task-list input[type=checkbox]:checked:after{content:'✓';color:#FFFFFF;font:600 .72em/1 'Inter Local',Inter,sans-serif}body:not(.dark):not(.evening) .task-list .task-text{flex:1;min-width:0}body:not(.dark):not(.evening) .notion-table th{color:#00A693;background:#F2F2F0}"];
+    affordanceCSS = [affordanceCSS stringByAppendingString:@".notion-table{overflow:visible!important}.notion-table>.add-column{right:-35px!important;left:auto!important;top:0!important;bottom:35px!important;width:42px!important;height:auto!important}.notion-table>.add-row{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;height:30px!important}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".mermaid-block{margin:20px 0;padding:0;border-radius:12px;overflow:auto;background:var(--mermaid-bg,#F6F5EF)}.mermaid-source{display:none}.mermaid-svg{display:block;width:100%;min-width:560px;min-height:180px;background:var(--mermaid-bg,#F6F5EF);border:1px solid color-mix(in srgb,var(--mermaid-stroke,#00A693) 28%,transparent);border-radius:12px}.mermaid-shape{fill:var(--mermaid-surface,#E6ECD8);stroke:var(--mermaid-stroke,#00A693);stroke-width:2}.mermaid-text{fill:var(--mermaid-text,#343832);font:500 15px 'Inter Local',Inter,sans-serif}.mermaid-edge{stroke:var(--mermaid-stroke,#00A693);stroke-width:2;fill:none}.mermaid-edge-label{fill:var(--mermaid-muted,#75736A);font-size:12px}.mermaid-lifeline{stroke:var(--mermaid-muted,#75736A);stroke-width:1;stroke-dasharray:5 5}.mermaid-fallback{padding:18px;color:var(--mermaid-text,#343832);font-family:'Cascadia Mono Local','Cascadia Code',monospace;white-space:pre-wrap}.mermaid-error .mermaid-source{display:block;margin:0;padding:18px;background:transparent;border:0}.dark .mermaid-svg,.evening .mermaid-svg{border-color:color-mix(in srgb,var(--mermaid-stroke) 40%,transparent)}hr.markdown-divider{border:0;border-top:1px solid #D8D5C9;margin:28px 0}.dark hr.markdown-divider{border-top-color:#494251}.evening hr.markdown-divider{border-top-color:#3A3531}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".gherkin-preview{--gherkin-accent:#00A693;--gherkin-soft:#E6ECD8;--gherkin-comment:#99978F}.gherkin-preview.dark{--gherkin-accent:#B99DC2;--gherkin-soft:#302A38;--gherkin-comment:#A5A0AD}.gherkin-preview.evening{--gherkin-accent:#D86A48;--gherkin-soft:#29211E;--gherkin-comment:#A99E97}.gherkin-document{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:14px/1.8 'Cascadia Mono Local','Cascadia Code',monospace}.gherkin-line{min-height:1.8em}.gherkin-empty{min-height:1em}.gherkin-feature{font-size:1.35em;margin:0 0 .6em}.gherkin-scenario{font-size:1.08em;margin:1.2em 0 .3em}.gherkin-keyword,.gherkin-tag{color:var(--gherkin-accent);font-weight:600}.gherkin-comment{color:var(--gherkin-comment)}.gherkin-table,.gherkin-docstring{background:var(--gherkin-soft);padding:0 8px}.gherkin-docstring{color:var(--gherkin-accent)}[dir='rtl'] .gherkin-document{font-family:'AzarMehr DS2',Tahoma,sans-serif}"];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".gherkin-preview.preview-reader .gherkin-document{font:400 16px/1.7 'Inter Local',Inter,-apple-system,sans-serif}.gherkin-preview.preview-reader[dir='rtl'] .gherkin-document{font-family:'AzarMehr DS2',Tahoma,sans-serif}.diagram-toolbar{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid #D8D5C9;background:#FBFAF7}.diagram-toolbar span{flex:1;font:500 12px 'Inter Local',sans-serif;color:#75736A}.diagram-toolbar button{border:1px solid #D8D5C9;border-radius:8px;padding:5px 10px;background:#fff;color:#34303D;font:12px 'Inter Local',sans-serif;cursor:pointer}.mermaid-diagram{overflow:auto;background-image:radial-gradient(#CFC9D9 .8px,transparent .8px);background-size:16px 16px}.mermaid-diagram .mermaid-svg{min-width:0;border:0;border-radius:0;background:transparent}.diagram-editor{box-sizing:border-box;display:block;width:100%;min-height:180px;padding:16px;border:0;border-top:1px solid #D8D5C9;resize:vertical;background:#FBFAF7;color:#34303D;font:13px/1.7 'Cascadia Mono Local',monospace;direction:ltr;text-align:left}.diagram-editor[hidden]{display:none}.dark .diagram-toolbar,.dark .diagram-editor,.evening .diagram-toolbar,.evening .diagram-editor{background:#2A2738;color:#ECE8F5;border-color:#454056}.dark .diagram-toolbar button,.evening .diagram-toolbar button{background:#353044;color:#ECE8F5;border-color:#5E5572}body:not(.dark):not(.evening) .mermaid-shape{stroke:#8B77AA;stroke-width:1.5}body:not(.dark):not(.evening) polygon.mermaid-shape{fill:#FFE0D6}body:not(.dark):not(.evening) circle.mermaid-shape{fill:#FFF1AD}"];
@@ -2533,11 +2547,32 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             continue;
         }
         if (code) { [codeText appendFormat:@"%@\n", line]; continue; }
+        NSString *columnWidths = nil;
+        NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
+        if ([line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
+            NSUInteger next = lineIndex + 1;
+            if ([lines[next] isEqualToString:@"<!-- agentmd-row-headers -->"]) next++;
+            NSString *value = [line substringWithRange:NSMakeRange(widthPrefix.length, line.length - widthPrefix.length - 4)];
+            if (next + 1 < lines.count && [lines[next] hasPrefix:@"|"] && [lines[next + 1] hasPrefix:@"|"] &&
+                [lines[next + 1] containsString:@"---"] &&
+                [value rangeOfString:@"^[1-9][0-9]{0,3}(,[1-9][0-9]{0,3})*$" options:NSRegularExpressionSearch].location == 0) {
+                NSArray<NSString *> *parts = [value componentsSeparatedByString:@","];
+                NSInteger total = 0;
+                for (NSString *part in parts) total += part.integerValue;
+                if (total == 10000 && parts.count == [self tableCells:lines[next]].count) {
+                    columnWidths = value;
+                    line = lines[++lineIndex];
+                }
+            }
+        }
         BOOL rowHeaders = [line isEqualToString:@"<!-- agentmd-row-headers -->"] && lineIndex + 2 < lines.count &&
             [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 2] hasPrefix:@"|"] && [lines[lineIndex + 2] containsString:@"---"];
         if (rowHeaders) line = lines[++lineIndex];
         if ([line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
-            [html appendString:rowHeaders ? @"<div class='notion-table'><div class='table-grid'><table data-row-headers><tr>" : @"<div class='notion-table'><div class='table-grid'><table><tr>"];
+            [html appendString:@"<div class='notion-table'><div class='table-grid'><table"];
+            if (rowHeaders) [html appendString:@" data-row-headers"];
+            if (columnWidths) [html appendFormat:@" data-column-widths='%@'", columnWidths];
+            [html appendString:@"><tr>"];
             for (NSString *cell in [self tableCells:line]) [html appendFormat:@"<th scope='col'>%@</th>", [self inlineHTML:cell]];
             [html appendString:@"</tr>"];
             lineIndex += 2;
@@ -2567,6 +2602,25 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             lineIndex--;
             continue;
         }
+        NSRegularExpression *bulletPattern = AgentPreviewBulletPattern();
+        NSTextCheckingResult *bullet = [bulletPattern firstMatchInString:line options:0 range:NSMakeRange(0, line.length)];
+        if (bullet && ![self isDividerLine:line]) {
+            BOOL task = [bullet rangeAtIndex:1].location != NSNotFound;
+            [html appendString:task ? @"<ul class='task-list'>" : @"<ul>"];
+            for (; lineIndex < lines.count; lineIndex++) {
+                NSString *item = lines[lineIndex];
+                bullet = [bulletPattern firstMatchInString:item options:0 range:NSMakeRange(0, item.length)];
+                if (!bullet || ([bullet rangeAtIndex:1].location != NSNotFound) != task || [self isDividerLine:item]) break;
+                NSString *contents = [self inlineHTML:[item substringWithRange:[bullet rangeAtIndex:2]]];
+                if (task) {
+                    BOOL checked = [[item substringWithRange:[bullet rangeAtIndex:1]] caseInsensitiveCompare:@"x"] == NSOrderedSame;
+                    [html appendFormat:@"<li><input type='checkbox' disabled%@><span class='task-text'>%@</span></li>", checked ? @" checked" : @"", contents.length ? contents : @"<br>"];
+                } else [html appendFormat:@"<li>%@</li>", contents.length ? contents : @"<br>"];
+            }
+            [html appendString:@"</ul>"];
+            lineIndex--;
+            continue;
+        }
         if ([self isDividerLine:line]) [html appendString:@"<hr class='markdown-divider'>"];
         else if ([line hasPrefix:@"#### "]) [html appendFormat:@"<h4>%@</h4>", [self inlineHTML:[line substringFromIndex:5]]];
         else if ([line hasPrefix:@"### "]) [html appendFormat:@"<h3>%@</h3>", [self inlineHTML:[line substringFromIndex:4]]];
@@ -2580,12 +2634,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             }
             [html appendString:@"</blockquote>"];
         }
-        else if ([line hasPrefix:@"- [ ] "]) [html appendFormat:@"<ul class='task-list'><li><input type='checkbox' disabled><span>%@</span></li></ul>", [self inlineHTML:[line substringFromIndex:6]]];
-        else if ([line hasPrefix:@"- [x] "] || [line hasPrefix:@"- [X] "]) [html appendFormat:@"<ul class='task-list'><li><input type='checkbox' checked disabled><span>%@</span></li></ul>", [self inlineHTML:[line substringFromIndex:6]]];
-        else if ([line hasPrefix:@"- "]) [html appendFormat:@"<li>%@</li>", [self inlineHTML:[line substringFromIndex:2]]];
         else if (line.length) [html appendFormat:@"<p>%@</p>", [self inlineHTML:line]];
     }
-    if (codeText.length) {
+    if (code) {
         NSString *contents = [self escape:codeText];
         if ([codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
         else [html appendFormat:@"<div class='code-wrap'><button contenteditable='false' class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-%@'>\n%@</pre></div>", codeLanguage, contents];
@@ -2730,6 +2781,22 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autosave) object:nil];
     if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
 }
+- (void)applyLiveMarkdown:(NSString *)updated {
+    if (![updated isKindOfClass:NSString.class] || [updated isEqualToString:self.editor.string]) return;
+    self.syncingPreview = YES;
+    NSString *old = self.editor.string;
+    NSUInteger prefix = 0, limit = MIN(old.length, updated.length);
+    while (prefix < limit && [old characterAtIndex:prefix] == [updated characterAtIndex:prefix]) prefix++;
+    NSUInteger suffix = 0;
+    while (suffix < old.length - prefix && suffix < updated.length - prefix && [old characterAtIndex:old.length - suffix - 1] == [updated characterAtIndex:updated.length - suffix - 1]) suffix++;
+    NSRange changed = NSMakeRange(prefix, old.length - prefix - suffix);
+    [self.editor insertText:[updated substringWithRange:NSMakeRange(prefix, updated.length - prefix - suffix)] replacementRange:changed];
+    [self.editor scrollRangeToVisible:NSMakeRange(prefix, 0)];
+    self.syncingPreview = NO;
+    [self updateStatus:@"Unsaved changes"];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autosave) object:nil];
+    if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
+}
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
     if ([message.name isEqualToString:@"projectBoard"]) { [self handleProjectBoardMessage:message]; return; }
     if ([message.name isEqualToString:@"iconPicked"]) {
@@ -2790,23 +2857,10 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             NSDictionary *edit = message.body;
             if (![edit[@"generation"] isKindOfClass:NSNumber.class] ||
                 [edit[@"generation"] unsignedIntegerValue] != self.previewGeneration) return;
-            if (![self.editor.string isEqual:edit[@"original"]]) { [self updatePreview]; return; }
+            if (edit[@"original"] && ![self.editor.string isEqual:edit[@"original"]]) { [self updatePreview]; return; }
             updated = edit[@"updated"];
         } else updated = message.body;
-        if (![updated isKindOfClass:NSString.class] || [updated isEqualToString:self.editor.string]) return;
-        self.syncingPreview = YES;
-        NSString *old = self.editor.string;
-        NSUInteger prefix = 0, limit = MIN(old.length, updated.length);
-        while (prefix < limit && [old characterAtIndex:prefix] == [updated characterAtIndex:prefix]) prefix++;
-        NSUInteger suffix = 0;
-        while (suffix < old.length - prefix && suffix < updated.length - prefix && [old characterAtIndex:old.length - suffix - 1] == [updated characterAtIndex:updated.length - suffix - 1]) suffix++;
-        NSRange changed = NSMakeRange(prefix, old.length - prefix - suffix);
-        [self.editor insertText:[updated substringWithRange:NSMakeRange(prefix, updated.length - prefix - suffix)] replacementRange:changed];
-        [self.editor scrollRangeToVisible:NSMakeRange(prefix, 0)];
-        self.syncingPreview = NO;
-        [self updateStatus:@"Unsaved changes"];
-        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autosave) object:nil];
-        if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
+        [self applyLiveMarkdown:updated];
         return;
     }
     if (![message.name isEqualToString:@"copyCode"] || ![message.body isKindOfClass:NSString.class]) return;

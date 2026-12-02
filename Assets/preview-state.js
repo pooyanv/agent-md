@@ -10,7 +10,7 @@
     }
     if (!document.body.classList.contains('gherkin-preview')) for (const match of raw.matchAll(/^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm)) hiddenRanges.push({start:match.index,end:match.index+match[0].length,code:true});
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script,style,button,select,textarea,.mermaid-block,.inline-json-grid,.slash-command-menu')) continue;
+      if (node.parentElement.closest('script,style,button,select,textarea,.code-line-gutter,.mermaid-block,.inline-json-grid,.slash-command-menu')) continue;
       const value = node.nodeValue;
       if (!value.length) continue;
       let offset = raw.indexOf(value, cursor);
@@ -58,9 +58,16 @@
   window.agentMDViewState = () => {
     const elements = [...document.body.children].filter(el => !el.matches('script'));
     const anchor = elements.find(el => el.getBoundingClientRect().bottom > 0);
-    return {x:scrollX, y:scrollY, anchor:anchorText(anchor), offset:anchor?.getBoundingClientRect().top, selection:selectionState()};
+    const codeWrap = [...document.querySelectorAll(".code-wrap")].map(block => block.dataset.wrap || null);
+    return {x:scrollX, y:scrollY, anchor:anchorText(anchor), offset:anchor?.getBoundingClientRect().top, selection:selectionState(), codeWrap};
   };
   window.agentMDRestoreView = state => {
+    document.querySelectorAll(".code-wrap").forEach((block, index) => {
+      const mode = state.codeWrap?.[index];
+      if (!mode) return;
+      block.dataset.wrap = mode;
+      block.dispatchEvent(new Event("agentmd-wrap-restored"));
+    });
     const restore = () => {
       const anchor = [...document.body.children].find(el => state.anchor && !el.matches('script') && anchorText(el) === state.anchor);
       window.scrollTo(state.x || 0, anchor ? scrollY + anchor.getBoundingClientRect().top - state.offset : state.y || 0);
@@ -72,7 +79,13 @@
       if (entry) { const rect = entry.node.parentElement.getBoundingClientRect(); if (rect.top < 40 || rect.bottom > innerHeight - 40) entry.node.parentElement.scrollIntoView({block:'center'}); }
     }
     if (state.selection) {
-      const entries = textNodes(); const from = entries.find(e => state.selection.location >= e.offset && state.selection.location < e.offset + e.node.length);
+      const entries = textNodes();
+      if (state.selection.length === 0) {
+        const caret = entries.find(entry => state.selection.location >= entry.offset &&
+          state.selection.location <= entry.offset + entry.node.length);
+        if (caret) getSelection().collapse(caret.node, state.selection.location - caret.offset);
+        return;
+      } const from = entries.find(e => state.selection.location >= e.offset && state.selection.location < e.offset + e.node.length);
       const end = state.selection.location + state.selection.length;
       const to = entries.find(e => end > e.offset && end <= e.offset + e.node.length);
       if (from && to) { const range = document.createRange(); range.setStart(from.node,state.selection.location-from.offset); range.setEnd(to.node,end-to.offset); getSelection().removeAllRanges(); getSelection().addRange(range); }
