@@ -207,12 +207,17 @@ final class Desk: ObservableObject {
     }
     func open(_ url: URL) {
         let file = url.standardizedFileURL
-        if let existing = tabs.first(where:{ $0.file == file }) {
-            select(existing)
+        let tab = activeTab
+        guard tab.file != file, save(tab) else { return }
+        if let existing = tabs.first(where:{ $0 !== tab && $0.file == file }) {
+            guard save(existing) else { return }
+            // Keep each file open once and keep the current pane active.
+            let previousFile = tab.file
+            let previousText = tab.text
+            tab.load(file, text:existing.text)
+            existing.load(previousFile, text:previousText)
             return
         }
-        let tab = activeTab
-        guard save(tab) else { return }
         do { tab.load(file, text:try String(contentsOf:file,encoding:.utf8)) }
         catch { report(error) }
     }

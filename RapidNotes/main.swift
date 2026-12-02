@@ -105,7 +105,7 @@ struct Shelf: View {
                             if !desk.nameError.isEmpty { Text(desk.nameError).font(.caption).foregroundStyle(.red) }
                         }
                         ScrollView { LazyVStack(alignment:.leading,spacing:3) { ForEach(desk.files,id:\.self) { file in
-                            RapidFileRow(desk:desk, file:file, accent:accent, hideShelf:hide)
+                            RapidFileRow(desk:desk, activeTab:desk.activeTab, file:file, accent:accent, hideShelf:hide)
                         } } }
                     }.padding(12).frame(minWidth:170,idealWidth:225,maxWidth:330)
                     HSplitView {

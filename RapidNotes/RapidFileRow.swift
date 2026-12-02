@@ -28,12 +28,13 @@ struct RenameLabel: View {
                     .onSubmit { if desk.rename(file,to:state.value) { state.editing = false } }
                     .onExitCommand { state.editing = false }
             } else {
-                Text(file.deletingPathExtension().lastPathComponent).lineLimit(1)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count:2) {
-                        if let openInTab { openInTab() } else { beginRename() }
-                    }
-                    .onTapGesture { select() }
+                Button(action: select) {
+                    Text(file.deletingPathExtension().lastPathComponent).lineLimit(1)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                        .contentShape(Rectangle())
+                }
+                    .buttonStyle(.plain)
+                    .simultaneousGesture(TapGesture(count:2).onEnded { beginRename() })
                     .contextMenu {
                         if let openInTab {
                             Button("Open in New Tab",action:openInTab)
@@ -52,6 +53,7 @@ struct RenameLabel: View {
 
 struct RapidFileRow: View {
     @ObservedObject var desk: Desk
+    @ObservedObject var activeTab: NoteTab
     let file: URL
     let accent: Color
     let hideShelf: () -> Void
@@ -70,6 +72,6 @@ struct RapidFileRow: View {
             }
                 .frame(maxWidth:.infinity,alignment:.leading)
         }.onDrag { NSItemProvider(object:file as NSURL) }
-            .padding(6).background(file == desk.page ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))
+            .padding(6).background(file == activeTab.file ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))
     }
 }
