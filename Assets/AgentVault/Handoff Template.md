@@ -1,13 +1,17 @@
-# Handoff for task ID
+# Task ID | Checkpoint
 
-## Completed
+Date, author, and task link
 
-- Summarize what changed and link the saved work.
+## Current state
 
-## Checks and decisions
+- Give the assignment, checkout, branch, commit, and any uncommitted changes or draft paths.
+- List what changed, what remains, and links to the deliverables.
 
-- Record results, evidence, and any open uncertainty.
+## Decisions and evidence
 
-## Remaining work
+- Record decisions and their reasons. Link sources, changed files, and logs.
+- Give exact commands or UI checks, results, and checks still open.
 
-- List blockers and give the next concrete action.
+## Resume
+
+- Give the next action, its expected result, and any access or dependency it needs.

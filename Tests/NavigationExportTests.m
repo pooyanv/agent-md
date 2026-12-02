@@ -945,7 +945,7 @@ int main(void) {
         NSError *vaultError = nil;
         check([app createAgentVaultAtURL:sharedVault error:&vaultError],
               [NSString stringWithFormat:@"Create a complete shared vault: %@", vaultError]);
-        for (NSString *path in @[@"Knowledge", @"Tasks/Task Template.md", @"Handoffs/Handoff Template.md",
+        for (NSString *path in @[@"Knowledge/Project Brief.md", @"Knowledge/Decisions.md", @"Tasks/Task Template.md", @"Handoffs/Handoff Template.md",
                                   @"Deliverables", @"Start Here.md", @"Agent Skill/SKILL.md"]) {
             check([NSFileManager.defaultManager fileExistsAtPath:[sharedVault URLByAppendingPathComponent:path].path],
                   [@"The vault includes " stringByAppendingString:path]);
@@ -963,7 +963,7 @@ int main(void) {
 
         NSURL *boardTask = [sharedVault URLByAppendingPathComponent:@"Tasks/T-001.md"];
         NSURL *boardReport = [sharedVault URLByAppendingPathComponent:@"Handoffs/T-001 report.md"];
-        [@"# Review the launch\n\nAssignment: In progress | Claude Code\n" writeToURL:boardTask atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"# Review the launch\n\nAssignment: In progress | Claude Code\nLatest handoff: Handoffs/T-001 report.md\n\n## Goal and scope\nVerify the release.\n\n## Latest progress\nChecks passed.\n" writeToURL:boardTask atomically:YES encoding:NSUTF8StringEncoding error:nil];
         [@"# Checks passed\n\nReady for review.\n" writeToURL:boardReport atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSDictionary *board = [app projectBoardPayload];
         NSArray *boardTasks = board[@"tasks"], *boardReports = board[@"reports"];
@@ -972,7 +972,10 @@ int main(void) {
               @"Project Board reads agent task assignments and reports and skips templates");
         check(![app projectBoardDocument:@"Knowledge/T.md" vault:sharedVault] &&
               ![app projectBoardDocument:@"Tasks/../Start Here.md" vault:sharedVault],
-              @"Project Board only opens task and handoff files");
+              @"Project Board blocks unrelated knowledge files and traversal");
+        check([board[@"hasBrief"] boolValue] && [boardTasks.firstObject[@"latestHandoff"] isEqual:@"Handoffs/T-001 report.md"] &&
+              [boardTasks.firstObject[@"details"] count] == 2,
+              @"Board reads the project brief, task sections, and linked handoff from Markdown");
         [app showProjectBoard:nil];
         for (NSUInteger i = 0; i < 80; i++) {
             pump(.05);
@@ -980,6 +983,10 @@ int main(void) {
         }
         check([js(app.projectBoardWeb, @"document.querySelector('.task strong')?.textContent === 'Review the launch' && document.querySelector('.report-row span')?.textContent === 'Checks passed'") boolValue],
               @"The app board shows actual vault files in WebKit");
+        js(app.projectBoardWeb, @"document.querySelector('.task').click()");
+        check([js(app.projectBoardWeb, @"document.querySelector('#task-details').textContent.includes('Verify the release.') && !document.querySelector('#open-handoff').hidden && !document.querySelector('#project-brief').hidden") boolValue],
+              @"The task card shows its scope, latest handoff, and project brief access");
+        js(app.projectBoardWeb, @"document.querySelector('#update').close()");
         [@"# Review the launch\n\nAssignment: Done | Unassigned\n" writeToURL:boardTask atomically:YES encoding:NSUTF8StringEncoding error:nil];
         [app refreshProjectBoard];
         pump(.15);

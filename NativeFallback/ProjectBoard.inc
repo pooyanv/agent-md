@@ -87,7 +87,8 @@
 
 - (NSURL *)projectBoardDocument:(NSString *)path vault:(NSURL *)vault {
     NSArray *parts = [path componentsSeparatedByString:@"/"];
-    if (!vault || parts.count != 2 || ![@[@"Tasks", @"Handoffs"] containsObject:parts.firstObject] ||
+    if (!vault || parts.count != 2 || (![@[@"Tasks", @"Handoffs"] containsObject:parts.firstObject] &&
+        ![path isEqualToString:@"Knowledge/Project Brief.md"]) ||
         [parts.lastObject hasPrefix:@"."] || ![@[@"md", @"markdown"] containsObject:[parts.lastObject pathExtension].lowercaseString]) return nil;
     NSURL *folder = [vault URLByAppendingPathComponent:parts.firstObject isDirectory:YES];
     NSURL *file = [folder URLByAppendingPathComponent:parts.lastObject];
@@ -114,7 +115,9 @@
     BOOL foundTitle = NO;
     NSArray *labels = @[];
     NSMutableArray *comments = [NSMutableArray array];
-    BOOL inComments = NO;
+    NSMutableArray *sections = [NSMutableArray array];
+    NSMutableDictionary *section = nil;
+    NSString *latest = @"";
     NSString *source = [[NSString alloc] initWithData:header ?: NSData.data encoding:NSUTF8StringEncoding];
     for (NSString *line in [source componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         if (!foundTitle && [line hasPrefix:@"# "] && line.length > 2) {
@@ -128,8 +131,15 @@
             labels = [[[line substringFromIndex:8] componentsSeparatedByString:@", "] filteredArrayUsingPredicate:
                 [NSPredicate predicateWithFormat:@"length > 0"]];
         }
-        if ([line hasPrefix:@"## "]) inComments = [line isEqualToString:@"## Comments"];
-        if (inComments && [line hasPrefix:@"- "]) [comments addObject:[line substringFromIndex:2]];
+        if (!section && [line hasPrefix:@"Latest handoff: "]) latest = [line substringFromIndex:16];
+        if ([line hasPrefix:@"## "]) {
+            section = [@{@"title":[line substringFromIndex:3], @"body":[NSMutableString new]} mutableCopy];
+            [sections addObject:section];
+        } else if ([section[@"title"] isEqualToString:@"Comments"]) {
+            if ([line hasPrefix:@"- "]) [comments addObject:[line substringFromIndex:2]];
+        } else {
+            [section[@"body"] appendFormat:@"%@\n", line];
+        }
     }
     if (!isTask) {
         NSDate *date;
@@ -140,9 +150,16 @@
     NSString *status = assignment.firstObject ?: @"Ready";
     if (!status.length) status = @"Ready";
     NSString *owner = assignment.count > 1 ? assignment[1] : @"Unassigned";
+    NSMutableArray *details = [NSMutableArray array];
+    for (NSDictionary *item in sections) {
+        NSString *body = [item[@"body"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (body.length) [details addObject:@{@"title":item[@"title"], @"body":body}];
+    }
+    BOOL hasLatest = [latest hasPrefix:@"Handoffs/"] && [self projectBoardDocument:latest vault:self.projectBoardVault] != nil;
     return @{@"path":path, @"id":file.lastPathComponent.stringByDeletingPathExtension, @"title":title,
              @"owner":owner.length ? owner : @"Unassigned", @"status":status,
-             @"labels":labels, @"comments":comments, @"revision":[self projectBoardRevision:header]};
+             @"labels":labels, @"comments":comments, @"revision":[self projectBoardRevision:header],
+             @"details":details, @"latestHandoff":hasLatest ? latest : @""};
 }
 
 - (NSDictionary *)projectBoardPayload {
@@ -173,6 +190,7 @@
                        @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
     NSInteger theme = MAX(0, MIN(self.themeMode, (NSInteger)themes.count - 1));
     return @{@"name":vault.lastPathComponent ?: @"Agent Vault", @"available":@(vault != nil),
+             @"hasBrief":@([self projectBoardDocument:@"Knowledge/Project Brief.md" vault:vault] != nil),
              @"vault":vault.path ?: @"", @"boards":self.projectBoardChoices, @"columns":[self projectBoardColumns:vault], @"tasks":tasks, @"reports":reports, @"theme":themes[theme]};
 }
 
@@ -249,7 +267,7 @@
             if (!isDirectory.boolValue || isLink.boolValue) return @"The vault needs a regular Tasks folder.";
             NSString *identifier = [[NSUUID UUID].UUIDString substringToIndex:8];
             NSURL *file = [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"T-%@.md", identifier]];
-            NSMutableString *text = [NSMutableString stringWithFormat:@"# %@\n\n%@\n%@\nLatest handoff: None\nDeliverables: None\n\n## Goal\n\n## Acceptance checks\n", title, assignment, labelLine];
+            NSMutableString *text = [NSMutableString stringWithFormat:@"# %@\n\n%@\n%@\nLatest handoff: None\nDeliverables: None\n\n## Goal and scope\n\n## Acceptance checks\n\n## Sources and constraints\n\n## Plan and work location\n\n## Latest progress\n", title, assignment, labelLine];
             if (commentLine) [text appendFormat:@"\n## Comments\n\n%@\n", commentLine];
             NSError *error = nil;
             return [[text dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file options:NSDataWritingWithoutOverwriting error:&error]

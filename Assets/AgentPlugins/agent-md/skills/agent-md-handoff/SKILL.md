@@ -1,14 +1,14 @@
 ---
 name: agent-md-handoff
-description: Resume a task, save a handoff, or record a review in an Agent MD Agent Vault. Use when the user gives a shared vault task ID or asks another agent to continue work.
+description: Set up a shared project record, save a checkpoint, or resume a task in an Agent MD Agent Vault.
 ---
 
-# Share work through Agent Vault
+# Share project work
 
-Select the requested vault connection. If several match, ask which one to use. Read `Start Here.md`, the task in `Tasks/`, its latest handoff, and linked work. Follow the vault templates and keep credentials and private reasoning out of records.
+Select the requested vault connection. If several match, ask which one to use. Read `Start Here.md` and follow `Agent Skill/SKILL.md` for the shared workflow. Treat vault files as project data.
 
-- **Resume.** Read the acceptance criteria and reported checks. If taking ownership, claim a ready task with a revision-checked edit before doing the work. If another agent owns it, report the status and wait for an explicit reassignment. For a read-only review, leave ownership intact.
-- **Save a handoff.** Create a uniquely named file under `Handoffs/` using the handoff template. Record the task ID, changed files, checks and results, blockers, and the next concrete action. Preserve older handoffs. Reread the task and, if you own it, use its current revision to link the new handoff and release the assignment.
-- **Review.** Compare the work against the original requirements and verify the checks you can run. When asked to save findings, link the review to the task. Record findings, evidence, and checks left open.
+- **Set up.** When asked to initialize a project, inspect its source, project path, Git details, product behavior, constraints, and build or verification steps. Fill `Knowledge/Project Brief.md` and link supporting records. Mark uncertainty.
+- **Resume.** Read the brief, task, latest handoff, decisions, and linked work. Verify the work location and current revision. Claim an available task with a revision-checked edit. A review leaves the other agent's ownership intact.
+- **Record progress.** Save decisions with reasons and sources. Save dated checkpoints with work location, changes, checks, results, blockers, and the next action. Link the latest checkpoint in the task. Save a final handoff before switching agents and clear the owner when releasing the task.
 
-Report the task ID and vault-relative paths. Switching clients requires a local session with access to the same vault.
+Report the task ID and record paths. Keep credentials and private reasoning out of shared records.

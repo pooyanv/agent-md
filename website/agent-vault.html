@@ -132,9 +132,9 @@
             <h3>Hand off work</h3>
             <p>Codex records its progress. Claude Code reads the same task and picks up where Codex stopped.</p>
             <h4>How it works</h4>
-            <p>Each task has a record in <code>Tasks/</code> and one active owner. The first agent saves its checks, open questions, and next step in <code>Handoffs/</code>, links the handoff from the task, and releases it. The next agent reads the saved record and claims the task before it edits. Ask either agent to check the task ID for the latest update. Updates travel through saved files and appear when the other session reads them.</p>
+            <p>The project brief gives the product, work location, requirements, and checks. Each card in Agents Board keeps its plan and progress. When Codex stops, it links a checkpoint with decisions, evidence, and what to do next. Claude Code reads the same brief, task, and checkpoint, checks its local project, and claims the task.</p>
             <h4>Set it up</h4>
-            <p>Open <strong>Agent Vault</strong> in Agent MD. Create or choose a shared vault and add Codex and Claude Code separately. Install the plugin in both clients, then start new local sessions. You can remove a client’s Agent Vault connection from the same window.</p>
+            <p>Open <strong>Agentic Vault</strong> in Agent MD and choose <strong>Create &amp; Connect Both</strong>. It sets up local Codex and Claude Code and installs the vault workflow. Start a new local session in the project folder. Use <strong>Copy Start Message</strong> to fill the shared brief. Open <strong>Agents Board</strong> to see task details and the latest handoff. Use Remove Access to stop one connection.</p>
             <div class="prompt-card">
               <span class="prompt-label">Try asking the next agent</span>
               <blockquote>Resume LAUNCH-04 from the latest handoff. Tell me what Codex finished, then continue with the release review.</blockquote>

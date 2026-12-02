@@ -1,17 +1,26 @@
-# Task title
+# Task ID | Title
 
 Assignment: Ready | Unassigned
 Latest handoff: None
 Deliverables: None
 
-## Goal
+## Goal and scope
 
-Describe what the user wants.
+Record the user's requested outcome and the work it covers.
 
 ## Acceptance checks
 
-- Add a check that shows when the task is complete.
+- Give the steps and expected result.
 
 ## Sources and constraints
 
-- Add relevant vault paths, links, or user decisions.
+- Link the project brief, requirements, relevant decisions, and files.
+
+## Plan and work location
+
+- Give the next steps and the checkout, branch, commit, or artifact path.
+- Record dependencies and any unresolved questions.
+
+## Latest progress
+
+- Give the last verified result and the next concrete action.

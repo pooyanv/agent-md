@@ -56,6 +56,8 @@
         }
         NSDictionary *documents = @{
             @"Start Here.md": @"Start Here.md",
+            @"Knowledge/Project Brief.md": @"Project Brief.md",
+            @"Knowledge/Decisions.md": @"Decisions.md",
             @"Tasks/Task Template.md": @"Task Template.md",
             @"Handoffs/Handoff Template.md": @"Handoff Template.md",
             @"Agent Skill/SKILL.md": @"agent-vault/SKILL.md"
@@ -194,22 +196,36 @@
     [boards addObject:self.agentVaultURL.path];
     [NSUserDefaults.standardUserDefaults setObject:boards.array forKey:@"AgentMD.boardVaults"];
     [self refreshAgentVaultSetup];
-    self.agentVaultStatus.stringValue = @"Add each agent that needs access to this vault.";
+    self.agentVaultStatus.stringValue = @"Connect both agents or add one agent at a time.";
     [self refreshProjectBoard];
 }
 
 - (void)createAgentVault:(id)sender {
+    [self createAgentVaultConnectingBoth:NO];
+}
+
+- (void)createSharedAgentVault:(id)sender {
+    [self createAgentVaultConnectingBoth:YES];
+}
+
+- (void)createAgentVaultConnectingBoth:(BOOL)connectBoth {
     NSSavePanel *panel = [NSSavePanel savePanel];
     panel.title = @"Create Agent Vault";
     panel.prompt = @"Create Vault";
-    panel.message = @"Choose a name and a location for the new vault folder.";
+    panel.message = connectBoth
+        ? @"Choose a location. Codex and Claude Code will get read and write access to this new vault."
+        : @"Choose a name and a location for the new vault folder.";
     panel.nameFieldStringValue = @"Agent Vault";
     panel.directoryURL = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     [panel beginSheetModalForWindow:self.agentVaultWindow completionHandler:^(NSModalResponse result) {
         if (result != NSModalResponseOK) return;
         NSError *error = nil;
-        if ([self createAgentVaultAtURL:panel.URL error:&error]) [self selectAgentVault:panel.URL];
-        else self.agentVaultStatus.stringValue = error.localizedDescription ?: @"Could not create the vault.";
+        if (![self createAgentVaultAtURL:panel.URL error:&error]) {
+            self.agentVaultStatus.stringValue = error.localizedDescription ?: @"Could not create the vault.";
+            return;
+        }
+        [self selectAgentVault:panel.URL];
+        if (connectBoth) [self connectBothVaultAgents:nil];
     }];
 }
 
@@ -232,6 +248,11 @@
     if (![self isAgentVault:self.agentVaultURL]) return;
     [self openVaultAtURL:self.agentVaultURL];
     [self.window makeKeyAndOrderFront:nil];
+}
+
+- (void)openAgentVaultBoard:(id)sender {
+    if (![self isAgentVault:self.agentVaultURL]) return;
+    [self showProjectBoard:nil];
 }
 
 - (void)copyAgentVaultSkill:(NSButton *)sender {
@@ -312,39 +333,94 @@
     [list layoutSubtreeIfNeeded];
 }
 
+- (void)registerVaultAgent:(NSInteger)client folder:(NSURL *)folder completion:(void (^)(NSString *status))completion {
+    NSString *clientName = self.mcpClientNames[client];
+    NSError *grantError = nil;
+    NSString *token = [self agentVaultAccessToken:folder client:client] ?:
+        [self grantAgentVaultAccess:folder client:client error:&grantError];
+    if (!token) {
+        completion([NSString stringWithFormat:@"%@: %@", clientName, grantError.localizedDescription ?: @"Could not add access."]);
+        return;
+    }
+    NSString *connection = [self agentVaultConnectionName:folder client:client token:token];
+    NSArray<NSString *> *server = [self agentVaultServerCommand:folder client:client token:token];
+    [self registerMCPClient:client name:connection server:server completion:^(NSError *error) {
+        if (error) {
+            completion([NSString stringWithFormat:@"%@: %@ Use Copy Setup.", clientName, error.localizedDescription]);
+            return;
+        }
+        NSURL *root = [self agentVaultSkillRootForClient:client];
+        BOOL installed = root && [self installAgentVaultSkill:folder client:client token:token inDirectory:root error:nil];
+        completion([NSString stringWithFormat:@"%@ connected. %@", clientName, installed ? @"Skill ready." : @"Use Copy Skill for the latest workflow."]);
+    }];
+}
+
+- (void)finishVaultConnection:(NSString *)status folder:(NSURL *)folder {
+    self.agentVaultConnecting = NO;
+    [self refreshAgentVaultSetup];
+    if ([self.agentVaultURL isEqual:folder]) self.agentVaultStatus.stringValue = status;
+}
+
 - (void)connectAgentVault:(id)sender {
     NSURL *folder = self.agentVaultURL;
     if (self.agentVaultConnecting || ![self isAgentVault:folder]) return;
     NSInteger client = self.agentVaultClient.indexOfSelectedItem;
-    NSError *grantError = nil;
-    NSString *token = [self grantAgentVaultAccess:folder client:client error:&grantError];
-    if (!token) {
-        self.agentVaultStatus.stringValue = grantError.localizedDescription ?: @"Could not add agent access.";
-        return;
-    }
-    NSString *clientName = self.mcpClientNames[client];
-    NSString *connection = [self agentVaultConnectionName:folder client:client token:token];
-    NSArray<NSString *> *server = [self agentVaultServerCommand:folder client:client token:token];
     self.agentVaultConnecting = YES;
     [self refreshAgentVaultSetup];
-    self.agentVaultStatus.stringValue = [NSString stringWithFormat:@"Connecting %@…", clientName];
-    [self registerMCPClient:client name:connection server:server completion:^(NSError *error) {
-        self.agentVaultConnecting = NO;
-        [self refreshAgentVaultSetup];
-        if (![self.agentVaultURL isEqual:folder] || ![[self agentVaultAccessToken:folder client:client] isEqual:token]) return;
-        if (error) {
-            self.agentVaultStatus.stringValue = [NSString stringWithFormat:@"%@ Use Copy Setup for this agent.", error.localizedDescription];
+    self.agentVaultStatus.stringValue = [NSString stringWithFormat:@"Connecting %@…", self.mcpClientNames[client]];
+    [self registerVaultAgent:client folder:folder completion:^(NSString *status) {
+        [self finishVaultConnection:status folder:folder];
+    }];
+}
+
+- (void)connectBothVaultAgents:(id)sender {
+    NSURL *folder = self.agentVaultURL;
+    if (self.agentVaultConnecting || ![self isAgentVault:folder]) return;
+    NSURL *knowledge = [folder URLByAppendingPathComponent:@"Knowledge" isDirectory:YES];
+    NSNumber *directory = nil, *symbolic = nil;
+    [knowledge getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
+    [knowledge getResourceValue:&symbolic forKey:NSURLIsSymbolicLinkKey error:nil];
+    if (!directory.boolValue || symbolic.boolValue) {
+        self.agentVaultStatus.stringValue = @"This vault needs a regular Knowledge folder before setup.";
+        return;
+    }
+    NSFileManager *files = NSFileManager.defaultManager;
+    for (NSString *name in @[@"Project Brief.md", @"Decisions.md"]) {
+        NSURL *target = [knowledge URLByAppendingPathComponent:name];
+        if ([files fileExistsAtPath:target.path]) continue;
+        NSError *error = nil;
+        if (![files copyItemAtURL:[self.agentVaultTemplates URLByAppendingPathComponent:name] toURL:target error:&error]) {
+            self.agentVaultStatus.stringValue = error.localizedDescription ?: @"Could not add project notes.";
             return;
         }
-        NSURL *root = [self agentVaultSkillRootForClient:client];
-        NSError *skillError = nil;
-        BOOL skillInstalled = root && [self installAgentVaultSkill:folder client:client token:token inDirectory:root error:&skillError];
-        if (skillInstalled) {
-            self.agentVaultStatus.stringValue = [NSString stringWithFormat:@"%@ connected. Skill installed. Start a new local session.", clientName];
-        } else {
-            self.agentVaultStatus.stringValue = [NSString stringWithFormat:@"%@ connected. Use Copy Skill or Copy Setup to give it the skill.", clientName];
-        }
+    }
+    self.agentVaultConnecting = YES;
+    [self refreshAgentVaultSetup];
+    self.agentVaultStatus.stringValue = @"Setting up Codex and Claude Code…";
+    [self registerVaultAgent:0 folder:folder completion:^(NSString *codex) {
+        [self registerVaultAgent:1 folder:folder completion:^(NSString *claude) {
+            [self finishVaultConnection:[NSString stringWithFormat:@"%@\n%@\nStart a new local session, then paste the start message.", codex, claude] folder:folder];
+        }];
     }];
+}
+
+- (void)copyVaultStartMessage:(id)sender {
+    NSURL *folder = self.agentVaultURL;
+    if (![self isAgentVault:folder]) return;
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSInteger client = 0; client < (NSInteger)self.mcpClientNames.count; client++) {
+        NSString *token = [self agentVaultAccessToken:folder client:client];
+        if (token) [names addObject:[self agentVaultConnectionName:folder client:client token:token]];
+    }
+    NSString *connections = names.count ? [NSString stringWithFormat:@" Local MCP connection names: %@.", [names componentsJoinedByString:@", "]] : @"";
+    [self copyMCPSetup:[NSString stringWithFormat:
+        @"Use the %@ vault through Agent MD MCP.%@ Read Start Here.md and Agent Skill/SKILL.md. "
+         "If the project brief is empty, inspect this local project and fill the brief with the product, project and Git paths, current revision, "
+         "requirements, and how to verify the work. Save decisions with reasons and sources. "
+         "Use Tasks for Agents Board cards and Handoffs for checkpoints. If I give you a task ID, read its card and latest handoff, "
+         "then verify the project and revision before editing. If I gave no task, summarize the current board and ask what to work on.",
+         folder.lastPathComponent, connections]];
+    self.agentVaultStatus.stringValue = @"Start message copied. Paste it into a local agent session in the project folder.";
 }
 
 - (NSTextField *)agentVaultExplanation:(NSString *)text {
@@ -369,12 +445,13 @@
         layout.edgeInsets = NSEdgeInsetsMake(20, 22, 20, 22);
         [layout addArrangedSubview:[self label:@"Agent Vault" size:24 weight:NSFontWeightSemibold]];
         [layout addArrangedSubview:[self agentVaultExplanation:
-            @"A shared Markdown workspace for tasks, knowledge, handoffs, and final work. Connect each local agent to the same vault so it can pick up saved work."]];
+            @"Share a project brief, decisions, tasks, and progress between agents. Review each task and its latest handoff in Agents Board."]];
         [layout addArrangedSubview:[self label:@"1. Choose a vault" size:14 weight:NSFontWeightSemibold]];
         NSButton *create = [self button:@"Create Vault…" action:@selector(createAgentVault:)];
         NSButton *choose = [self button:@"Choose Existing Vault…" action:@selector(chooseExistingAgentVault:)];
         NSButton *open = [self button:@"Open in Agent MD" action:@selector(openSelectedAgentVault:)];
-        [layout addArrangedSubview:[NSStackView stackViewWithViews:@[create, choose, open]]];
+        NSButton *createBoth = [self button:@"Create & Connect Both…" action:@selector(createSharedAgentVault:)];
+        [layout addArrangedSubview:[NSStackView stackViewWithViews:@[createBoth, create, choose, open]]];
         self.agentVaultFolderLabel = [self agentVaultExplanation:@""];
         self.agentVaultFolderLabel.selectable = YES;
         self.agentVaultFolderLabel.maximumNumberOfLines = 1;
@@ -386,7 +463,11 @@
         self.agentVaultClient.accessibilityLabel = @"Agent client";
         self.agentVaultAddButton = [self button:@"Add Agent" action:@selector(connectAgentVault:)];
         [layout addArrangedSubview:[NSStackView stackViewWithViews:@[self.agentVaultClient, self.agentVaultAddButton]]];
-        self.agentVaultActions = @[open, self.agentVaultClient];
+        NSButton *pair = [self button:@"Connect Both" action:@selector(connectBothVaultAgents:)];
+        NSButton *copy = [self button:@"Copy Start Message" action:@selector(copyVaultStartMessage:)];
+        NSButton *board = [self button:@"Open Board" action:@selector(openAgentVaultBoard:)];
+        [layout addArrangedSubview:[NSStackView stackViewWithViews:@[pair, copy, board]]];
+        self.agentVaultActions = @[open, pair, copy, board, self.agentVaultClient];
         NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 590, 134)];
         scroll.borderType = NSBezelBorder;
         scroll.hasVerticalScroller = YES;
@@ -403,9 +484,9 @@
         [scroll.widthAnchor constraintEqualToConstant:590].active = YES;
         [scroll.heightAnchor constraintEqualToConstant:134].active = YES;
         [layout addArrangedSubview:[self agentVaultExplanation:
-            @"Added agents have read and write access. Copy Setup is for manual setup. Remove Access blocks that agent’s connection. To hand off work, give the next agent the task ID."]];
+            @"Connect Both adds Codex and Claude Code with read and write access to this vault. Use Copy Setup for manual setup. Remove Access blocks one agent."]];
         self.agentVaultStatus = [self agentVaultExplanation:@"Create a vault or choose an existing Agent Vault."];
-        self.agentVaultStatus.maximumNumberOfLines = 3;
+        self.agentVaultStatus.maximumNumberOfLines = 5;
         self.agentVaultStatus.selectable = YES;
         [layout addArrangedSubview:self.agentVaultStatus];
         window.contentView = layout;

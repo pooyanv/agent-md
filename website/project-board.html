@@ -74,6 +74,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 dialog form :is(input, select, textarea) { width: 100%; min-width: 0; }
 .task-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
 dialog label { gap: 5px; }
+.task-details { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
+.task-details[hidden] { display: none; }
+.task-details h3 { margin: 0 0 4px; font-size: 13px; }
+.task-details p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-auto-columns:minmax(184px,1fr)}}
 @media(max-width:410px){.brand small{display:none}.button{padding-inline:7px}.task-fields{grid-template-columns:1fr}.section-title{align-items:flex-start;flex-wrap:wrap}}
 </style>
@@ -82,6 +86,7 @@ dialog label { gap: 5px; }
     <div class="brand">Agent MD <small id="mode">Interactive demo</small></div>
     <div class="actions">
       <select id="board-picker" aria-label="Switch board" hidden></select>
+      <button type="button" class="button quiet" id="project-brief" hidden>Project brief</button>
       <button type="button" class="button quiet" id="vault" hidden>Boards &amp; agents</button>
       <button type="button" class="button" id="refresh" hidden>Refresh</button>
     </div>
@@ -104,11 +109,13 @@ dialog label { gap: 5px; }
     <div class="task-fields"><label>Owner<input id="task-owner" maxlength="100" placeholder="Unassigned"></label>
     <label>Status<select id="status"></select></label></div>
     <label>Labels<input id="task-labels" maxlength="400" placeholder="Design, Review"></label>
+    <div class="task-details" id="task-details" hidden></div>
     <ul class="comment-list" id="comments" aria-label="Task comments"></ul>
     <label id="report-field"><span id="comment-label">Comment</span><textarea id="update-note" maxlength="2000" placeholder="Add a comment"></textarea></label>
     <div class="dialog-actions">
       <button class="button primary" type="submit">Save task</button>
       <button class="button quiet" type="button" id="open-note" hidden>Open in MD Pad</button>
+      <button class="button quiet" type="button" id="open-handoff" hidden>Latest handoff</button>
       <button class="button quiet danger" type="button" id="delete-task" hidden>Delete task</button>
     </div>
     <p id="save-error" role="status"></p>
@@ -195,12 +202,20 @@ function editTask(task, status) {
   find("status").replaceChildren(...[...new Set([...boardColumns(),"Ready for handoff"])].map(name=>new Option(name,name)));
   find("status").value = status;
   find("task-labels").value = (task?.labels ?? []).join(", ");
+  const details = find("task-details");
+  details.replaceChildren(...(task?.details ?? []).map(detail => {
+    const section = element("section");
+    section.append(element("h3",detail.title),element("p",detail.body));
+    return section;
+  }));
+  details.hidden = !details.childElementCount;
   find("comments").replaceChildren(...(task?.comments ?? []).map(comment=>element("li",comment)));
   find("delete-task").hidden = !task;
   find("update-note").value = "";
   find("update-form").hidden = false;
   find("report-field").hidden = false;
   find("open-note").hidden = !bridge || !task;
+  find("open-handoff").hidden = !bridge || !task?.latestHandoff;
   find("report-text").hidden = true;
   find("save-error").textContent = "";
   find("update").showModal();
@@ -226,6 +241,13 @@ find("open-note").onclick = () => {
   find("update").close();
   bridge.postMessage({action:"open",path:active.path});
 };
+find("open-handoff").onclick = () => {
+  const path = active?.latestHandoff;
+  if (!bridge || !path) return;
+  find("update").close();
+  bridge.postMessage({action:"open",path});
+};
+find("project-brief").onclick = () => bridge?.postMessage({action:"open",path:"Knowledge/Project Brief.md"});
 function element(tag, value, className) {
   const node = document.createElement(tag);
   if (value) node.textContent = value;
@@ -233,6 +255,7 @@ function element(tag, value, className) {
   return node;
 }
 function render() {
+  find("project-brief").hidden = !bridge || !data.hasBrief;
   find("new-task").disabled = find("new-column").disabled = !ready();
   const selectedLabel = labelFilter.value;
   labelFilter.replaceChildren(new Option("All labels",""),...[...new Set(data.tasks.flatMap(task=>task.labels ?? []))].sort().map(label=>new Option(label,label)));
