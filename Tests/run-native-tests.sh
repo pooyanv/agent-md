@@ -10,7 +10,7 @@ cp -R "$PROJECT_DIR/Assets/vendor" "$TEST_APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Assets/AgentVault" "$TEST_APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Assets/AgentPlugins" "$TEST_APP/Contents/Resources/"
 mkdir -p "$TEST_APP/Contents/Resources/AgentGuide"
-for guide in agent-vault.html agent-vault.css agent-vault.js; do
+for guide in agent-vault.html agent-vault.css agent-vault.js project-board.html; do
   sed 's#\./assets/#../#g' "$PROJECT_DIR/website/$guide" > "$TEST_APP/Contents/Resources/AgentGuide/$guide"
 done
 cp "$PROJECT_DIR/Assets/AgentMD-icon.png" "$TEST_APP/Contents/Resources/"

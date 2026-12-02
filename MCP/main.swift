@@ -209,7 +209,7 @@ do {
     }
     let vault = try Vault(path: arguments[1], canWrite: canWrite, agentAccess: options.last)
     try vault.requireAccess()
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.30"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.31"
     let server = Server(vault: vault, version: version)
     while let line = readLine() {
         try autoreleasepool { try server.receive(line) }

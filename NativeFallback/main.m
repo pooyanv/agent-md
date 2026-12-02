@@ -273,6 +273,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,strong) NSPanel *aboutPanel;
 @property(nonatomic,strong) NSPanel *mcpGuidePanel;
 @property(nonatomic,strong) WKWebView *mcpGuideWeb;
+@property(nonatomic,strong) NSWindow *projectBoardWindow;
+@property(nonatomic,strong) WKWebView *projectBoardWeb;
 @property(nonatomic,strong) AgentVaultSearch *vaultSearch;
 @property(nonatomic,strong) WKWebView *exportPreview;
 @property(nonatomic,strong) NSURL *exportRoot;
@@ -320,6 +322,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 #include "WorkspaceSettings.inc"
 #include "MCPSetup.inc"
 #include "AgentVault.inc"
+#include "ProjectBoard.inc"
 
 - (BOOL)application:(NSApplication *)application openFile:(NSString *)filename {
     [self application:application openURLs:@[[NSURL fileURLWithPath:filename]]];
@@ -354,7 +357,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [application activateIgnoringOtherApps:YES];
 }
 - (NSString *)appCommandFromURL:(NSURL *)url {
-    NSSet *commands = [NSSet setWithArray:@[@"open", @"settings", @"json", @"canvas", @"agent-vault", @"mcp", @"about"]];
+    NSSet *commands = [NSSet setWithArray:@[@"open", @"settings", @"json", @"canvas", @"project-board", @"agent-vault", @"mcp", @"about"]];
     NSString *command = url.host;
     NSString *expected = [@"agent-md://" stringByAppendingString:command ?: @""];
     return command && [commands containsObject:command] && [url.absoluteString isEqualToString:expected] ? command : nil;
@@ -365,6 +368,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     else if ([command isEqualToString:@"settings"]) [self showWorkspaceSettings:nil];
     else if ([command isEqualToString:@"json"]) [self showJSONTable:nil];
     else if ([command isEqualToString:@"canvas"]) [self showPureCanvas:nil];
+    else if ([command isEqualToString:@"project-board"]) [self showProjectBoard:nil];
     else if ([command isEqualToString:@"agent-vault"]) [self showAgentVault:nil];
     else if ([command isEqualToString:@"mcp"]) [self showMCPSetup:nil];
     else if ([command isEqualToString:@"about"]) [self showAboutAgentMD:nil];
@@ -376,6 +380,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
     [self syncWorkspaceSettings];
     if (self.vaultURL) [self reloadVault];
+    [self refreshProjectBoard];
 }
 - (void)openDocumentURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {
@@ -1482,6 +1487,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [toolsMenu addItemWithTitle:@"Rapid Notes…" action:@selector(openRapidNotes:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"JSON to Table…" action:@selector(showJSONTable:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Pure Canvas…" action:@selector(showPureCanvas:) keyEquivalent:@""].target = self;
+    [toolsMenu addItemWithTitle:@"Project Board…" action:@selector(showProjectBoard:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Agent Vault…" action:@selector(showAgentVault:) keyEquivalent:@""].target = self;
     [menu addItem:tools];
     [menu setSubmenu:toolsMenu forItem:tools];
@@ -1717,6 +1723,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 
 - (void)applyTheme {
     [self syncMCPGuideTheme];
+    [self refreshProjectBoard];
     BOOL evening = self.themeMode == 2;
     BOOL un8 = self.themeMode >= AgentThemeUn8Light;
     BOOL un8Dark = self.themeMode == AgentThemeUn8Dark;
@@ -1973,6 +1980,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (webView == self.projectBoardWeb) { [self refreshProjectBoard]; return; }
     if (webView == self.mcpGuideWeb) { [self syncMCPGuideTheme]; return; }
     if (webView == self.exportPreview) { [self captureExportPreview]; return; }
     if (!self.previewState) return;
@@ -2716,6 +2724,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqualToString:@"projectBoard"]) { [self handleProjectBoardMessage:message]; return; }
     if ([message.name isEqualToString:@"iconPicked"]) {
         if (message.webView != self.iconPickerWindow.contentView || !message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
         NSString *icon = message.body;

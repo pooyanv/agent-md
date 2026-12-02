@@ -779,6 +779,32 @@ int main(void) {
         check(app.agentVaultClient.enabled && [[defaults stringForKey:@"AgentMD.agentVaultPath"] isEqual:app.agentVaultURL.path],
               @"Selecting an Agent Vault enables setup and remembers the selection");
 
+        NSURL *boardTask = [sharedVault URLByAppendingPathComponent:@"Tasks/T-001.md"];
+        NSURL *boardReport = [sharedVault URLByAppendingPathComponent:@"Handoffs/T-001 report.md"];
+        [@"# Review the launch\n\nAssignment: In progress | Claude Code\n" writeToURL:boardTask atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"# Checks passed\n\nReady for review.\n" writeToURL:boardReport atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSDictionary *board = [app projectBoardPayload];
+        NSArray *boardTasks = board[@"tasks"], *boardReports = board[@"reports"];
+        check(boardTasks.count == 1 && [boardTasks.firstObject[@"owner"] isEqual:@"Claude Code"] &&
+              [boardTasks.firstObject[@"status"] isEqual:@"In progress"] && boardReports.count == 1,
+              @"Project Board reads agent task assignments and reports and skips templates");
+        check(![app projectBoardDocument:@"Knowledge/T.md" vault:sharedVault] &&
+              ![app projectBoardDocument:@"Tasks/../Start Here.md" vault:sharedVault],
+              @"Project Board only opens task and handoff files");
+        [app showProjectBoard:nil];
+        for (NSUInteger i = 0; i < 80; i++) {
+            pump(.05);
+            if ([js(app.projectBoardWeb, @"document.querySelector('.task strong')?.textContent === 'Review the launch'") boolValue]) break;
+        }
+        check([js(app.projectBoardWeb, @"document.querySelector('.task strong')?.textContent === 'Review the launch' && document.querySelector('.report-row span')?.textContent === 'Checks passed'") boolValue],
+              @"The app board shows actual vault files in WebKit");
+        [@"# Review the launch\n\nAssignment: Done | Unassigned\n" writeToURL:boardTask atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app refreshProjectBoard];
+        pump(.15);
+        check([js(app.projectBoardWeb, @"document.querySelector('#percent')?.textContent === '100%'") boolValue],
+              @"Refresh shows an updated assignment from disk");
+        [app.projectBoardWindow orderOut:nil];
+
         NSURL *skillRoot = [fixture URLByAppendingPathComponent:@"Local Skills" isDirectory:YES];
         NSString *codexToken = [app grantAgentVaultAccess:sharedVault client:0 error:&vaultError];
         NSString *claudeToken = [app grantAgentVaultAccess:sharedVault client:1 error:&vaultError];

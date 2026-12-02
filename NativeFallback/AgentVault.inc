@@ -191,6 +191,7 @@
     [NSUserDefaults.standardUserDefaults setObject:self.agentVaultURL.path forKey:@"AgentMD.agentVaultPath"];
     [self refreshAgentVaultSetup];
     self.agentVaultStatus.stringValue = @"Add each agent that needs access to this vault.";
+    [self refreshProjectBoard];
 }
 
 - (void)createAgentVault:(id)sender {

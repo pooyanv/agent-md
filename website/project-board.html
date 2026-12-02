@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="housh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Project Board · Agent MD</title>
+<style>
+:root{color-scheme:light;--bg:#f9f8f3;--paper:#fffefa;--ink:#252c27;--muted:#595f58;--accent:#185f53;--line:#d8dbd2;--wash:#e7eee6;--hero:#19382f;--herotext:#f5f3e8}
+:root[data-theme=lavender]{--bg:#fcfbff;--paper:#fff;--ink:#282035;--muted:#61556d;--accent:#634d87;--line:#dfd7eb;--wash:#f0e9f8;--hero:#34264b}
+:root[data-theme=paper]{--bg:#f7f6f2;--paper:#fffefa;--ink:#252821;--muted:#605a52;--accent:#9a391b;--line:#e4d8c8;--wash:#f4e8d9;--hero:#472e23}
+:root:is([data-theme=dreams],[data-theme=khesht],[data-theme=midnight],[data-theme=macos],[data-theme=un8-dark]){color-scheme:dark;--bg:#181a15;--paper:#21241d;--ink:#f1eee8;--muted:#bcbdb0;--accent:#edb38c;--line:#414439;--wash:#2b3026;--hero:#2a3229}
+:root[data-theme=dreams]{--bg:#18171f;--paper:#23212a;--ink:#f4eef5;--muted:#d8d5e0;--accent:#c5a6d8;--line:#413a4c;--wash:#2e2839;--hero:#30263c}
+:root[data-theme=midnight]{--bg:#0f172a;--paper:#182439;--ink:#edf5ff;--muted:#c5d0e4;--accent:#7ad1ff;--line:#354963;--wash:#212f46;--hero:#203751}
+:root[data-theme=macos]{--bg:#202023;--paper:#2a2a2e;--ink:#f5f5f7;--muted:#d1d1d6;--accent:#86bfff;--line:#45464c;--wash:#34343b;--hero:#303849}
+:root[data-theme=un8-dark]{--bg:#101725;--paper:#161f32;--ink:#f1f2f8;--muted:#c2cbe0;--accent:#c0b5fa;--line:#383d5b;--wash:#232b43;--hero:#29264a}
+:root[data-theme=un8-light]{--bg:#f7f8fc;--paper:#fff;--ink:#232c41;--muted:#39445c;--accent:#5b49c1;--line:#dcdaf0;--wash:#edebfa;--hero:#302960}
+:root[data-theme=notion]{--bg:#f5f5f0;--paper:#fff;--ink:#373632;--muted:#575650;--accent:#28678c;--line:#deded5;--wash:#eaf1f3;--hero:#243944}
+:root[data-theme=clean]{--bg:#edf2f7;--paper:#fbf1ef;--ink:#242832;--muted:#495363;--accent:#343c47;--line:#d3d9e3;--wash:#e4ebf3;--hero:#283345}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.5 system-ui,sans-serif}
+main{width:min(1160px,calc(100% - 48px));margin:auto;padding:22px 0 42px}
+h1,h2,h3,p{margin:0}button,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.top,.section-title,.report-row,.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:750}.brand small{color:var(--muted);font-weight:500;margin-left:8px}
+.actions{display:flex;gap:7px}.button,select{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:7px 12px}.button:hover{background:var(--wash)}.primary{background:var(--accent);color:var(--bg);border-color:transparent}.primary:hover{background:var(--ink)}
+.hero{margin:17px 0 22px;padding:clamp(20px,4vw,36px);background:var(--hero);color:var(--herotext);border-radius:16px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px}
+.kicker{font-size:12px;color:#dcdfcf;font-weight:650}h1{font:500 clamp(31px,5vw,53px)/1.07 Georgia,serif;margin:5px 0 8px}.hero p:last-child{color:#e4e6d9}.progress strong{font:500 35px/1 Georgia,serif}.progress span{display:block;color:#e4e6d9;font-size:12px;margin:6px 0}
+progress{width:128px;height:7px;accent-color:#b9d6a5}
+h2{font-size:19px;letter-spacing:-.02em}h3{font-size:14px}.section-title{margin-bottom:10px}.columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lane{min-width:0;background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:11px;min-height:188px}.lane-title{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:0 2px 9px}.count{color:var(--muted);font-size:12px}.lane-body{display:grid;gap:7px}
+.task{width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-wrap:anywhere}.task:hover{border-color:var(--accent)}.task strong{display:block;margin:3px 0 5px}.meta{font-size:11px;color:var(--muted)}.id{color:var(--accent);font:11px ui-monospace,monospace}
+.reports{margin-top:22px}.reports h2{margin-bottom:9px}.report-row{width:100%;text-align:left;border:1px solid var(--line);border-bottom-width:0;background:var(--paper);padding:10px 12px}.report-row:last-child{border-bottom-width:1px}.report-row:first-child{border-radius:9px 9px 0 0}.report-row:last-child{border-radius:0 0 9px 9px}.report-row:hover{background:var(--wash)}.report-row span{overflow-wrap:anywhere}
+.empty{color:var(--muted);font-size:12px;padding:8px 2px}dialog{border:1px solid var(--line);border-radius:13px;width:min(560px,calc(100% - 28px));background:var(--paper);color:var(--ink);padding:20px}dialog::backdrop{background:#12171580}dialog form{margin-top:13px;display:grid;gap:10px}label{display:grid;gap:4px}textarea{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical;min-height:85px}
+footer{color:var(--muted);font-size:12px;margin-top:18px}
+@media(max-width:770px){main{width:calc(100% - 30px)}.columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:410px){.hero{grid-template-columns:1fr}.brand small{display:none}.button,select{padding-inline:7px}}
+</style>
+<main>
+  <div class="top">
+    <div class="brand">Agent MD <small id="mode">Interactive demo</small></div>
+    <div class="actions">
+      <button type="button" class="button" id="vault" hidden>Agent Vault…</button>
+      <button type="button" class="button" id="refresh" hidden>Refresh</button>
+    </div>
+  </div>
+  <section class="hero" aria-labelledby="project">
+    <div><p class="kicker">Project Board</p><h1 id="project">Monday launch</h1><p id="subtitle">See what agents finished and what needs attention.</p></div>
+    <div class="progress"><strong id="percent">0%</strong><span id="progress-label">No tasks yet</span><progress id="progress" max="1" value="0" aria-label="Task completion"></progress></div>
+  </section>
+  <section aria-labelledby="tasks">
+    <div class="section-title"><h2 id="tasks">Tasks</h2><select id="owner" aria-label="Filter by owner"></select></div>
+    <div class="columns" id="columns"></div>
+  </section>
+  <section class="reports" aria-labelledby="reports-title"><h2 id="reports-title">Progress reports</h2><div id="reports"></div></section>
+  <footer id="hint">Select a task to try an agent update. It adds a report to the demo.</footer>
+</main>
+<dialog id="update">
+  <div class="dialog-head"><h2 id="update-title">Agent update</h2><button class="button" id="close" type="button">Close</button></div>
+  <form id="update-form">
+    <label>Status<select id="status"><option>Ready</option><option>In progress</option><option>Ready for handoff</option><option>Blocked</option><option>Done</option></select></label>
+    <label>Report<textarea id="update-note" required placeholder="What changed? What should happen next?"></textarea></label>
+    <button class="button primary" type="submit">Save agent update</button>
+  </form>
+  <p id="report-text"></p>
+</dialog>
+<script>
+const find = (id) => document.getElementById(id);
+const owner = find("owner");
+const bridge = window.webkit?.messageHandlers?.projectBoard;
+let data = bridge ? {name:"Agent Vault", tasks:[], reports:[]} : {
+  name:"Monday launch",
+  tasks:[
+    {id:"LAUNCH-08",title:"Confirm Monday support coverage",owner:"Unassigned",status:"Ready"},
+    {id:"LAUNCH-04",title:"Review the release checklist",owner:"Claude Code",status:"In progress"},
+    {id:"LAUNCH-06",title:"Check the onboarding prompt",owner:"Codex",status:"Ready for handoff"},
+    {id:"LAUNCH-07",title:"Test the billing fallback",owner:"Codex",status:"Blocked"},
+    {id:"LAUNCH-02",title:"Update launch risks",owner:"Codex",status:"Done"},
+    {id:"LAUNCH-03",title:"Record the launch decision",owner:"Claude Code",status:"Done"}
+  ],
+  reports:[
+    {title:"Release review started",by:"Claude Code · LAUNCH-04",body:"Reviewed the original plan. Next: verify Monday support coverage."},
+    {title:"Launch risks updated",by:"Codex · LAUNCH-02",body:"Added a backup owner and saved the rollout decision."}
+  ]
+};
+let active;
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+function render() {
+  const selected = owner.value;
+  owner.replaceChildren(new Option("All owners", ""), ...[...new Set(data.tasks.map((task)=>task.owner))].sort().map((name)=>new Option(name,name)));
+  if ([...owner.options].some((option)=>option.value===selected)) owner.value = selected;
+  find("project").textContent = data.name;
+  const total = data.tasks.length;
+  const done = data.tasks.filter((task)=>task.status === "Done").length;
+  find("percent").textContent = (total ? Math.round(done/total*100) : 0) + "%";
+  find("progress-label").textContent = total ? done + " of " + total + " tasks done" : "No tasks yet";
+  find("progress").max = total || 1;
+  find("progress").value = done;
+  const visible = data.tasks.filter((task)=>!owner.value || task.owner===owner.value);
+  const lanes = ["Ready","In progress","Blocked","Done"].map((stage)=>{
+    const lane = element("section", "", "lane");
+    const tasks = visible.filter((task)=>task.status===stage || (stage==="Ready" && task.status==="Ready for handoff"));
+    const heading = element("div", "", "lane-title");
+    heading.append(element("h3",stage),element("span",String(tasks.length),"count"));
+    const body = element("div","","lane-body");
+    if (!tasks.length) body.append(element("p","No tasks","empty"));
+    for (const task of tasks) {
+      const row = element("button","","task");
+      row.type = "button";
+      row.append(element("span",task.id,"id"),element("strong",task.title),element("span",task.status==="Ready for handoff" ? task.status+" · "+task.owner : task.owner,"meta"));
+      row.onclick = () => {
+        if (bridge) { bridge.postMessage({action:"open",path:task.path}); return; }
+        active = task;
+        find("update-title").textContent = task.title;
+        find("status").value = task.status;
+        find("update-note").value = "";
+        find("update-form").hidden = false;
+        find("report-text").hidden = true;
+        find("update").showModal();
+      };
+      body.append(row);
+    }
+    lane.append(heading,body);
+    return lane;
+  });
+  find("columns").replaceChildren(...lanes);
+  find("reports").replaceChildren(...data.reports.map((report)=>{
+    const row = element("button","","report-row");
+    row.type = "button";
+    row.append(element("span",report.title),element("span",report.by,"meta"));
+    row.onclick = () => {
+      if (bridge) { bridge.postMessage({action:"open",path:report.path}); return; }
+      find("update-title").textContent = report.title;
+      find("report-text").textContent = report.body;
+      find("report-text").hidden = false;
+      find("update-form").hidden = true;
+      find("update").showModal();
+    };
+    return row;
+  }));
+  if (!data.reports.length) find("reports").append(element("p","Agent handoffs will appear here.","empty"));
+}
+owner.onchange = render;
+find("close").onclick = () => find("update").close();
+find("update-form").onsubmit = (event) => {
+  event.preventDefault();
+  const note = find("update-note").value.trim();
+  if (!active || !note) return;
+  active.status = find("status").value;
+  data.reports.unshift({title:active.title,by:active.owner+" · "+active.id,body:note});
+  find("update").close();
+  render();
+};
+function setProjectBoard(payload) {
+  data = payload;
+  document.documentElement.dataset.theme = payload.theme;
+  find("hint").textContent = payload.available ? "Agents update Tasks and Handoffs through MCP. Select a file to open it in MD Pad." : "Choose or create an Agent Vault to see task and report files.";
+  render();
+}
+if (bridge) {
+  find("mode").textContent = "Shared workspace";
+  find("vault").hidden = false;
+  find("refresh").hidden = false;
+  find("vault").onclick = () => bridge.postMessage({action:"vault"});
+  find("refresh").onclick = () => bridge.postMessage({action:"refresh"});
+}
+render();
+</script>
+</html>
