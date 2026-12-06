@@ -1089,6 +1089,54 @@ int main(void) {
         if (savedAgentVault) [defaults setObject:savedAgentVault forKey:@"AgentMD.agentVaultPath"];
         else [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
 
+
+        NSURL *extrasFixture = [NSBundle.mainBundle URLForResource:@"MarkdownExtras" withExtension:@"md"];
+        NSString *extendedMarkdown = [NSString stringWithContentsOfURL:extrasFixture encoding:NSUTF8StringEncoding error:nil];
+        check(extendedMarkdown.length > 0, @"Load the extended Markdown fixture");
+        app.mode = 2;
+        app.editor.string = extendedMarkdown;
+        [app applyWorkspaceMode];
+        [app updatePreview];
+        waitForPreview(app);
+        check([js(app.preview, @"document.querySelectorAll('hr').length === 3 && document.querySelectorAll('h5,h6').length === 2 && !!document.querySelector('h1#markdown--extras') && !!document.querySelector('ol ul ul')") boolValue],
+              @"Extended Markdown renders all divider markers, heading levels and nested lists");
+        check([js(app.preview, @"document.querySelector('blockquote blockquote').textContent.includes('Nested quote') && document.querySelector('.md-callout-note').textContent.includes('One alert.') && document.querySelector('.md-callout-warning').textContent.includes('Custom title')") boolValue],
+              @"GitHub callouts, admonitions and nested quotes render together");
+        check([js(app.preview, @"['A title','Reference title'].every(title=>Array.from(document.links).some(link=>link.title===title)) && !!Array.from(document.links).find(link=>link.protocol==='mailto:') && document.querySelector('img')?.title === 'Image title' && !!document.querySelector('td del') && getComputedStyle(document.querySelector('td[data-md-align=right]')).textAlign === 'right'") boolValue],
+              @"Link titles, references, email, images, alignment and table strikethrough render");
+        check([js(app.preview, @"(()=>{const details=document.querySelector('details');details.querySelector('summary').click();return details.open && details.innerText.includes('Inside details.') && document.querySelectorAll('.md-footnotes li p').length===2 && document.querySelectorAll('.md-math math').length===2 && document.querySelectorAll('dd').length===2 && document.querySelectorAll('mark').length===2 && document.querySelector('kbd').textContent==='Ctrl' && document.querySelector('.md-emoji').textContent==='🚀' && !document.body.dataset.untrusted;})()") boolValue],
+              @"Details, footnotes, definition lists, safe HTML, emoji, highlighting and offline LaTeX render");
+        check([js(app.preview, @"document.querySelector('.code-wrap pre').textContent.includes('--- ~~literal~~') && document.querySelectorAll('.code-wrap').length===1 && document.querySelector('.md-indented-code').textContent==='literal code'") boolValue],
+              @"Existing fenced code is kept literal and indented code has a distinct preview");
+        js(app.preview, @"document.querySelector('h1').append(' edited'); document.body.dispatchEvent(new Event('input',{bubbles:true})); true");
+        pump(.4);
+        for (NSString *syntax in @[@"***", @"___", @"[ref]: https://example.com \"Reference title\"", @"[^note]: First paragraph.",
+                 @"    Second paragraph.", @"<details>", @"Inside details.", @"~~Strike~~", @"| :--- | :---: | ---: |",
+                 @":rocket:", @"\\*Escaped\\*", @"$E=mc^2$", @"    literal code", @"const marker = '--- ~~literal~~';"]) {
+            check([app.editor.string containsString:syntax], [@"Editing elsewhere preserves " stringByAppendingString:syntax]);
+        }
+
+        app.editor.string = @"";
+        [app updatePreview];
+        waitForPreview(app);
+        NSData *pastedData = [NSJSONSerialization dataWithJSONObject:@[extendedMarkdown] options:0 error:nil];
+        NSString *pastedSource = [[NSString alloc] initWithData:pastedData encoding:NSUTF8StringEncoding];
+        js(app.preview, [NSString stringWithFormat:@"document.body.focus(); getSelection().collapse(document.body,0); window.agentMDPasteDocument(%@[0], 'md'); true", pastedSource]);
+        for (NSUInteger attempt = 0; attempt < 40 && ![app.editor.string containsString:@"[^note]: First paragraph."]; attempt++) pump(.05);
+        check([js(app.preview, @"document.querySelectorAll('hr').length === 3 && !!document.querySelector('.md-callout-note') && document.querySelectorAll('.md-math math').length === 2") boolValue],
+              @"Pasting extended Markdown uses the same native renderer");
+        check([app.editor.string containsString:@"[^note]: First paragraph."], @"Pasting keeps definitions in the saved source");
+
+        NSString *showcasePath = NSProcessInfo.processInfo.environment[@"AGENTMD_MARKDOWN_SHOWCASE"];
+        if (showcasePath.length) {
+            NSString *showcase = [NSString stringWithContentsOfFile:showcasePath encoding:NSUTF8StringEncoding error:nil];
+            check(showcase.length > 0, @"Load the complete attached showcase");
+            app.editor.string = showcase;
+            [app updatePreview];
+            waitForPreview(app);
+            check([js(app.preview, @"document.querySelectorAll('hr').length===15 && document.querySelectorAll('.notion-table').length===3 && document.querySelectorAll('.md-callout').length===8 && document.querySelectorAll('.md-math math').length===2 && document.querySelectorAll('.task-list input').length===12 && document.querySelectorAll('.code-wrap').length===5 && !!document.querySelector('.md-indented-code') && !!document.querySelector('.md-details .code-wrap')") boolValue],
+                  @"The complete user sample renders in the native WebKit editor");
+        }
         [NSObject cancelPreviousPerformRequestsWithTarget:app];
         [app setModernLayoutEnabled:NO];
         if (previousLayout) [defaults setObject:previousLayout forKey:@"AgentMD.modernNavigation"];

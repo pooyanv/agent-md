@@ -996,3 +996,49 @@ body[dir="rtl"] .notion-table .table-grid table:is([data-row-headers],[data-vert
 .sequence-grip:active { cursor: grabbing; }
 
 .sequence-visual .canvas-hint { display: none; }
+
+/* Extended Markdown uses the current theme and retains native browser navigation. */
+body :is(h5,h6) {
+  font: 400 1em/1.3 'Fraunces Local', Georgia, serif;
+  color: var(--json-heading, #008676);
+}
+body h5 { font-size: 1.12em; }
+body .notion-table table :is(th,td)[data-md-align="left"] { text-align: left; }
+body .notion-table table :is(th,td)[data-md-align="center"] { text-align: center; }
+body .notion-table table :is(th,td)[data-md-align="right"] { text-align: right; }
+body blockquote.md-structured-quote::before, body .md-structured-quote blockquote::before { display: none; }
+body .md-structured-quote blockquote { margin: .55em 0 0; border-inline-start-width: 2px; }
+body .md-structured-quote > p:not(:last-child) { margin-bottom: .4em; }
+body .md-callout {
+  --md-alert-light: #245c84;
+  --md-alert-dark: #91c6ee;
+  --md-alert: var(--md-alert-light);
+  margin: 20px 0;
+  padding: 14px 18px;
+  border-inline-start: 4px solid var(--md-alert);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--md-alert) 9%, transparent);
+}
+body .md-callout-tip { --md-alert-light:#356d45; --md-alert-dark:#9acf9a; }
+body .md-callout-important { --md-alert-light:#704d8c; --md-alert-dark:#d4a9ee; }
+body .md-callout-warning { --md-alert-light:#835911; --md-alert-dark:#efc56f; }
+body .md-callout-caution { --md-alert-light:#973f38; --md-alert-dark:#f1aba4; }
+body:is(.dark,.evening,.slate,.macos,.un8-dark) .md-callout { --md-alert: var(--md-alert-dark); }
+body .md-callout-title { color: var(--md-alert); font-weight: 650; margin-bottom: .3em; }
+body .md-callout-title::before { content:"✦"; margin-inline-end:.55em; }
+body .md-callout > :last-child { margin-bottom: 0 !important; }
+body .md-details { border:1px solid var(--table-line,#d8d5c9); border-radius:8px; padding: 10px 14px; margin: 14px 0; }
+body .md-details > summary { cursor:pointer; font-weight:600; }
+body .md-details[open] > summary { margin-bottom:.65em; }
+body .md-centered-html { text-align:center; }
+body .md-definition-list dt { font-weight:650; }
+body .md-definition-list dd { margin:0 0 .45em 1.4em; }
+body mark { background:#fff0a7;color:#42380f;padding:0 .12em;border-radius:2px; }
+body kbd { border:1px solid var(--table-line,#c8c4b8); border-bottom-width:2px;border-radius:4px;padding:.13em .35em;font: .9em ui-monospace, monospace; }
+body .md-math { direction:ltr; }
+body .md-math-display { text-align:center; overflow:auto; margin: .8em 0; padding: .3em; }
+body math[display="block"] { display:block; font-size:1.15em; }
+body .md-footnotes { margin-top:1.7em; border-top:1px solid var(--table-line,#d8d5c9); font-size:.92em; }
+body .md-footnote-back { margin-inline-start:.35em; }
+body .md-footnote-ref a { text-decoration:none; }
+body .task-list .task-list { padding-inline-start:1.4em; }

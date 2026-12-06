@@ -14,6 +14,7 @@ body.querySelectorAll('script, link, style:not(svg style), .diagram-toolbar, .di
 body.querySelectorAll('[contenteditable], [spellcheck], [tabindex]').forEach(node => {
   for (const attribute of ['contenteditable', 'spellcheck', 'tabindex']) node.removeAttribute(attribute);
 });
+body.querySelectorAll('.md-definition-source').forEach(node => node.remove());
 body.querySelectorAll('a[href]').forEach(link => {
   const href = link.getAttribute('href');
   const source = link.dataset.markdownHref;

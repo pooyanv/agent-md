@@ -6,7 +6,7 @@ struct LiveNote: NSViewRepresentable {
     @ObservedObject var tab: NoteTab
     let theme: Int
 
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
         weak var desk: Desk?
         var tab: NoteTab?
         var loadedFile: URL?
@@ -45,6 +45,17 @@ struct LiveNote: NSViewRepresentable {
                 NSPasteboard.general.setString(code,forType:.string)
             }
         }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                                   replyHandler: @escaping (Any?, String?) -> Void) {
+            guard message.frameInfo.isMainFrame, let desk, let tab,
+                  desk.tabs.contains(where: { $0 === tab }), let file = loadedFile, tab.file == file,
+                  let edit = message.body as? [String: Any], edit["generation"] as? Int == generation,
+                  let source = edit["source"] as? String, !source.isEmpty, source.utf16.count <= 1_000_000 else {
+                replyHandler(nil, "The editor changed before Markdown could be inserted.")
+                return
+            }
+            replyHandler(AgentMDRenderMarkdownFragment(source, file, LiveNote.resources), nil)
+        }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let rtl else { return }
             let direction = rtl ? "rtl" : "ltr"
@@ -66,6 +77,7 @@ struct LiveNote: NSViewRepresentable {
     func makeNSView(context:Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator,name:"previewEdited")
+        config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "renderMarkdownPaste")
         config.userContentController.add(context.coordinator,name:"copyCode")
         config.userContentController.add(context.coordinator,name:"mermaidEdited")
         config.userContentController.addUserScript(WKUserScript(source:"document.body.dataset.rapidNotes='true'; document.body.style.padding='12px'; document.body.style.maxWidth='none';",injectionTime:.atDocumentEnd,forMainFrameOnly:true))
@@ -119,7 +131,7 @@ struct LiveNote: NSViewRepresentable {
     private static let bundledAssets = Result {
         let resources = Self.resources
         var replacements = [String:String]()
-        for name in ["canvas-navigation.js","vendor/mermaid.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
+        for name in ["canvas-navigation.js","vendor/mermaid.min.js","vendor/temml.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
             let script = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
             let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
             replacements["<script src='\(name)'></script>"] = "<script>\(safe)</script>"
@@ -169,6 +181,7 @@ struct LiveNote: NSViewRepresentable {
         let controller = web.configuration.userContentController
         DispatchQueue.main.asyncAfter(deadline:.now() + 0.5) {
             controller.removeScriptMessageHandler(forName:"previewEdited")
+            controller.removeScriptMessageHandler(forName:"renderMarkdownPaste", contentWorld: .page)
             controller.removeScriptMessageHandler(forName:"copyCode")
             controller.removeScriptMessageHandler(forName:"mermaidEdited")
         }

@@ -344,9 +344,26 @@
   const text = (node) => node.textContent.replace(/\u00a0/g, " ").trim();
   const inline = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.parentElement?.matches("[data-agentmd-caret]") ? node.nodeValue.replaceAll("\u200b", "") : node.nodeValue;
+    if (node.dataset?.mdSource !== undefined) return node.dataset.mdSource;
     const value = [...node.childNodes].map(inline).join("");
-    if (node.tagName === "IMG") return `![${node.getAttribute("alt") || "image"}](${node.dataset.markdownSrc || node.getAttribute("src") || ""})`;
-    if (node.tagName === "A") return `[${value}](${node.dataset.markdownHref || node.getAttribute("href") || ""})`;
+    if (node.tagName === "IMG" || node.tagName === "A") {
+      const image = node.tagName === "IMG";
+      const label = image ? node.getAttribute("alt") ?? "" : value;
+      const url = (image ? node.dataset.markdownSrc ?? node.getAttribute("src") :
+        node.dataset.markdownHref ?? node.getAttribute("href")) || "";
+      const destination = /\s/.test(url) ? `<${url}>` : url;
+      const title = node.getAttribute("title");
+      const suffix = title ? (title.includes('"') && !title.includes("'") ? ` '${title}'` : ` "${title}"`) : "";
+      return `${image ? "!" : ""}[${label}](${destination}${suffix})`;
+    }
+    if (node.hasAttribute?.("data-md-literal-tag")) {
+      const tag = node.tagName.toLowerCase();
+      return `<${tag}>${value}</${tag}>`;
+    }
+    if (node.tagName === "DEL" || node.tagName === "S") return `~~${value}~~`;
+    if (node.tagName === "MARK") return `==${value}==`;
+    if (node.tagName === "SUB") return `~${value}~`;
+    if (node.tagName === "SUP") return `^${value}^`;
     if (node.tagName === "STRONG" || node.tagName === "B") return `**${value}**`;
     if (node.tagName === "EM" || node.tagName === "I") return `_${value}_`;
     if (node.tagName === "CODE") return `\`${text(node)}\``;
@@ -615,7 +632,9 @@
     if (!rows.length) return "";
     const cells = (row) => [...row.querySelectorAll("th,td")].map((cell) => [...cell.childNodes].map(inline).join("").trim().replaceAll("|", "\\|").replaceAll("\n", " "));
     const headers = cells(rows[0]);
-    const output = [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`];
+    const markers = {left:":---", center:":---:", right:"---:"};
+    const output = [`| ${headers.join(" | ")} |`,
+      `| ${Array.from(rows[0].cells, cell => markers[cell.dataset.mdAlign] || "---").join(" | ")} |`];
     rows.slice(1).forEach((row) => output.push(`| ${cells(row).join(" | ")} |`));
     const widths = tableWidths(tableNode);
     const metadata = widths.length ? `<!-- agentmd-column-widths: ${widths.join(",")} -->\n` : "";
@@ -626,6 +645,8 @@
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    if (node.dataset.mdSource !== undefined) return node.dataset.mdSource;
+    if (node.matches(".md-footnotes")) return "";
     if (node.matches?.(".gherkin-block")) {
       return "```" + node.dataset.language + "\n" + featureSource(node.querySelector(".gherkin-document")) + "\n```";
     }
@@ -640,20 +661,31 @@
     }
     if (node.matches?.(".notion-table")) return table(node.querySelector("table"));
     if (node.tagName === "TABLE") return table(node);
+    if (node.tagName === "UL" || node.tagName === "OL") {
+      return [...node.children].map((item, index) => {
+        const content = [...item.childNodes].filter(child => !child.matches?.("ol,ul")).map(inline).join("").trim();
+        const checked = item.querySelector(':scope > input[type="checkbox"]')?.checked || content.startsWith("☑");
+        const marker = node.tagName === "OL" ? `${node.start + index}. ` :
+          node.classList.contains("task-list") ? `- [${checked ? "x" : " "}] ` : "- ";
+        const indentation = " ".repeat(node.tagName === "OL" ? marker.length : 2);
+        const nested = [...item.children].filter(child => child.matches("ol,ul")).map(child =>
+          block(child).split("\n").map(line => indentation + line).join("\n"));
+        return [marker + content.replace(/^[☐☑]\s*/, ""), ...nested].join("\n");
+      }).join("\n");
+    }
+    if (node.matches(".md-details")) {
+      return ["<details>", ...[...node.children].map(block).filter(Boolean), "</details>"].join("\n\n");
+    }
     const value = [...node.childNodes].map(inline).join("").trim();
     if (node.tagName === "HR") return "---";
-    if (/^H[1-4]$/.test(node.tagName)) {
+    if (/^H[1-6]$/.test(node.tagName)) {
       return value ? `${"#".repeat(Number(node.tagName[1]))} ${value}` : "";
     }
-    if (node.tagName === "BLOCKQUOTE") return value ? value.split("\n").map((line) => `> ${line}`).join("\n") : "";
-    if (node.tagName === "LI") {
-      const checked = node.querySelector('input[type="checkbox"]')?.checked || value.startsWith("☑");
-      const clean = value.replace(/^[☐☑]\s*/, "");
-      return node.parentElement?.classList.contains("task-list") ? `- [${checked ? "x" : " "}] ${clean}` : `- ${clean}`;
+    if (node.matches(".md-structured-quote, .md-callout[data-md-callout]")) {
+      const body = [...node.childNodes].filter(child => !child.matches?.(".md-callout-title")).map(block).filter(Boolean).join("\n\n");
+      return [node.dataset.mdCallout, body].filter(Boolean).join("\n").split("\n").map(line => line ? `> ${line}` : ">").join("\n");
     }
-    if (node.tagName === "OL") return [...node.children].map((item, index) =>
-      `${index + 1}. ${block(item).slice(2)}`).join("\n");
-    if (node.tagName === "UL") return [...node.children].map(block).join("\n");
+    if (node.tagName === "BLOCKQUOTE") return value ? value.split("\n").map((line) => `> ${line}`).join("\n") : "";
     if (node.tagName === 'DIV' && [...node.children].some(child=>child.matches('p,div,h1,h2,h3,h4,ul,ol,blockquote'))) {
       return [...node.childNodes].map(block).filter(Boolean).join('\n\n');
     }
@@ -858,6 +890,39 @@
     return recognized ? output.join("") : "";
   };
   const mermaidMarkup = source => `<div class="mermaid-block" contenteditable="false"><pre class="mermaid-source">\n${escapeHTML(source)}\n</pre><div class="mermaid-diagram" aria-label="Mermaid diagram"></div></div>`;
+  const renderMarkdownMath = () => {
+    if (!window.temml) return;
+    document.querySelectorAll(".md-math[data-md-tex]:not(:has(math))").forEach(node => {
+      const tex = node.dataset.mdTex;
+      if (tex.length > 12000) return;
+      try {
+        node.innerHTML = window.temml.renderToString(tex, {
+          displayMode:node.classList.contains("md-math-display"), trust:false,
+          strict:true, throwOnError:true, maxExpand:250, maxSize:[20,20],
+        });
+      } catch {
+        // Keep the original Markdown visible when a formula cannot render.
+      }
+    });
+  };
+  const needsSharedMarkdownRenderer = source => {
+    const text = source.replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm, "");
+    return /^(?: {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$|[ \t]+(?:[-+*]|\d+[.)]) |#{5,6} |>|!!! | {0,3}\[[^\]\n]+\]:|:[ \t]+|    \S|\$\$[ \t]*$)|\[[^\]\n]+\]\[|(?:~~|==|~|\^)[^\s\n]+|\$[^$\s][^$\n]*\$|<(?:https?:\/\/|\/?(?:details|summary|mark|kbd|div|br|sup|sub)\b)|<[^\s<>]+@[^\s<>]+>|!\[[^\]\n]*\]\(|\]\([^\n)]* [\x22']|:[a-z0-9_+-]+:|^\|.*\|[ \t]*:?-+:|^\|[ \t]*:-/im.test(text);
+  };
+  const insertRenderedPaste = (plain, markup) => {
+    const inserted = markup ? document.execCommand("insertHTML", false, markup) : document.execCommand("insertText", false, plain);
+    if (!inserted) return;
+    renderMarkdownMath();
+    enableTaskCheckboxes();
+    preparePastedBlocks();
+    document.querySelectorAll(".notion-table table").forEach(installTableControls);
+    if (document.querySelector(".mermaid-block:not(:has(.diagram-toolbar))")) {
+      renderMermaidBlocks();
+      installDiagramControls();
+      document.dispatchEvent(new Event("agentmd-diagrams-created"));
+    }
+    sync();
+  };
   const pasteRendered = (plain, html, extension = "") => {
     if (selectionElement()?.closest("pre, .gherkin-grid, .table-grid :is(td,th)")) {
       window.agentMDPastePlainText(plain);
@@ -879,22 +944,32 @@
       }
     } else if (extension === "mmd" || /^(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b|^(?:sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram)\b/i.test(plain.trimStart())) {
       markup = mermaidMarkup(plain);
-    } else if (!html || /^(?:#{1,4} +|```)/m.test(plain)) markup = pastedMarkdown(plain);
+    }
+    const renderer = window.webkit?.messageHandlers?.renderMarkdownPaste;
+    if (!markup && renderer && plain.length <= 1_000_000 &&
+        (!html || /^(?:#{1,6} |>|!!! | {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$)/m.test(plain)) &&
+        needsSharedMarkdownRenderer(plain)) {
+      const selection = getSelection();
+      if (selection.rangeCount) {
+        const range = selection.getRangeAt(0).cloneRange();
+        renderer.postMessage({source:plain,generation:Number(document.body.dataset.previewGeneration)}).then(rendered => {
+          if (!editable() || !range.startContainer.isConnected || !range.endContainer.isConnected) return;
+          selection.removeAllRanges();
+          selection.addRange(range);
+          insertRenderedPaste(plain, rendered);
+        }).catch(() => {
+          if (editable() && range.startContainer.isConnected) insertRenderedPaste(plain, "");
+        });
+        return;
+      }
+    }
+    if (!markup && (!html || /^(?:#{1,6} +|```)/m.test(plain))) markup = pastedMarkdown(plain);
     if (!markup && html) {
       const template = document.createElement("template");
       template.innerHTML = html;
       markup = [...template.content.childNodes].map(pasteMarkup).join("").trim();
     }
-    const inserted = markup ? document.execCommand("insertHTML", false, markup) : document.execCommand("insertText", false, plain);
-    if (!inserted) return;
-    preparePastedBlocks();
-    document.querySelectorAll(".notion-table table").forEach(installTableControls);
-    if (document.querySelector(".mermaid-block:not(:has(.diagram-toolbar))")) {
-      renderMermaidBlocks();
-      installDiagramControls();
-      document.dispatchEvent(new Event("agentmd-diagrams-created"));
-    }
-    sync();
+    insertRenderedPaste(plain, markup);
   };
   window.agentMDPasteDocument = (source, extension) => {
     if (!editable() || !document.body.matches(".live-editor") ||
@@ -1285,7 +1360,9 @@
     if (event.inputType === "insertParagraph") {
       event.preventDefault();
       range.deleteContents();
-      range.setEnd(content, content.childNodes.length);
+      const nested = content === item ? item.querySelector(":scope > :is(ul,ol)") : null;
+      if (nested) range.setEndBefore(nested);
+      else range.setEnd(content, content.childNodes.length);
       const next = listItem(task);
       const target = task ? next.querySelector(".task-text") : next;
       target.append(range.extractContents());
@@ -1369,6 +1446,21 @@
     if (slashMenu && !event.target.closest(".slash-command-menu")) dismissSlashMenu();
     const link=event.target.closest('a');
     if(link){
+      const target = link.getAttribute("href");
+      if (target?.startsWith("#")) {
+        event.preventDefault();
+        const id = target.slice(1);
+        let decoded = id;
+        try { decoded = decodeURIComponent(id); } catch {}
+        const destination = document.getElementById(decoded);
+        if (destination) {
+          for (let parent = destination.parentElement; parent; parent = parent.parentElement) {
+            if (parent.tagName === "DETAILS") parent.open = true;
+          }
+          destination.scrollIntoView();
+        }
+        return;
+      }
       const pageLink = document.body.classList.contains('modern-navigation') &&
         link.protocol === 'file:' && /\.(?:md|markdown|mmd|feature)$/i.test(link.pathname) &&
         !event.altKey;
@@ -1422,13 +1514,16 @@
     }
     sync();
   });
-  if (editable()) {
+  const enableTaskCheckboxes = () => {
+    if (!editable()) return;
     document.querySelectorAll('.task-list input[type=checkbox]').forEach(input=>{
       input.disabled = false;
       input.contentEditable = "false";
       input.setAttribute("aria-label", "Completed");
     });
-  }
+  };
+  enableTaskCheckboxes();
+  renderMarkdownMath();
   document.body.addEventListener("change", (event) => {
     if (editable() && event.target.matches('.task-list input[type="checkbox"]')) sync();
   });

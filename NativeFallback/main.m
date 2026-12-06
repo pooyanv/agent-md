@@ -158,7 +158,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 
 #import "RenderedArtifact.h"
 
-@interface AgentMarkDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, WKScriptMessageHandler, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
+@interface AgentMarkDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
 @property(nonatomic,strong) NSTask *naturalTask;
 @property(nonatomic,strong) NSPipe *naturalPipe;
 @property(nonatomic,strong) AVAudioPlayer *naturalPlayer;
@@ -302,6 +302,15 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,assign) NSInteger themeMode;
 @property(nonatomic,assign) NSInteger directionMode;
 @property(nonatomic,copy) NSString *renderMarkdown;
+@property(nonatomic,strong) NSMutableDictionary<NSString *,NSArray<NSString *> *> *markdownReferences;
+@property(nonatomic,strong) NSMutableDictionary<NSString *,NSArray<NSString *> *> *markdownFootnotes;
+@property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSDictionary *> *markdownDefinitionLines;
+@property(nonatomic,strong) NSMutableOrderedSet<NSString *> *markdownFootnoteOrder;
+@property(nonatomic,strong) NSMutableDictionary<NSString *,NSNumber *> *markdownFootnoteUses;
+@property(nonatomic,strong) NSMutableSet<NSString *> *markdownHeadingIDs;
+- (void)appendMarkdownBlocks:(NSArray<NSString *> *)lines output:(NSMutableString *)html depth:(NSUInteger)depth;
+- (NSString *)markdownFragment:(NSString *)source;
+
 @property(nonatomic,strong) NSURL *renderResources;
 @property(nonatomic,strong) NSPopUpButton *themePopup;
 @property(nonatomic,strong) NSPopUpButton *directionPopup;
@@ -665,6 +674,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"exportCanvas"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"copyCode"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewEdited"];
+    [previewConfiguration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"renderMarkdownPaste"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"openLinkedJSON"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"mermaidEdited"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewSelection"];
@@ -2601,19 +2611,12 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self refreshPagePath];
     [self loadPreviewHTML:[self previewHTMLForMode:self.mode]];
 }
-static NSRegularExpression *AgentPreviewBulletPattern(void) {
-    static NSRegularExpression *pattern;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        pattern = [NSRegularExpression regularExpressionWithPattern:@"^[-*+] (?:\\[([ xX])\\](?: |$))?(.*)$" options:0 error:nil];
-    });
-    return pattern;
-}
+#include "MarkdownExtras.inc"
 - (NSString *)previewHTMLForMode:(NSInteger)mode {
     NSString *source = self.renderMarkdown ?: self.editor.string;
     NSString *renderSource = [self isMermaidDocument] ? [NSString stringWithFormat:@"```mermaid\n%@\n```", source] : source;
     NSArray *lines = [[renderSource stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] componentsSeparatedByString:@"\n"];
-    NSMutableString *html = [NSMutableString stringWithFormat:@"<html><head><meta name='color-scheme' content='light dark'><style>@font-face{font-family:'Fraunces Local';src:url('Fraunces-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Inter Local';src:url('Inter-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Cascadia Mono Local';src:url('CascadiaCode-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Thin.ttf') format('truetype');font-weight:100}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraLight.ttf') format('truetype');font-weight:200}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Light.ttf') format('truetype');font-weight:300}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Medium.ttf') format('truetype');font-weight:500}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-SemiBold.ttf') format('truetype');font-weight:600}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Bold.ttf') format('truetype');font-weight:700}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBold.ttf') format('truetype');font-weight:800}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Black.ttf') format('truetype');font-weight:900}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBlack.ttf') format('truetype');font-weight:950}body{font-size:17px;line-height:1.65;max-width:850px;margin:auto;padding:44px}h1,h2,h3{line-height:1.2}pre{border:1px solid;border-radius:9px;padding:16px;overflow-x:auto;white-space:"];
+    NSMutableString *html = [NSMutableString stringWithFormat:@"<html><head><meta charset='utf-8'><meta name='color-scheme' content='light dark'><style>@font-face{font-family:'Fraunces Local';src:url('Fraunces-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Inter Local';src:url('Inter-Variable.ttf') format('truetype');font-weight:100 900}@font-face{font-family:'Cascadia Mono Local';src:url('CascadiaCode-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Thin.ttf') format('truetype');font-weight:100}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraLight.ttf') format('truetype');font-weight:200}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Light.ttf') format('truetype');font-weight:300}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Regular.ttf') format('truetype');font-weight:400}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Medium.ttf') format('truetype');font-weight:500}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-SemiBold.ttf') format('truetype');font-weight:600}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Bold.ttf') format('truetype');font-weight:700}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBold.ttf') format('truetype');font-weight:800}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-Black.ttf') format('truetype');font-weight:900}@font-face{font-family:'AzarMehr DS2';src:url('AzarMehr-DS2-ExtraBlack.ttf') format('truetype');font-weight:950}body{font-size:17px;line-height:1.65;max-width:850px;margin:auto;padding:44px}h1,h2,h3{line-height:1.2}pre{border:1px solid;border-radius:9px;padding:16px;overflow-x:auto;white-space:"];
     [html appendString:self.codeWrap ? @"pre-wrap" : @"pre"];
     NSString *previewClass = mode == 0 ? @"split-editor" : (mode == 2 ? @"live-editor" : @"preview-reader");
     if (self.codeWrap) previewClass = [previewClass stringByAppendingString:@" code-soft-wrap"];
@@ -2642,6 +2645,25 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
         [html appendString:@"</body><script src='preview-editor.js'></script></html>"];
         return html;
     }
+    [html appendString:[self markdownFragment:renderSource]];
+    [html appendString:@"</body><script src='canvas-navigation.js'></script><script src='vendor/mermaid.min.js'></script><script src='vendor/temml.min.js'></script><script src='preview-editor.js'></script></html>"];
+    return html;
+}
+- (NSString *)markdownFragment:(NSString *)source {
+    NSArray *lines = [[source stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] componentsSeparatedByString:@"\n"];
+    self.markdownReferences = [NSMutableDictionary dictionary];
+    self.markdownFootnotes = [NSMutableDictionary dictionary];
+    self.markdownDefinitionLines = [NSMutableDictionary dictionary];
+    self.markdownFootnoteOrder = [NSMutableOrderedSet orderedSet];
+    self.markdownFootnoteUses = [NSMutableDictionary dictionary];
+    self.markdownHeadingIDs = [NSMutableSet set];
+    [self indexMarkdownDefinitions:lines];
+    NSMutableString *html = [NSMutableString string];
+    [self appendMarkdownBlocks:lines output:html depth:0];
+    [self appendMarkdownFootnotes:html];
+    return html;
+}
+- (void)appendMarkdownBlocks:(NSArray<NSString *> *)lines output:(NSMutableString *)html depth:(NSUInteger)depth {
     BOOL code = NO; NSMutableString *codeText = [NSMutableString string]; NSString *codeLanguage = @"";
     for (NSUInteger lineIndex = 0; lineIndex < lines.count; lineIndex++) {
         NSString *line = lines[lineIndex];
@@ -2659,6 +2681,7 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
             continue;
         }
         if (code) { [codeText appendFormat:@"%@\n", line]; continue; }
+        if ([self appendMarkdownSpecialBlock:lines index:&lineIndex output:html depth:depth]) continue;
         NSString *columnWidths = nil;
         NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
         if ([line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
@@ -2686,11 +2709,12 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
             if (rowHeaders) [html appendString:verticalHeaders ? @" data-vertical-headers" : @" data-row-headers"];
             if (columnWidths) [html appendFormat:@" data-column-widths='%@'", columnWidths];
             [html appendString:@"><tr>"];
+            NSArray<NSString *> *alignment = [self tableCells:lines[lineIndex + 1]];
             NSUInteger firstColumn = 0;
             for (NSString *cell in [self tableCells:line]) {
-                NSString *format = !verticalHeaders ? @"<th scope='col'>%@</th>" :
-                    firstColumn++ == 0 ? @"<th scope='row'>%@</th>" : @"<td>%@</td>";
-                [html appendFormat:format, [self inlineHTML:cell]];
+                NSString *tag = !verticalHeaders || firstColumn == 0 ? @"th" : @"td";
+                NSString *scope = !verticalHeaders ? @" scope='col'" : firstColumn == 0 ? @" scope='row'" : @"";
+                [html appendFormat:@"<%@%@%@>%@</%@>", tag, scope, [self markdownTableAlignment:alignment column:firstColumn++], [self inlineHTML:cell], tag];
             }
             [html appendString:@"</tr>"];
             lineIndex += 2;
@@ -2698,8 +2722,10 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
                 [html appendString:@"<tr>"];
                 NSUInteger column = 0;
                 for (NSString *cell in [self tableCells:lines[lineIndex]]) {
-                    BOOL rowHeader = column++ == 0 && rowHeaders;
-                    [html appendFormat:rowHeader ? @"<th scope='row'>%@</th>" : @"<td>%@</td>", [self inlineHTML:cell]];
+                    BOOL rowHeader = column == 0 && rowHeaders;
+                    NSString *tag = rowHeader ? @"th" : @"td";
+                    [html appendFormat:@"<%@%@%@>%@</%@>", tag, rowHeader ? @" scope='row'" : @"",
+                        [self markdownTableAlignment:alignment column:column++], [self inlineHTML:cell], tag];
                 }
                 [html appendString:@"</tr>"];
                 lineIndex++;
@@ -2708,59 +2734,24 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
             if (lineIndex < lines.count) lineIndex--;
             continue;
         }
-        if ([line rangeOfString:@"^[0-9]+[.)] " options:NSRegularExpressionSearch].location == 0) {
-            [html appendString:@"<ol>"];
-            for (; lineIndex < lines.count; lineIndex++) {
-                NSString *item = lines[lineIndex];
-                NSRange marker = [item rangeOfString:@"^[0-9]+[.)] " options:NSRegularExpressionSearch];
-                if (marker.location != 0) break;
-                [html appendFormat:@"<li>%@</li>", [self inlineHTML:[item substringFromIndex:NSMaxRange(marker)]]];
-            }
-            [html appendString:@"</ol>"];
+        if (AgentMDIndent(line) < 4 && AgentMDListMarker(line)) {
+            [self appendMarkdownList:lines index:&lineIndex output:html depth:0];
             lineIndex--;
             continue;
         }
-        NSRegularExpression *bulletPattern = AgentPreviewBulletPattern();
-        NSTextCheckingResult *bullet = [bulletPattern firstMatchInString:line options:0 range:NSMakeRange(0, line.length)];
-        if (bullet && ![self isDividerLine:line]) {
-            BOOL task = [bullet rangeAtIndex:1].location != NSNotFound;
-            [html appendString:task ? @"<ul class='task-list'>" : @"<ul>"];
-            for (; lineIndex < lines.count; lineIndex++) {
-                NSString *item = lines[lineIndex];
-                bullet = [bulletPattern firstMatchInString:item options:0 range:NSMakeRange(0, item.length)];
-                if (!bullet || ([bullet rangeAtIndex:1].location != NSNotFound) != task || [self isDividerLine:item]) break;
-                NSString *contents = [self inlineHTML:[item substringWithRange:[bullet rangeAtIndex:2]]];
-                if (task) {
-                    BOOL checked = [[item substringWithRange:[bullet rangeAtIndex:1]] caseInsensitiveCompare:@"x"] == NSOrderedSame;
-                    [html appendFormat:@"<li><input type='checkbox' disabled%@><span class='task-text'>%@</span></li>", checked ? @" checked" : @"", contents.length ? contents : @"<br>"];
-                } else [html appendFormat:@"<li>%@</li>", contents.length ? contents : @"<br>"];
-            }
-            [html appendString:@"</ul>"];
-            lineIndex--;
-            continue;
-        }
-        if ([self isDividerLine:line]) [html appendString:@"<hr class='markdown-divider'>"];
-        else if ([line hasPrefix:@"#### "]) [html appendFormat:@"<h4>%@</h4>", [self inlineHTML:[line substringFromIndex:5]]];
-        else if ([line hasPrefix:@"### "]) [html appendFormat:@"<h3>%@</h3>", [self inlineHTML:[line substringFromIndex:4]]];
-        else if ([line hasPrefix:@"## "]) [html appendFormat:@"<h2>%@</h2>", [self inlineHTML:[line substringFromIndex:3]]];
-        else if ([line hasPrefix:@"# "]) [html appendFormat:@"<h1>%@</h1>", [self inlineHTML:[line substringFromIndex:2]]];
-        else if ([line hasPrefix:@"> "]) {
-            [html appendString:@"<blockquote>"];
-            [html appendString:[self inlineHTML:[line substringFromIndex:2]]];
-            while (lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"> "]) {
-                [html appendFormat:@"<br>%@", [self inlineHTML:[lines[++lineIndex] substringFromIndex:2]]];
-            }
-            [html appendString:@"</blockquote>"];
-        }
-        else if (line.length) [html appendFormat:@"<p>%@</p>", [self inlineHTML:line]];
+        NSUInteger level = 0;
+        while (level < line.length && level < 6 && [line characterAtIndex:level] == '#') level++;
+        if (level && level < line.length && [line characterAtIndex:level] == ' ') {
+            NSString *title = [line substringFromIndex:level + 1];
+            [html appendFormat:@"<h%lu id=\"%@\">%@</h%lu>", (unsigned long)level, [self markdownHeadingID:title],
+                [self inlineHTML:title], (unsigned long)level];
+        } else if (line.length) [html appendFormat:@"<p>%@</p>", [self inlineHTML:line]];
     }
     if (code) {
         NSString *contents = [self escape:codeText];
         if ([codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
         else [html appendFormat:@"<div class='code-wrap'><button contenteditable='false' class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-%@'>\n%@</pre></div>", codeLanguage, contents];
     }
-    [html appendString:@"</body><script src='canvas-navigation.js'></script><script src='vendor/mermaid.min.js'></script><script src='preview-editor.js'></script></html>"];
-    return html;
 }
 - (void)showError:(NSString *)message { NSAlert *alert = [[NSAlert alloc] init]; alert.messageText = @"Agent MD"; alert.informativeText = message; [alert runModal]; }
 - (void)showSaveError:(NSString *)message {
@@ -2797,12 +2788,12 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
 }
 - (NSString *)inlineHTML:(NSString *)raw {
     NSMutableString *html = [NSMutableString string];
-    NSRegularExpression *link = [NSRegularExpression regularExpressionWithPattern:@"\\[([^]]+)\\]\\(([^ )]+)\\)" options:0 error:nil];
     NSUInteger index = 0;
     while (index < raw.length) {
         unichar character = [raw characterAtIndex:index];
-        if (character == '\\' && index + 1 < raw.length && [@"\\`*_{}[]()#+-.!" rangeOfString:[raw substringWithRange:NSMakeRange(index + 1, 1)]].location != NSNotFound) {
-            [html appendString:[self escape:[raw substringWithRange:NSMakeRange(index + 1, 1)]]];
+        if (character == '\\' && index + 1 < raw.length && [@"\\`*_{}[]()#+-.!<>|~^=$:" rangeOfString:[raw substringWithRange:NSMakeRange(index + 1, 1)]].location != NSNotFound) {
+            [html appendFormat:@"<span %@>%@</span>", [self markdownSourceAttribute:[raw substringWithRange:NSMakeRange(index, 2)]],
+                [self escape:[raw substringWithRange:NSMakeRange(index + 1, 1)]]];
             index += 2;
             continue;
         }
@@ -2817,44 +2808,8 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
                 continue;
             }
         }
-        if (character == '!' && index+1<raw.length && [raw characterAtIndex:index+1]=='[') {
-            NSTextCheckingResult *match=[link firstMatchInString:raw options:NSMatchingAnchored range:NSMakeRange(index+1,raw.length-index-1)];
-            if(match){
-                NSString *alt=[self escape:[raw substringWithRange:[match rangeAtIndex:1]]];
-                NSString *url=[self escape:[self resolvedMarkdownDestination:[raw substringWithRange:[match rangeAtIndex:2]] image:YES]];
-                [html appendFormat:@"<img src=\"%@\" alt=\"%@\" data-markdown-src=\"%@\">",url,alt,[self escape:[raw substringWithRange:[match rangeAtIndex:2]]]];
-                index=NSMaxRange(match.range); continue;
-            }
-        }
-        if (character == '[') {
-            NSTextCheckingResult *match = [link firstMatchInString:raw options:NSMatchingAnchored range:NSMakeRange(index, raw.length - index)];
-            if (match) {
-                NSString *label = [self inlineHTML:[raw substringWithRange:[match rangeAtIndex:1]]];
-                NSString *source = [raw substringWithRange:[match rangeAtIndex:2]];
-                NSString *destination = [self resolvedMarkdownDestination:source image:NO];
-                NSString *href = [[self escape:destination] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
-                NSString *markdownHref = [[self escape:source] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
-                NSURL *page = [NSURL URLWithString:destination];
-                NSString *iconAttribute = @"";
-                if (page.isFileURL && [@[@"md",@"markdown",@"mmd",@"feature"] containsObject:page.pathExtension.lowercaseString] &&
-                    ([self isURLInVault:page] || (self.fileURL && [self resourceURL:page isInside:self.fileURL.URLByDeletingLastPathComponent]))) {
-                    NSString *icon = [self pageIconForURL:page] ?: @"📄";
-                    NSDictionary *ph = [self phosphorInfo:icon];
-                    if (ph) {
-                        NSArray *codes = ph[@"codes"];
-                        NSString *first = [self characterForIconCode:codes.firstObject];
-                        NSString *second = codes.count > 1 ? [self characterForIconCode:codes[1]] : @"";
-                        iconAttribute = [NSString stringWithFormat:@" data-page-icon=\"%@\" data-phosphor=\"%@\" data-icon-second=\"%@\" style=\"--ph-color:#%@\"",first,ph[@"style"],second,ph[@"color"]];
-                    } else {
-                        NSString *safeIcon = [[self escape:icon] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
-                        iconAttribute = [NSString stringWithFormat:@" data-page-icon=\"%@\"", safeIcon];
-                    }
-                }
-                [html appendFormat:@"<a href=\"%@\" data-markdown-href=\"%@\"%@>%@</a>", href, markdownHref, iconAttribute, label];
-                index = NSMaxRange(match.range);
-                continue;
-            }
-        }
+        NSString *token = [self markdownInlineToken:raw at:&index];
+        if (token) { [html appendString:token]; continue; }
         if (character == '*' || character == '_') {
             NSUInteger count = 1;
             while (index + count < raw.length && count < 3 && [raw characterAtIndex:index + count] == character) count++;
@@ -2914,6 +2869,18 @@ static NSRegularExpression *AgentPreviewBulletPattern(void) {
     [self updateStatus:@"Unsaved changes"];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autosave) object:nil];
     if (self.fileURL) [self performSelector:@selector(autosave) withObject:nil afterDelay:0.9];
+}
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
+                    replyHandler:(void (^)(id, NSString *))reply {
+    NSDictionary *request = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
+    NSString *source = [request[@"source"] isKindOfClass:NSString.class] ? request[@"source"] : nil;
+    NSNumber *generation = [request[@"generation"] isKindOfClass:NSNumber.class] ? request[@"generation"] : nil;
+    if (!message.frameInfo.isMainFrame || message.webView != self.preview || self.mode != 2 ||
+        !generation || generation.unsignedIntegerValue != self.previewGeneration || !source.length || source.length > 1000000) {
+        reply(nil, @"The editor changed before Markdown could be inserted.");
+        return;
+    }
+    reply([self markdownFragment:source], nil);
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
     if ([message.name isEqualToString:@"projectBoard"]) { [self handleProjectBoardMessage:message]; return; }
@@ -3019,6 +2986,13 @@ NSString *AgentMDRenderRapidMarkdown(NSString *source, NSURL *file, NSURL *resou
     renderer.modernNavigation = YES;
     return [renderer previewDocument:[renderer previewHTMLForMode:2] mode:2 generation:generation];
 }
+NSString *AgentMDRenderMarkdownFragment(NSString *source, NSURL *file, NSURL *resources) {
+    AgentMarkDelegate *renderer = [AgentMarkDelegate new];
+    renderer.fileURL = file;
+    renderer.renderResources = resources;
+    return [renderer markdownFragment:source];
+}
+
 #else
 int main(int argc, const char *argv[]) {
     @autoreleasepool { NSApplication *app = NSApplication.sharedApplication; AgentMarkDelegate *delegate = [AgentMarkDelegate new]; app.delegate = delegate; app.activationPolicy = NSApplicationActivationPolicyRegular; [app run]; }
