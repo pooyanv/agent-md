@@ -221,6 +221,26 @@ final class Desk: ObservableObject {
         UserDefaults.standard.set(values, forKey:group + (vault?.path ?? ""))
         objectWillChange.send()
     }
+    var pinnedPaths: [String] {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.stringArray(forKey:"pinnedFiles") { return saved }
+        var migrated: [String] = []
+        for key in defaults.dictionaryRepresentation().keys.sorted() where key.hasPrefix("pins/") {
+            for path in defaults.stringArray(forKey:key) ?? [] where !migrated.contains(path) {
+                migrated.append(path)
+            }
+        }
+        defaults.set(migrated,forKey:"pinnedFiles")
+        return migrated
+    }
+    private func savePins(_ paths: [String]) {
+        UserDefaults.standard.set(paths,forKey:"pinnedFiles")
+        objectWillChange.send()
+    }
+    func togglePin(_ file: URL) {
+        let pins = pinnedPaths
+        savePins(pins.contains(file.path) ? pins.filter { $0 != file.path } : pins + [file.path])
+    }
     func reorder(_ file: URL, onto target: URL) {
         guard let old = files.firstIndex(of:file), let index = files.firstIndex(of:target), old != index else { return }
         files.remove(at:old)
@@ -328,7 +348,11 @@ final class Desk: ObservableObject {
         guard save() else { return false }
         do {
             try fm.moveItem(at:url,to:destination)
-            for group in ["order","pins","recent"] {
+            let pins = pinnedPaths
+            if pins.contains(url.path) {
+                savePins(pins.filter { $0 != destination.path }.map { $0 == url.path ? destination.path : $0 })
+            }
+            for group in ["order","recent"] {
                 let saved = paths(group)
                 guard saved.contains(url.path) else { continue }
                 store(saved.filter { $0 != destination.path }.map { $0 == url.path ? destination.path : $0 }, group)

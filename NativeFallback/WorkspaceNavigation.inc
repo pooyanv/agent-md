@@ -681,7 +681,7 @@
     NSMenu *menu = [NSMenu new];
     for (NSString *path in paths) {
         NSURL *url = [NSURL fileURLWithPath:path];
-        if (![self isURLInVault:url] || ![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
+        if (![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
         NSString *title = [self pageTitleForURL:url directory:NO];
         NSMenuItem *entry = [menu addItemWithTitle:title action:@selector(openPageShortcut:) keyEquivalent:@""];
         entry.target = self;
@@ -693,12 +693,13 @@
         [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Recently opened"] atIndex:0];
         for (NSString *path in [[NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] reverseObjectEnumerator]) {
             NSURL *url = [NSURL fileURLWithPath:path];
-            if (![self isURLInVault:url] || ![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
+            if (![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
             NSMenuItem *pin = [menu insertItemWithTitle:[self pageTitleForURL:url directory:NO] action:@selector(openPageShortcut:) keyEquivalent:@"" atIndex:0];
             pin.target = self; pin.representedObject = url;
+            pin.toolTip = path;
         }
         [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Pinned"] atIndex:0];
-        if ([self isURLInVault:self.fileURL]) {
+        if (self.fileURL.isFileURL) {
             BOOL pinned = [[NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] containsObject:self.fileURL.path.stringByResolvingSymlinksInPath];
             NSMenuItem *toggle = [menu addItemWithTitle:pinned ? @"Unpin current file" : @"Pin current file" action:@selector(togglePageFavorite:) keyEquivalent:@""];
             toggle.target = self; toggle.representedObject = self.fileURL;
@@ -740,7 +741,7 @@
 
 - (void)togglePageFavorite:(id)sender {
     NSURL *url = [sender isKindOfClass:NSMenuItem.class] && [[sender representedObject] isKindOfClass:NSURL.class] ? [sender representedObject] : [self contextVaultFile].url;
-    if (![self isURLInVault:url]) return;
+    if (!url.isFileURL) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableArray *paths = [[defaults stringArrayForKey:@"AgentMD.favoritePages"] mutableCopy] ?: [NSMutableArray array];
     NSString *path = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;

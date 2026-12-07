@@ -91,17 +91,20 @@ struct Shelf: View {
                         HStack {
                             Menu(desk.vault?.lastPathComponent ?? "Vault") {
                                 Menu("Quick Access") {
-                                    ForEach(["pins","recent"],id:\.self) { group in
-                                        Section(group == "pins" ? "Pinned" : "Recently opened") {
-                                            ForEach(desk.paths(group).filter { path in desk.files.contains { $0.path == path } },id:\.self) { path in
-                                                Button(URL(fileURLWithPath:path).lastPathComponent) { desk.open(URL(fileURLWithPath:path)) }
-                                            }
+                                    Section("Pinned") {
+                                        ForEach(desk.pinnedPaths.filter { FileManager.default.fileExists(atPath:$0) },id:\.self) { path in
+                                            Button(URL(fileURLWithPath:path).lastPathComponent) { desk.open(URL(fileURLWithPath:path)) }
+                                        }
+                                    }
+                                    Section("Recently opened") {
+                                        ForEach(desk.paths("recent").filter { path in desk.files.contains { $0.path == path } },id:\.self) { path in
+                                            Button(URL(fileURLWithPath:path).lastPathComponent) { desk.open(URL(fileURLWithPath:path)) }
                                         }
                                     }
                                     if let page = desk.page {
-                                        let pins = desk.paths("pins")
+                                        let pins = desk.pinnedPaths
                                         Button(pins.contains(page.path) ? "Unpin current file" : "Pin current file") {
-                                            desk.store(pins.contains(page.path) ? pins.filter { $0 != page.path } : pins + [page.path], "pins")
+                                            desk.togglePin(page)
                                         }
                                     }
                                 }
