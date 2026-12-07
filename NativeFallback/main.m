@@ -154,7 +154,7 @@ static NSString *const AgentRestoreTabs = @"AgentMD.restoreTabs";
 static NSString *const AgentLastTabs = @"AgentMD.lastTabs";
 static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 
-enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, AgentThemeClassic = 12, AgentThemeChief = 13, AgentThemeChiefDark, AgentThemeOldFashioned, AgentThemeEasyRead, AgentThemeEasyReadDark, AgentThemeGlassy, AgentThemeNotionDark };
+enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, AgentThemeClassic = 12, AgentThemeChief = 13, AgentThemeChiefDark, AgentThemeOldFashioned, AgentThemeEasyRead, AgentThemeEasyReadDark, AgentThemeGlassy, AgentThemeHoushDark, AgentThemeNotionDark };
 
 #import "RenderedArtifact.h"
 
@@ -951,6 +951,27 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     else [self.vaultOutline deselectAll:nil];
     self.selectingVaultItem = wasSelecting;
     return row >= 0;
+}
+
+- (NSURL *)vaultForDocumentURL:(NSURL *)url {
+    if (!url.isFileURL) return nil;
+    NSString *path = url.URLByResolvingSymlinksInPath.URLByStandardizingPath.path;
+    NSString *best = nil;
+    for (NSString *savedPath in self.vaultPaths) {
+        NSString *root = savedPath.stringByStandardizingPath.stringByResolvingSymlinksInPath;
+        NSString *prefix = [root hasSuffix:@"/"] ? root : [root stringByAppendingString:@"/"];
+        if ([path hasPrefix:prefix] && root.length > best.length) {
+            BOOL directory = NO;
+            if ([NSFileManager.defaultManager fileExistsAtPath:root isDirectory:&directory] && directory) best = root;
+        }
+    }
+    return best ? [NSURL fileURLWithPath:best isDirectory:YES] : url.URLByDeletingLastPathComponent;
+}
+
+- (void)followDocumentVault {
+    if (!self.fileURL.isFileURL || [self isURLInVault:self.fileURL]) return;
+    NSURL *vault = [self vaultForDocumentURL:self.fileURL];
+    if (vault) [self openVaultAtURL:vault];
 }
 
 - (void)revealOpenVaultFile {
@@ -1897,7 +1918,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     BOOL evening = self.themeMode == 2;
     BOOL un8 = (self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark);
     BOOL un8Dark = self.themeMode == AgentThemeUn8Dark;
-    self.darkMode = self.themeMode == 1 || self.themeMode == 3 || self.themeMode == 4 || un8Dark || self.themeMode == AgentThemeChiefDark || self.themeMode == AgentThemeEasyReadDark || self.themeMode == AgentThemeNotionDark;
+    self.darkMode = self.themeMode == 1 || self.themeMode == 3 || self.themeMode == 4 || un8Dark || self.themeMode == AgentThemeChiefDark || self.themeMode == AgentThemeEasyReadDark || self.themeMode == AgentThemeHoushDark || self.themeMode == AgentThemeNotionDark;
     self.window.appearance = [NSAppearance appearanceNamed:(!self.darkMode && !evening) ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
     NSColor *canvas = [self colorWithHex:self.themeMode == 0 ? 0xDFDFDA : (evening ? 0x11120F : 0x18171F)];
     NSColor *surface = [self colorWithHex:self.themeMode == 0 ? 0xF9F8F3 : (evening ? 0x181A15 : 0x23212A)];
@@ -1961,7 +1982,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         accent = [self colorWithHex:0x34568C];
     }
     if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeNotionDark) {
-        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xc8dbe2, 0xe7f1f5, 0x142238, 0x17223f}, {0x252629, 0x191a1c, 0xe8e5df, 0x8eaaff}};
+        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xc8dbe2, 0xe7f1f5, 0x142238, 0x17223f}, {0x252629, 0x191a1c, 0xe8e5df, 0x8eaaff}, {0x202020, 0x191919, 0xe7e5e1, 0x78b5f2}};
         const unsigned int *colors = palette[self.themeMode - AgentThemeChiefDark];
         canvas = [self colorWithHex:colors[0]]; surface = [self colorWithHex:colors[1]];
         body = title = [self colorWithHex:colors[2]]; accent = [self colorWithHex:colors[3]];
@@ -1972,6 +1993,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     }
     NSColor *sidebarColor = self.themeMode == 5 ? [self colorWithHex:0xF5F5F0] : surface;
     if (self.themeMode == 7 || un8 || self.themeMode == AgentThemeClassic || self.themeMode == AgentThemeGarden || self.themeMode == AgentThemeChief) sidebarColor = canvas;
+    if (self.themeMode == AgentThemeNotionDark) sidebarColor = canvas;
     if (self.themeMode == 8) sidebarColor = [self colorWithHex:0xEEEDE7];
     self.vaultSidebar.layer.backgroundColor = sidebarColor.CGColor;
     self.vaultOutline.backgroundColor = sidebarColor;
@@ -2027,9 +2049,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
 }
 
 - (void)populateEditorThemes:(NSPopUpButton *)picker {
-    NSArray *titles = @[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief", @"Chief Dark", @"Old-fashioned", @"Easy to Read", @"Easy to Read Dark", @"Glassy Pioneer", @"Notion Dark"];
+    NSArray *titles = @[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief", @"Chief Dark", @"Old-fashioned", @"Easy to Read", @"Easy to Read Dark", @"Glassy Pioneer", @"Housh Dark", @"Notion Dark"];
     NSArray *groups = @[@[@"Light", @[@0,@5,@6,@7,@8,@9,@11,@12,@13,@15,@16,@18]],
-                        @[@"Dark", @[@1,@2,@3,@4,@10,@14,@17,@19]]];
+                        @[@"Dark", @[@1,@2,@3,@4,@10,@14,@17,@19,@20]]];
     for (NSArray *group in groups) {
         NSMenuItem *heading = [NSMenuItem sectionHeaderWithTitle:group[0]];
         heading.tag = -1;
@@ -2348,6 +2370,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     }
     BOOL sameDocument = [self.fileURL.standardizedURL isEqual:url.standardizedURL];
     if (sameDocument && ![self.editor.string isEqualToString:self.lastSavedText]) {
+        [self followDocumentVault];
         [self revealOpenVaultFile];
         return YES;
     }
@@ -2355,6 +2378,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     NSString *contents = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error];
     if (!contents) { [self showError:error.localizedDescription ?: @"Could not open the document."]; return NO; }
     if (sameDocument && [contents isEqualToString:self.lastSavedText]) {
+        [self followDocumentVault];
         [self revealOpenVaultFile];
         return YES;
     }
@@ -2364,7 +2388,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     self.lastSavedText = contents;
     self.untitledTab = NO;
     [self clearDraftLocation];
-    self.fileURL = url; [self rememberRecentPage:url]; self.editor.string = contents; self.window.title = url.lastPathComponent;
+    self.fileURL = url;
+    self.editor.string = contents;
+    self.window.title = url.lastPathComponent;
+    [self followDocumentVault];
+    [self rememberRecentPage:url];
     if ([self isJSONDocument] && self.mode == 2) {
         self.mode = 0;
         [self applyWorkspaceMode];
@@ -2555,7 +2583,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     self.fileURL = url; self.lastSavedText = self.editor.string; self.window.title = url.lastPathComponent; [self updateStatus:@"Saved"];
     if (!sameFile) [self trackDocumentTab:url replacing:nil];
     if (wasFeature != [self isFeatureDocument]) [self updatePreview];
-    if (!sameFile) [self revealOpenVaultFile];
+    if (!sameFile) {
+        [self followDocumentVault];
+        [self rememberRecentPage:url];
+        [self revealOpenVaultFile];
+    }
     return YES;
 }
 
@@ -2857,7 +2889,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     if (self.themeMode == AgentThemeUn8Dark) themeClass = @" un8 un8-dark";
     if (self.themeMode == AgentThemeGarden) themeClass = @" garden";
     if (self.themeMode == AgentThemeClassic) themeClass = @" classic-theme";
-    if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeNotionDark) themeClass = [@" " stringByAppendingString:@[@"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"notion-dark"][self.themeMode-AgentThemeChiefDark]];
+    if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeNotionDark) themeClass = [@" " stringByAppendingString:@[@"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"housh-dark", @"notion-dark"][self.themeMode-AgentThemeChiefDark]];
     if (self.themeMode == AgentThemeChief) themeClass = @" chief";
     NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] && ![self isJSONDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
     NSString *affordanceCSS = @"body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;color:#00A693;background:#E6ECD8;font-weight:400;padding:3px 7px;border-radius:7px}.table-add-glyph{position:relative}.table-add-glyph::after{opacity:0;position:absolute;z-index:5;display:grid;place-items:center;pointer-events:none;font:400 15px/1 'Cascadia Mono Local','Cascadia Code',monospace;white-space:nowrap;border-radius:17px;transition:opacity 120ms ease}.add-column:hover .table-add-glyph::after{content:'Add a column';left:34px;top:-1px;height:30px;padding:0 15px}.add-row:hover .table-add-glyph::after{content:'Add a row';left:50%;top:34px;height:30px;padding:0 15px;transform:translateX(-50%)}body:not(.dark):not(.evening) .table-add-glyph::after{color:#00A693;background:#E6ECD8}.dark{background:#23212A!important;color:#D8D5E0!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#C5A6FF!important}.dark a{color:#B9A1FF!important}.dark code{background:#35313F!important;color:#F5F2FF!important}.dark blockquote{background:#2D2938!important;border-color:#8E47FF!important;color:#D8D5E0!important}.dark pre{background:#1F1D26!important;border-color:#464052!important;color:#D8D5E0!important}.dark th{background:#2D2938!important;color:#C5A6FF!important}.dark td,.dark th{border-color:#464052!important}.dark .table-add-glyph{background:#23212A;border-color:#464052;color:#B9A1FF}.dark .table-add-glyph::after{color:#B9A1FF;background:#2D2938}.evening{background:#191919!important;color:#EEEAE5!important}.evening h1,.evening h2,.evening h3,.evening h4{color:#DB7A56!important}.evening h1{font-size:48px;letter-spacing:-0.02em}.evening a{color:#DB7A56!important}.evening code{background:#292522!important;color:#F2EFEA!important}.evening blockquote{background:#211F1D!important;border-color:#DB7A56!important;color:#EEEAE5!important}.evening pre{background:#1C1B1A!important;border-color:#3A3531!important;color:#EEEAE5!important}.evening th{background:#24211F!important;color:#DB7A56!important}.evening td,.evening th{border-color:#3A3531!important}.evening .table-add-glyph{background:#191919;border-color:#3A3531;color:#DB7A56}.evening .table-add-glyph::after{color:#DB7A56;background:#24211F}[dir='rtl']{direction:rtl;text-align:right;font-family:'AzarMehr DS2','Tahoma',sans-serif}[dir='rtl'] code,[dir='rtl'] pre,[dir='rtl'] table,[dir='rtl'] .notion-table{direction:ltr;text-align:left}[dir='rtl'] .notion-table{font-family:'Inter Local',Inter,sans-serif}";

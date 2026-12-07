@@ -723,9 +723,13 @@ int main(void) {
         NSMenuItem *unpin = [[app pageShortcutsMenuForFavorites:NO] itemWithTitle:@"Unpin current file"];
         check(unpin != nil, @"The current file can be pinned");
         [app togglePageFavorite:unpin];
-        NSURL *outside = [fixture URLByAppendingPathComponent:@"Cross-vault pin.md"];
+        NSURL *otherVault = [fixture URLByAppendingPathComponent:@"Other Vault" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:otherVault withIntermediateDirectories:YES attributes:nil error:nil];
+        [app openVaultAtURL:otherVault];
+        [app openVaultAtURL:vault];
+        NSURL *outside = [otherVault URLByAppendingPathComponent:@"Cross-vault pin.md"];
         [@"External document" writeToURL:outside atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        check([app openURL:outside] && ![app isURLInVault:outside], @"Open a document outside the active vault");
+        check([app openURL:outside] && [app.vaultURL.lastPathComponent isEqual:@"Other Vault"], @"Opening an external file follows its most specific saved vault");
         pin = [[app pageShortcutsMenuForFavorites:NO] itemWithTitle:@"Pin current file"];
         check(pin != nil, @"The open file outside the active vault can be pinned");
         [app togglePageFavorite:pin];
@@ -734,9 +738,21 @@ int main(void) {
         NSMenuItem *externalPin = [quick itemWithTitle:@"Cross-vault pin"];
         check([externalPin.representedObject isEqual:outside], @"The pin remains visible after changing vaults");
         [app openURL:project];
+        NSMenuItem *vaultShortcut = [[[app pageShortcutsMenuForFavorites:NO] itemWithTitle:@"Open File’s Vault"].submenu itemWithTitle:@"Cross-vault pin"];
+        check(vaultShortcut != nil, @"Quick Access offers a vault shortcut for a pinned document");
+        [app openShortcutVault:vaultShortcut];
+        check([app.vaultURL.lastPathComponent isEqual:@"Other Vault"] && [app.fileURL isEqual:project], @"The vault shortcut keeps the current document open");
+        [app openVaultAtURL:backup];
         [app openPageShortcut:externalPin];
         pump(.4);
-        check([app.fileURL isEqual:outside] && [app.vaultURL.lastPathComponent isEqual:@"Notion Backup"], @"Opening a pin preserves the selected vault");
+        check([app.fileURL isEqual:outside] && [app.vaultURL.lastPathComponent isEqual:@"Other Vault"], @"Opening a pin follows its vault");
+        NSButton *tab = [NSButton new];
+        tab.tag = [app tabIndexForURL:tabA];
+        [app selectDocumentTab:tab];
+        pump(.4);
+        check([app.fileURL isEqual:tabA] && [app.vaultURL.lastPathComponent isEqual:@"Planning"] && app.vaultOutline.selectedRow >= 0,
+              @"Switching to an open tab follows its vault and selects the file in the sidebar");
+        [app openURL:outside];
         unpin = [[app pageShortcutsMenuForFavorites:NO] itemWithTitle:@"Unpin current file"];
         check(unpin != nil, @"An external pin can be removed");
         [app togglePageFavorite:unpin];

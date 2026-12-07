@@ -130,15 +130,15 @@
     ]];
 
     NSArray *themeKeys = @[@"system", @"housh", @"notion", @"khesht", @"dreams", @"midnight",
-                          @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief", @"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"notion-dark"];
+                          @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief", @"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"housh-dark", @"notion-dark"];
     self.settingsJSONTheme = [self settingsPopup:@[@"System", @"Housh UI", @"Notion", @"Khesht", @"Deep Dreams", @"Midnight Slate",
-        @"macOS Dark", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief", @"Chief Dark", @"Old-fashioned", @"Easy to Read", @"Easy to Read Dark", @"Glassy Pioneer", @"Notion Dark"] action:@selector(changeJSONTablePreferences:)];
+        @"macOS Dark", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief", @"Chief Dark", @"Old-fashioned", @"Easy to Read", @"Easy to Read Dark", @"Glassy Pioneer", @"Housh Dark", @"Notion Dark"] action:@selector(changeJSONTablePreferences:)];
     for (NSUInteger index = 0; index < themeKeys.count; index++) self.settingsJSONTheme.itemArray[index].representedObject = themeKeys[index];
     NSArray *items = self.settingsJSONTheme.itemArray;
     [self.settingsJSONTheme removeAllItems];
     [self.settingsJSONTheme.menu addItem:[items[0] copy]];
     for (NSArray *group in @[@[@"Light", @[@1,@2,@7,@8,@9,@10,@12,@13,@14,@16,@17,@19]],
-                            @[@"Dark", @[@3,@4,@5,@6,@11,@15,@18,@20]]]) {
+                            @[@"Dark", @[@3,@4,@5,@6,@11,@15,@18,@20,@21]]]) {
         [self.settingsJSONTheme.menu addItem:[NSMenuItem sectionHeaderWithTitle:group[0]]];
         for (NSNumber *item in group[1]) [self.settingsJSONTheme.menu addItem:[items[item.unsignedIntegerValue] copy]];
     }
@@ -322,7 +322,7 @@
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *theme = settings[@"theme"];
     NSSet *themes = [NSSet setWithArray:@[@"system", @"housh", @"notion", @"khesht", @"dreams", @"midnight",
-                                       @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief", @"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"notion-dark"]];
+                                       @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief", @"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"housh-dark", @"notion-dark"]];
     if ([themes containsObject:theme ?: NSNull.null]) [defaults setObject:theme forKey:@"AgentMD.jsonTheme"];
     if ([settings[@"wrap"] isKindOfClass:NSNumber.class]) [defaults setBool:![settings[@"wrap"] boolValue] forKey:@"AgentMD.jsonNoWrap"];
     if ([settings[@"source"] isKindOfClass:NSNumber.class]) [defaults setBool:![settings[@"source"] boolValue] forKey:@"AgentMD.jsonHideSource"];

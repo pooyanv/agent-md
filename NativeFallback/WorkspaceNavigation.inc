@@ -476,7 +476,12 @@
             if (directory.boolValue && !link.boolValue) { [candidates addObject:url]; if (walk.level < 3) [walk skipDescendants]; }
         }
     }
-    if (candidates.count == 1) self.navigationRoot = candidates.firstObject;
+    if (candidates.count == 1) {
+        NSURL *candidate = candidates.firstObject;
+        NSString *prefix = [candidate.path.stringByResolvingSymlinksInPath stringByAppendingString:@"/"];
+        if (![self isURLInVault:self.fileURL] || [self.fileURL.path.stringByResolvingSymlinksInPath hasPrefix:prefix])
+            self.navigationRoot = candidate;
+    }
     NSMutableSet *folders = [NSMutableSet set];
     BOOL foundPage = NO;
     NSString *root = self.navigationRoot.path.stringByResolvingSymlinksInPath;
@@ -702,6 +707,21 @@
             pin.toolTip = path;
         }
         [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Pinned"] atIndex:0];
+        NSMenu *locations = [[NSMenu alloc] initWithTitle:@"Open File’s Vault"];
+        NSMutableSet<NSString *> *seenFiles = [NSMutableSet set];
+        for (NSMenuItem *entry in menu.itemArray) {
+            NSURL *file = entry.representedObject;
+            if (entry.action != @selector(openPageShortcut:) || [seenFiles containsObject:file.path]) continue;
+            [seenFiles addObject:file.path];
+            NSMenuItem *location = [locations addItemWithTitle:entry.title action:@selector(openShortcutVault:) keyEquivalent:@""];
+            location.target = self;
+            location.representedObject = file;
+            location.toolTip = [self vaultForDocumentURL:file].path;
+        }
+        if (locations.numberOfItems) {
+            NSMenuItem *showVault = [menu addItemWithTitle:@"Open File’s Vault" action:nil keyEquivalent:@""];
+            showVault.submenu = locations;
+        }
         if (self.fileURL.isFileURL) {
             BOOL pinned = [[NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] containsObject:self.fileURL.path.stringByResolvingSymlinksInPath];
             NSMenuItem *toggle = [menu addItemWithTitle:pinned ? @"Unpin current file" : @"Pin current file" action:@selector(togglePageFavorite:) keyEquivalent:@""];
@@ -738,8 +758,17 @@
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,NSHeight(button.bounds)) inView:button];
 }
 
+- (void)openShortcutVault:(NSMenuItem *)item {
+    NSURL *vault = [self vaultForDocumentURL:item.representedObject];
+    if (vault) [self openVaultAtURL:vault];
+}
+
 - (void)openPageShortcut:(NSMenuItem *)item {
-    [self navigateToPageURL:item.representedObject];
+    NSURL *url = item.representedObject;
+    if ([self isActiveFile:url]) {
+        [self followDocumentVault];
+        [self revealOpenVaultFile];
+    } else [self navigateToPageURL:url];
 }
 
 - (void)togglePageFavorite:(id)sender {
