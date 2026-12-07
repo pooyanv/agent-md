@@ -572,6 +572,18 @@
     }));
     node.dataset.columnWidths = widths.join(",");
   };
+  let activeTable;
+  document.addEventListener("pointerdown", event => {
+    if (activeTable && !activeTable.tools.contains(event.target) &&
+        !activeTable.wrapper.contains(event.target.closest(".table-select-row,.table-select-column")))
+      activeTable.dismiss();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && activeTable) {
+      activeTable.dismiss();
+      event.preventDefault();
+    }
+  });
   const installTableControls = node => {
     const widths = tableWidths(node);
     if (widths.length && !node.querySelector("colgroup")) applyTableWidths(node, widths);
@@ -596,63 +608,138 @@
       tools.hidden = true;
       tools.append(label, remove);
       wrapper.append(tools);
+      const outline = document.createElement("span");
+      const guide = document.createElement("span");
+      for (const [element, name] of [[outline, "table-range"], [guide, "table-drop-guide"]]) {
+        element.className = name;
+        element.hidden = true;
+        element.contentEditable = "false";
+        element.setAttribute("aria-hidden", "true");
+        tools.before(element);
+      }
       let selection;
-      const clear = () => {
-        node.querySelectorAll(".table-selected").forEach(cell => cell.classList.remove("table-selected"));
+      const place = (element, left, top, width, height) => {
+        const origin = wrapper.getBoundingClientRect();
+        Object.assign(element.style, {
+          left: (left - origin.left - wrapper.clientLeft) + "px",
+          top: (top - origin.top - wrapper.clientTop) + "px",
+          width: width + "px",
+          height: height + "px"
+        });
+        element.hidden = false;
       };
-      const select = (kind, index) => {
-        selection = {kind, index};
-        clear();
-        if (kind === "row") [...node.rows[index].cells].forEach(cell => cell.classList.add("table-selected"));
-        else [...node.rows].forEach(row => row.cells[index]?.classList.add("table-selected"));
+      const measure = () => {
+        if (!selection || !wrapper.isConnected) return;
+        const {kind, index} = selection;
+        const bounds = node.getBoundingClientRect();
+        const strip = (kind === "row" ? node.rows[index] : node.rows[0].cells[index])?.getBoundingClientRect();
+        if (!strip) return;
+        if (kind === "row") place(outline,bounds.left,strip.top,bounds.width,strip.height);
+        else place(outline,strip.left,bounds.top,strip.width,bounds.height);
+      };
+      const observer = new ResizeObserver(measure);
+      const dismiss = () => {
+        selection = null;
+        outline.hidden = guide.hidden = tools.hidden = true;
+        observer.disconnect();
+        wrapper.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+        if (activeTable?.wrapper === wrapper) activeTable = null;
+      };
+      const select = (kind, index, handle) => {
+        activeTable?.dismiss();
+        selection = {kind,index};
+        activeTable = {wrapper,tools,dismiss};
+        handle.setAttribute("aria-pressed","true");
         label.textContent = kind === "row" ? "Row " + index : "Column " + (index + 1);
+        remove.disabled = kind === "column" && node.rows[0].cells.length === 1;
         tools.hidden = false;
+        measure();
+        observer.observe(node);
+      };
+      const move = (kind, from, to) => {
+        if (kind === "row") {
+          const rows = [...node.rows];
+          if (from < to) rows[to].after(rows[from]); else rows[to].before(rows[from]);
+        } else {
+          const widths = tableWidths(node);
+          for (const row of node.rows) {
+            while (row.cells.length < node.rows[0].cells.length) row.insertCell();
+            const cells = [...row.cells];
+            if (from < to) cells[to].after(cells[from]); else cells[to].before(cells[from]);
+          }
+          if (widths.length) {
+            const [moved] = widths.splice(from,1);
+            widths.splice(to,0,moved);
+            applyTableWidths(node,widths);
+          }
+        }
+        refresh();
+        sync();
       };
       const addHandle = (cell, kind, index) => {
+        if (!cell) return;
         const handle = document.createElement("button");
         handle.type = "button";
         handle.className = "table-select-" + kind;
         handle.contentEditable = "false";
         handle.setAttribute("aria-label", "Select " + kind + " " + (kind === "row" ? index : index + 1));
+        handle.setAttribute("aria-pressed","false");
         handle.title = "Select or drag " + kind;
-        handle.textContent = "";
-        handle.draggable = true;
-        handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); select(kind,index); });
-        handle.addEventListener("dragstart", event => {
-          select(kind,index);
-          event.dataTransfer.setData("text/plain", kind + ":" + index);
-          event.dataTransfer.effectAllowed = "move";
-        });
-        handle.addEventListener("dragover", event => { if (selection?.kind === kind) event.preventDefault(); });
-        handle.addEventListener("drop", event => {
+        let start, target, dragged;
+        handle.addEventListener("click", event => {
           event.preventDefault();
-          if (!selection || selection.kind !== kind || selection.index === index) return;
-          const from = selection.index;
-          if (kind === "row") {
-            const rows = [...node.rows];
-            rows[index].before(rows[from]);
-            if (from < index) rows[index].after(rows[from]);
-          } else {
-            for (const row of node.rows) {
-              const cells = [...row.cells];
-              if (from < index) cells[index].after(cells[from]); else cells[index].before(cells[from]);
-            }
-            const widths = tableWidths(node);
-            if (widths.length) {
-              const [moved] = widths.splice(from,1);
-              widths.splice(index,0,moved);
-              applyTableWidths(node,widths);
-            }
-          }
-          refresh();
-          sync();
+          event.stopPropagation();
+          if (dragged && event.detail) return;
+          if (selection?.kind === kind && selection.index === index) dismiss();
+          else select(kind,index,handle);
         });
+        handle.addEventListener("pointerdown", event => {
+          if (event.button !== 0) return;
+          start = {id:event.pointerId,x:event.clientX,y:event.clientY};
+          target = index;
+          dragged = false;
+          if (event.isTrusted) handle.setPointerCapture(event.pointerId);
+          event.preventDefault();
+        });
+        handle.addEventListener("pointermove", event => {
+          if (start?.id !== event.pointerId) return;
+          if (!dragged && Math.hypot(event.clientX - start.x,event.clientY - start.y) < 5) return;
+          if (!dragged) select(kind,index,handle);
+          dragged = true;
+          const horizontal = kind === "column";
+          const strips = horizontal ? [...node.rows[0].cells] : [...node.rows].slice(1);
+          const origin = horizontal ? 0 : 1;
+          const coordinate = horizontal ? event.clientX : event.clientY;
+          const rtl = horizontal && getComputedStyle(node).direction === "rtl";
+          const bounds = node.getBoundingClientRect();
+          let closest = Infinity;
+          strips.forEach((strip, position) => {
+            const rect = strip.getBoundingClientRect();
+            const center = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+            if (Math.abs(coordinate - center) < closest) {
+              closest = Math.abs(coordinate - center);
+              target = position + origin;
+            }
+          });
+          guide.hidden = target === index;
+          if (guide.hidden) return;
+          const rect = strips[target - origin].getBoundingClientRect();
+          const after = target > index;
+          if (horizontal) place(guide,(after !== rtl ? rect.right : rect.left) - 1,bounds.top,2,bounds.height);
+          else place(guide,bounds.left,(after ? rect.bottom : rect.top) - 1,bounds.width,2);
+        });
+        handle.addEventListener("pointerup", event => {
+          if (start?.id !== event.pointerId) return;
+          start = null;
+          guide.hidden = true;
+          if (dragged && target !== index) move(kind,index,target);
+        });
+        handle.addEventListener("lostpointercapture", () => { start = null; guide.hidden = true; });
+        handle.addEventListener("pointercancel", () => { start = null; guide.hidden = true; });
         cell.append(handle);
       };
       const refresh = () => {
-        clear();
-        tools.hidden = true;
-        selection = null;
+        dismiss();
         node.querySelectorAll(".table-select-row,.table-select-column,.table-column-resize").forEach(item => item.remove());
         [...node.rows].forEach((row,index) => { if (index > 0) addHandle(row.cells[0],"row",index); });
         [...node.rows[0].cells].forEach((cell,index) => addHandle(cell,"column",index));
@@ -1620,7 +1707,8 @@
       }
       installTableControls(tableNode);
     }
-    tableNode.closest(".notion-table")?.querySelector(".table-manage")?.remove();
+    if (activeTable?.wrapper.contains(tableNode)) activeTable.dismiss();
+    tableNode.closest(".notion-table")?.querySelectorAll(".table-manage,.table-range,.table-drop-guide").forEach(control => control.remove());
     tableNode.querySelectorAll(".table-select-row,.table-select-column,.table-column-resize").forEach(item => item.remove());
     installTableControls(tableNode);
     sync();
