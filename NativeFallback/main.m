@@ -1961,7 +1961,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         accent = [self colorWithHex:0x34568C];
     }
     if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeGlassy) {
-        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xe0edf3, 0xedf5fa, 0x192d40, 0x285785}};
+        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xc8dbe2, 0xe7f1f5, 0x142238, 0x17223f}};
         const unsigned int *colors = palette[self.themeMode - AgentThemeChiefDark];
         canvas = [self colorWithHex:colors[0]]; surface = [self colorWithHex:colors[1]];
         body = title = [self colorWithHex:colors[2]]; accent = [self colorWithHex:colors[3]];
