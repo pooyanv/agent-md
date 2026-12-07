@@ -72,6 +72,11 @@ struct RapidFileRow: View {
             }
                 .frame(maxWidth:.infinity,alignment:.leading)
         }.onDrag { NSItemProvider(object:file as NSURL) }
+            .dropDestination(for:URL.self) { urls, _ in
+                guard let url = urls.first, desk.files.contains(url.standardizedFileURL) else { return false }
+                desk.reorder(url.standardizedFileURL, onto:file)
+                return true
+            }
             .padding(6).background(file == activeTab.file ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:5))
     }
 }

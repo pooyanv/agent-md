@@ -6,11 +6,11 @@ func color(_ hex: Int) -> Color {
     Color(red:Double(hex >> 16)/255, green:Double((hex >> 8) & 255)/255, blue:Double(hex & 255)/255)
 }
 enum RapidTheme {
-    static let backgrounds = [0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa,0xf7f8fc,0x101725,0xece5dd,0xffffff,0xfafaf8]
-    static let accents = [0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e,0x5b49c1,0xc0b5fa,0x075e54,0x5645d4,0x34568c]
+    static let backgrounds = [0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xffffff,0xfcfbff,0xfffefa,0xf7f8fc,0x101725,0xece5dd,0xffffff,0xfafaf8,0x191e25,0xf6eedb,0xfffcf3,0x191c20,0xedf5fa]
+    static let accents = [0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e,0x5b49c1,0xc0b5fa,0x075e54,0x5645d4,0x34568c,0xadcaff,0x843b30,0x154c79,0xbbdcff,0x285785]
 
     static func scheme(_ theme: Int) -> ColorScheme {
-        (1...4).contains(theme) || theme == 10 ? .dark : .light
+        (1...4).contains(theme) || [10,14,17].contains(theme) ? .dark : .light
     }
 
     static func validIndex(_ theme: Int) -> Int {
@@ -90,6 +90,21 @@ struct Shelf: View {
                     VStack(alignment:.leading) {
                         HStack {
                             Menu(desk.vault?.lastPathComponent ?? "Vault") {
+                                Menu("Quick Access") {
+                                    ForEach(["pins","recent"],id:\.self) { group in
+                                        Section(group == "pins" ? "Pinned" : "Recently opened") {
+                                            ForEach(desk.paths(group).filter { path in desk.files.contains { $0.path == path } },id:\.self) { path in
+                                                Button(URL(fileURLWithPath:path).lastPathComponent) { desk.open(URL(fileURLWithPath:path)) }
+                                            }
+                                        }
+                                    }
+                                    if let page = desk.page {
+                                        let pins = desk.paths("pins")
+                                        Button(pins.contains(page.path) ? "Unpin current file" : "Pin current file") {
+                                            desk.store(pins.contains(page.path) ? pins.filter { $0 != page.path } : pins + [page.path], "pins")
+                                        }
+                                    }
+                                }
                                 Button("New named note…", action: beginFile)
                                 Button("Choose vault for notes and audio…", action: desk.choose)
                             }.disabled(desk.capturing || desk.busy)

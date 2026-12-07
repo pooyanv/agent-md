@@ -22,7 +22,7 @@
     NSStackView *searchRow = [NSStackView stackViewWithViews:@[search]];
     searchRow.edgeInsets = NSEdgeInsetsMake(1,13,6,13);
     [sidebar addArrangedSubview:searchRow];
-    NSButton *recent = [self button:@"Recents ▾" action:@selector(showPageShortcuts:)];
+    NSButton *recent = [self button:@"Quick Access ▾" action:@selector(showPageShortcuts:)];
     NSButton *favorites = [self button:@"Favorites ▾" action:@selector(showPageShortcuts:)];
     favorites.tag = 1;
     NSStackView *shortcuts = [NSStackView stackViewWithViews:@[recent,favorites]];
@@ -124,6 +124,7 @@
         [rows addObject:[self workspaceMenuRow:favorite ? @"Remove Vault from Favorites" : @"Add Vault to Favorites"
             icon:favorite ? @"star.fill" : @"star" action:@selector(favoriteFromWorkspace:)]];
         [rows addObjectsFromArray:@[
+            [self workspaceMenuRow:@"Quick Access" icon:@"pin" action:@selector(showPageShortcuts:)],
             [self workspaceMenuRow:@"Refresh Pages" icon:@"arrow.clockwise" action:@selector(refreshFromWorkspace:)],
             [self workspaceMenuRow:@"Show Hidden Items" icon:@"eye" action:@selector(hiddenFromWorkspace:)],
             [self workspaceMenuRow:@"Close Workspace" icon:@"xmark.circle" action:@selector(closeFromWorkspace:)]
@@ -650,19 +651,33 @@
     [self.vaultSearch search];
 }
 
+- (NSArray<NSString *> *)recentVaultPaths {
+    if (!self.vaultURL) return @[];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *key = [@"AgentMD.recent." stringByAppendingString:self.vaultURL.path];
+    NSArray *saved = [defaults stringArrayForKey:key];
+    if (saved) return saved;
+    NSMutableArray *recent = [NSMutableArray array];
+    for (NSString *path in [defaults stringArrayForKey:@"AgentMD.recentPages"]) {
+        if ([self isURLInVault:[NSURL fileURLWithPath:path]] && [NSFileManager.defaultManager fileExistsAtPath:path]) [recent addObject:path];
+        if (recent.count == 10) break;
+    }
+    [defaults setObject:recent forKey:key];
+    return recent;
+}
 - (void)rememberRecentPage:(NSURL *)url {
     if (![self isURLInVault:url]) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSMutableArray *paths = [[defaults stringArrayForKey:@"AgentMD.recentPages"] mutableCopy] ?: [NSMutableArray array];
+    NSMutableArray *paths = [self.recentVaultPaths mutableCopy];
     NSString *path = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;
     [paths removeObject:path];
     [paths insertObject:path atIndex:0];
-    if (paths.count > 100) [paths removeObjectsInRange:NSMakeRange(100,paths.count-100)];
-    [defaults setObject:paths forKey:@"AgentMD.recentPages"];
+    if (paths.count > 10) [paths removeObjectsInRange:NSMakeRange(10,paths.count-10)];
+    [defaults setObject:paths forKey:[@"AgentMD.recent." stringByAppendingString:self.vaultURL.path]];
 }
 
 - (NSMenu *)pageShortcutsMenuForFavorites:(BOOL)favorites {
-    NSArray *paths = [NSUserDefaults.standardUserDefaults stringArrayForKey:favorites ? @"AgentMD.favoritePages" : @"AgentMD.recentPages"];
+    NSArray *paths = favorites ? [NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] : self.recentVaultPaths;
     NSMenu *menu = [NSMenu new];
     for (NSString *path in paths) {
         NSURL *url = [NSURL fileURLWithPath:path];
@@ -672,7 +687,22 @@
         entry.target = self;
         entry.representedObject = url;
         entry.toolTip = path;
-        if (!favorites && menu.numberOfItems == 15) break;
+        if (!favorites && menu.numberOfItems == 10) break;
+    }
+    if (!favorites) {
+        [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Recently opened"] atIndex:0];
+        for (NSString *path in [[NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] reverseObjectEnumerator]) {
+            NSURL *url = [NSURL fileURLWithPath:path];
+            if (![self isURLInVault:url] || ![NSFileManager.defaultManager fileExistsAtPath:path]) continue;
+            NSMenuItem *pin = [menu insertItemWithTitle:[self pageTitleForURL:url directory:NO] action:@selector(openPageShortcut:) keyEquivalent:@"" atIndex:0];
+            pin.target = self; pin.representedObject = url;
+        }
+        [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Pinned"] atIndex:0];
+        if ([self isURLInVault:self.fileURL]) {
+            BOOL pinned = [[NSUserDefaults.standardUserDefaults stringArrayForKey:@"AgentMD.favoritePages"] containsObject:self.fileURL.path.stringByResolvingSymlinksInPath];
+            NSMenuItem *toggle = [menu addItemWithTitle:pinned ? @"Unpin current file" : @"Pin current file" action:@selector(togglePageFavorite:) keyEquivalent:@""];
+            toggle.target = self; toggle.representedObject = self.fileURL;
+        }
     }
     if (favorites) {
         NSMenu *vaults = [[NSMenu alloc] initWithTitle:@"Favorite Vaults"];
@@ -709,7 +739,7 @@
 }
 
 - (void)togglePageFavorite:(id)sender {
-    NSURL *url = [self contextVaultFile].url;
+    NSURL *url = [sender isKindOfClass:NSMenuItem.class] && [[sender representedObject] isKindOfClass:NSURL.class] ? [sender representedObject] : [self contextVaultFile].url;
     if (![self isURLInVault:url]) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableArray *paths = [[defaults stringArrayForKey:@"AgentMD.favoritePages"] mutableCopy] ?: [NSMutableArray array];

@@ -2,6 +2,13 @@
 #import "../NativeFallback/main.m"
 #undef main
 
+@interface VaultDragFixture : NSObject
+@property(nonatomic,strong) id draggingSource;
+@property(nonatomic,strong) NSPasteboard *draggingPasteboard;
+@end
+@implementation VaultDragFixture
+@end
+
 static unsigned checks;
 static void check(BOOL pass, NSString *description) {
     checks++;
@@ -621,7 +628,7 @@ int main(void) {
         [app applyTheme]; [app updatePreview]; waitForPreview(app);
         check([app.themePopup.titleOfSelectedItem isEqualToString:@"Clean"] &&
               [js(app.preview, @"document.body.classList.contains('clean') && getComputedStyle(document.body).backgroundImage.includes('linear-gradient')") boolValue],
-              @"Clean is selectable and shows the peach-to-mist surface");
+              @"Clean is selectable and shows the neutral gradient surface");
         [app showJSONTable:nil];
         js(jsonView, @"(()=>{const theme=document.querySelector('#theme');theme.value='clean';theme.dispatchEvent(new Event('change'));return true;})()");
         check([js(jsonView, @"document.documentElement.dataset.theme==='clean' && getComputedStyle(document.body).backgroundImage.includes('linear-gradient')") boolValue],
@@ -676,13 +683,31 @@ int main(void) {
         if (previousFavorites) [defaults setObject:previousFavorites forKey:@"AgentMD.favoriteVaults"];
         else [defaults removeObjectForKey:@"AgentMD.favoriteVaults"];
 
-        NSURL *tabA = [fixture URLByAppendingPathComponent:@"Tab A.md"];
-        NSURL *tabB = [fixture URLByAppendingPathComponent:@"Tab B.md"];
+        NSURL *tabA = [vault URLByAppendingPathComponent:@"Tab A.md"];
+        NSURL *tabB = [vault URLByAppendingPathComponent:@"Tab B.md"];
         [@"First tab" writeToURL:tabA atomically:YES encoding:NSUTF8StringEncoding error:nil];
         [@"Second tab" writeToURL:tabB atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [app openVaultAtURL:vault];
+        [app reloadVault];
+        VaultDragFixture *drag = [VaultDragFixture new];
+        drag.draggingSource = app.vaultOutline;
+        drag.draggingPasteboard = [NSPasteboard pasteboardWithUniqueName];
+        [drag.draggingPasteboard writeObjects:@[tabB]];
+        check([[app.vaultItems valueForKeyPath:@"url.lastPathComponent"] containsObject:tabB.lastPathComponent], @"The test file is visible at the vault root");
+        check([app outlineView:app.vaultOutline acceptDrop:(id)drag item:nil childIndex:0], @"A vault row accepts a same-folder file drop");
+        [app reloadVault];
+        check([app.vaultItems.firstObject.url.path.stringByResolvingSymlinksInPath isEqual:tabB.path.stringByResolvingSymlinksInPath], @"Manual vault order survives a reload");
+        [drag.draggingPasteboard releaseGlobally];
         [app openDocumentURLs:@[tabA, tabB]];
         check([app tabIndexForURL:tabA] != NSNotFound && [app tabIndexForURL:tabB] != NSNotFound &&
             !app.tabScroll.hidden && [app.fileURL isEqual:tabB], @"Opening several files adds tabs and shows the last one");
+        NSMenu *quick = [app pageShortcutsMenuForFavorites:NO];
+        NSMenuItem *pin = [quick itemWithTitle:@"Pin current file"];
+        check(pin != nil && [[app.recentVaultPaths firstObject] isEqual:tabB.path.stringByResolvingSymlinksInPath], @"Quick Access tracks the latest file");
+        [app togglePageFavorite:pin];
+        NSMenuItem *unpin = [[app pageShortcutsMenuForFavorites:NO] itemWithTitle:@"Unpin current file"];
+        check(unpin != nil, @"The current file can be pinned");
+        [app togglePageFavorite:unpin];
         NSUInteger tabCount = app.documentTabs.count;
         [app openURL:tabA];
         check(app.documentTabs.count == tabCount && [app.editor.string isEqualToString:@"First tab"], @"Opening an existing tab selects it without duplication");
@@ -1091,6 +1116,15 @@ int main(void) {
         else [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
 
 
+        for (NSInteger theme = AgentThemeChiefDark; theme <= AgentThemeGlassy; theme++) {
+            app.themeMode = theme;
+            [app applyTheme]; [app updatePreview]; waitForPreview(app);
+            check(app.themePopup.selectedTag == theme, @"The new theme can be selected by its saved ID");
+            if (theme == AgentThemeOldFashioned)
+                check([js(app.preview, @"getComputedStyle(document.body).fontFamily.includes('Fraunces')") boolValue], @"Old-fashioned uses Fraunces for prose");
+            if (theme == AgentThemeEasyRead || theme == AgentThemeEasyReadDark)
+                check([js(app.preview, @"parseFloat(getComputedStyle(document.body).fontSize) >= 20") boolValue], @"Easy to Read uses large prose");
+        }
         NSMenu *createMenu = app.vaultCreateMenu;
         check([createMenu itemWithTitle:@"New Canvas"].action == @selector(newVaultCanvas:) &&
               [createMenu itemWithTitle:@"New JSON"].action == @selector(newVaultJSON:) &&

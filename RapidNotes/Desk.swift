@@ -145,9 +145,11 @@ final class Desk: ObservableObject {
                 if ["md","markdown"].contains(url.pathExtension.lowercased()),
                    (try? url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile) == true { result.append(url) }
             }
-            let sorted = result.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            let alphabetical = result.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             await MainActor.run { [weak self] in
                 guard !Task.isCancelled, let self, self.vault == vault else { return }
+                let ranks = Dictionary(uniqueKeysWithValues:self.paths("order").enumerated().map { ($1,$0) })
+                let sorted = alphabetical.sorted { (ranks[$0.path] ?? Int.max) < (ranks[$1.path] ?? Int.max) }
                 if self.files != sorted { self.files = sorted }
                 if openFirst, self.page == nil, self.tabs.count == 1, let first = sorted.first { self.open(first) }
             }
@@ -189,6 +191,7 @@ final class Desk: ObservableObject {
             let file = url.standardizedFileURL
             if let existing = tabs.first(where: { $0.file?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath() }) {
                 select(existing)
+                remember(file)
                 continue
             }
             let empty = tabs.first { $0.file == nil }
@@ -203,6 +206,7 @@ final class Desk: ObservableObject {
                 tab.load(file,text:text)
                 if empty == nil { tabs.append(tab) }
                 select(tab)
+                remember(file)
             } catch {
                 if readError == nil { readError = error }
             }
@@ -210,10 +214,28 @@ final class Desk: ObservableObject {
         if skippedForCapacity { report(failureMessage("Rapid Notes has three tabs. Close a tab to open another file.")) }
         else if let readError { report(readError) }
     }
+    func paths(_ group: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey:group + (vault?.path ?? "")) ?? []
+    }
+    func store(_ values: [String], _ group: String) {
+        UserDefaults.standard.set(values, forKey:group + (vault?.path ?? ""))
+        objectWillChange.send()
+    }
+    func reorder(_ file: URL, onto target: URL) {
+        guard let old = files.firstIndex(of:file), let index = files.firstIndex(of:target), old != index else { return }
+        files.remove(at:old)
+        files.insert(file, at:index)
+        store(files.map(\.path), "order")
+    }
+    func remember(_ file: URL) {
+        guard let vault, file.path.hasPrefix(vault.path + "/") else { return }
+        store(Array(([file.path] + paths("recent").filter { $0 != file.path }).prefix(10)), "recent")
+    }
     func open(_ url: URL) {
         let file = url.standardizedFileURL
         let tab = activeTab
         guard tab.file != file, save(tab) else { return }
+        defer { if tab.file == file { remember(file) } }
         if let existing = tabs.first(where:{ $0 !== tab && $0.file == file }) {
             guard save(existing) else { return }
             // Keep each file open once and keep the current pane active.
@@ -306,6 +328,11 @@ final class Desk: ObservableObject {
         guard save() else { return false }
         do {
             try fm.moveItem(at:url,to:destination)
+            for group in ["order","pins","recent"] {
+                let saved = paths(group)
+                guard saved.contains(url.path) else { continue }
+                store(saved.filter { $0 != destination.path }.map { $0 == url.path ? destination.path : $0 }, group)
+            }
             let defaults = iconDefaults
             var icons = defaults?.dictionary(forKey:"AgentMD.pageIcons") as? [String:String] ?? [:]
             let oldKey = url.standardizedFileURL.resolvingSymlinksInPath().path

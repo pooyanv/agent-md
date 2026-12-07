@@ -118,7 +118,7 @@ struct NoteEditor: NSViewRepresentable {
         editor.allowsUndo = true
         editor.drawsBackground = false
         editor.textContainerInset = NSSize(width:7,height:9)
-        editor.font = .monospacedSystemFont(ofSize:13, weight:.regular)
+        editor.font = .monospacedSystemFont(ofSize:[16,17].contains(theme) ? 20 : 13, weight:.regular)
         editor.textColor = .labelColor
         editor.insertionPointColor = .labelColor
         editor.setAccessibilityLabel("Note text")
@@ -138,7 +138,7 @@ struct NoteEditor: NSViewRepresentable {
         let rtl = tab.direction.isRTL(tab.text)
         editor.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
         editor.alignment = rtl ? .right : .left
-        let font = (rtl && (9...10).contains(theme) ? Self.un8PersianFont : nil) ?? .monospacedSystemFont(ofSize:13, weight:.regular)
+        let font = (rtl && (9...10).contains(theme) ? Self.un8PersianFont : nil) ?? .monospacedSystemFont(ofSize:[16,17].contains(theme) ? 20 : 13, weight:.regular)
         if editor.font != font { editor.font = font }
         if context.coordinator.focusRequest != tab.focusRequest {
             context.coordinator.focusRequest = tab.focusRequest

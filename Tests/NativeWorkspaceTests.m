@@ -485,7 +485,7 @@ int main(int argc, const char *argv[]) {
         [app.findPanel orderOut:nil];
         app.themeMode=4;[app applyTheme];[app updatePreview];waitForPreview(app,YES);
         check([javascript(app,@"getComputedStyle(document.body).backgroundColor") isEqualToString:@"rgb(30, 30, 30)"],@"macOS Dark uses the native-style charcoal surface");
-        check(app.themePopup.numberOfItems == 16 && [app.themePopup itemWithTitle:@"Chief"].tag == 13, @"The combined toolbar groups all 14 themes");
+        check(app.themePopup.numberOfItems == 21 && [app.themePopup itemWithTitle:@"Chief"].tag == 13, @"The combined toolbar groups all 19 themes");
         source(app, @"# Level One\n\n## Level Two\n\n### Level Three\n\n#### Level Four\n", NSMakeRange(0,0));
         for (NSInteger theme = 0; theme <= 5; theme++) {
             app.themeMode = theme;
