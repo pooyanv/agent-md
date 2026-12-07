@@ -280,7 +280,7 @@ body.notion-light:not(.dark):not(.evening) th { background: #f5f5f0; color: #373
 body.notion-light:not(.dark):not(.evening) :is(td,th,.notion-table table) { border-color: #e6e5df; }
 
 /* Heading weight is independent of the size of each heading level. */
-body:not(.macos):not(.notion-light) :is(h1,h2,h3,h4,h5,h6) {
+body:not(.macos):not(.notion-light):not(.notion-dark) :is(h1,h2,h3,h4,h5,h6) {
   font-family: 'Fraunces Local', 'AzarMehr DS2', Georgia, serif;
   font-weight: 400;
 }
@@ -428,7 +428,7 @@ body .code-wrap :is(.code-language-menu, .copy-code):focus-visible {
 }
 
 /* Housh UI and Notion use the same quiet code card. */
-body:not(.dark):not(.evening) .code-wrap {
+body:not(.dark):not(.evening):where(:not(.notion-dark)) .code-wrap {
   --code-surface: #F5F3ED;
   --code-header: var(--code-surface);
   --code-border: #D5D1C4;
@@ -440,7 +440,7 @@ body:not(.dark):not(.evening) .code-wrap {
   --code-number: var(--code-literal);
   border-radius: 8px;
 }
-body:not(.dark):not(.evening) .code-wrap::before {
+body:not(.dark):not(.evening):where(:not(.notion-dark)) .code-wrap::before {
   min-height: 34px;
   padding-inline-start: 15px;
   border-radius: 7px 7px 0 0;
@@ -448,13 +448,13 @@ body:not(.dark):not(.evening) .code-wrap::before {
   font: 400 12px/1 'Cascadia Mono Local', monospace;
   text-transform: lowercase;
 }
-body:not(.dark):not(.evening) .code-wrap pre {
+body:not(.dark):not(.evening):where(:not(.notion-dark)) .code-wrap pre {
   padding: 12px 16px 14px;
   font-size: 12px;
   border-radius: 0 0 7px 7px;
   line-height: 1.7;
 }
-body:not(.dark):not(.evening) .code-wrap .code-language-menu {
+body:not(.dark):not(.evening):where(:not(.notion-dark)) .code-wrap .code-language-menu {
   margin-inline-start: 9px;
   color: #A09C91;
   font: 400 12px/1 'Cascadia Mono Local', monospace;
@@ -526,7 +526,7 @@ body.dark:not(.slate):not(.macos) .code-wrap[data-code-language] {
   border-radius: 4px;
 }
 body.dark:not(.slate):not(.macos) .code-wrap::before { border-bottom: 0; }
-body:not(.dark):not(.evening):not(.clean) .code-wrap[data-code-language]:is([data-code-language="HTML"], [data-code-language="JavaScript"], [data-code-language="Python"]) {
+body:not(.dark):not(.evening):not(.clean):where(:not(.notion-dark)) .code-wrap[data-code-language]:is([data-code-language="HTML"], [data-code-language="JavaScript"], [data-code-language="Python"]) {
   --code-ink: #383631;
   --code-key: #00A693;
   --code-name: #00A693;
@@ -1051,7 +1051,7 @@ body .notion-table, body .md-details { min-width:0; }
 body .md-details > summary { color:var(--table-accent,#185f53); }
 body .md-details[open] > summary { border-bottom:1px solid var(--table-line,#d8d5c9); padding-bottom:.6em; }
 body .md-footnote-back { display:inline-block; text-decoration:none; }
-body:not(.dark):not(.evening) .code-wrap:has(> .code-line-gutter) > pre,
+body:not(.dark):not(.evening):where(:not(.notion-dark)) .code-wrap:has(> .code-line-gutter) > pre,
 body .code-wrap:has(> .code-line-gutter) > pre { box-sizing:border-box; padding-left:calc(max(2, var(--line-digits, 1)) * 1ch + 26px); }
 body .code-line-gutter > span { box-sizing:border-box; background:none; }
 body .md-callout-note .md-callout-title::before { content:"ⓘ"; }
@@ -1170,16 +1170,29 @@ body.glassy-pioneer ::selection { background:#aebfd2; color:#142238; }
 .table-manage[hidden] { display:none; }
 .table-delete { border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; padding:4px; }
 .table-select-row,.table-select-column { position:absolute; z-index:3; border:0; border-radius:4px; color:var(--table-accent); background:var(--table-head); cursor:grab; opacity:0; font-size:12px; line-height:18px; padding:0 3px; }
-.table-select-row { left:-23px; top:50%; transform:translateY(-50%); }
+.table-select-row { inset-inline-start:-23px; top:50%; transform:translateY(-50%); }
 .table-select-column { top:-21px; left:50%; transform:translateX(-50%); }
-.notion-table:hover :is(.table-select-row,.table-select-column), .table-select-row:focus, .table-select-column:focus { opacity:1; }
+.notion-table :is(.table-select-row,.table-select-column) { pointer-events:none; }
+.notion-table :is(.table-select-row,.table-select-column):is(.table-handle-hover,:focus-visible,.table-handle-dragging) {
+  opacity:1;
+  pointer-events:auto;
+}
+.table-handle-hover::after { content:""; position:absolute; inset:0; }
+.table-select-row.table-handle-hover::after { inset-inline-end:-10px; }
+.table-select-column.table-handle-hover::after { bottom:-10px; }
 .notion-table :is(td,th) { position:relative; }
 .table-range, .table-drop-guide {
   position:absolute; pointer-events:none; z-index:2; box-sizing:border-box;
 }
 .table-range { border:2px solid var(--table-selection,#568fde); border-radius:3px; }
+.table-range.is-dragging {
+  z-index:4;
+  background:color-mix(in srgb,var(--table-selection,#568fde) 14%,transparent);
+  transition:transform 90ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) { .table-range.is-dragging { transition:none; } }
 .table-drop-guide { z-index:4; background:var(--table-selection,#568fde); border-radius:2px; }
-.notion-table button[aria-pressed="true"]:is(.table-select-row,.table-select-column) { opacity:1; background:var(--table-selection,#568fde); color:#101928; }
+.notion-table button[aria-pressed="true"]:is(.table-select-row,.table-select-column) { background:var(--table-selection,#568fde); color:white; }
 .table-select-row,.table-select-column { touch-action:none; user-select:none; }
 body.glassy-pioneer:not(.dark):not(.evening) .notion-table { border:0; border-radius:0; box-shadow:none; }
 body.glassy-pioneer .table-grid { border-radius:12px; }
@@ -1225,31 +1238,104 @@ body.housh-dark .slash-command-menu button:focus-visible { background:#343947; c
 body.housh-dark .md-callout { --md-alert:var(--md-alert-dark); }
 body.housh-dark .notion-table th { text-align:start; }
 
+/* Use the reference document's neutral surfaces and text roles. */
 body.notion-dark {
   color-scheme:dark;
   background:#191919 !important;
-  color:#e7e5e1 !important;
-  font:16px/1.6 'Inter Local','AzarMehr DS2',system-ui,sans-serif;
-  --table-body:#1d1d1d;
-  --table-head:#262626;
-  --table-ink:#e7e5e1;
-  --table-accent:#e7e5e1;
-  --table-line:#393939;
-  --table-selection:#78b5f2;
-  --task-accent:#78b5f2;
+  color:#f0efed !important;
+  font:16px/1.5 system-ui,'AzarMehr DS2',sans-serif;
+  --table-body:#191919;
+  --table-head:#202020;
+  --table-ink:#f0efed;
+  --table-accent:#f0efed;
+  --table-line:#383836;
+  --table-selection:#2783de;
+  --task-accent:#2783de;
 }
-body.notion-dark :is(h1,h2,h3,h4,h5,h6) { color:#f1efeb; font-family:inherit; font-weight:650; letter-spacing:-.025em; }
-body.notion-dark a { color:#92bff0; }
-body.notion-dark code:not(pre code) { background:#2b2828; color:#f49e96; }
-body.notion-dark blockquote { background:transparent; color:#e7e5e1; border-color:#a19e99; border-radius:0; }
-body.notion-dark hr.markdown-divider { border-color:#393939; }
+body.notion-dark :is(h1,h2,h3,h4,h5,h6) {
+  color:inherit;
+  font-family:inherit;
+  font-weight:600;
+  line-height:1.3;
+  letter-spacing:normal;
+  margin:1.1em 0 .25em;
+}
+body.notion-dark h1 { font-size:1.875em; }
+body.notion-dark h2 { font-size:1.5em; }
+body.notion-dark h3 { font-size:1.25em; }
+body.notion-dark h4 { font-size:1.125em; }
+body.notion-dark p { margin:.25em 0; }
+body.notion-dark a { color:inherit; text-decoration-color:#ada9a3; text-underline-offset:.14em; }
+body.notion-dark :not(pre) > code {
+  background:#ffffff0e;
+  color:#e16f67;
+  font:400 .85em/normal ui-monospace,Menlo,monospace;
+  border-radius:4px;
+  padding:.2em .4em;
+}
+body.notion-dark blockquote:not(.md-callout) {
+  display:block;
+  background:transparent;
+  color:inherit;
+  border:0;
+  border-inline-start:3px solid currentColor;
+  border-radius:0;
+  padding:.1em .85em;
+}
+body.notion-dark blockquote:not(.md-callout)::before { content:none; }
+body.notion-dark hr.markdown-divider { border-color:#383836; }
 body.notion-dark .code-wrap[data-code-language] {
-  --code-surface:#222222; --code-header:#292929; --code-border:#393939;
-  --code-ink:#e7e5e1; --code-muted:#a19e99; --code-key:#92bff0;
-  --code-string:#acd8b6; --code-keyword:#c3b1f3; --code-number:#f3be91;
+  --code-surface:#202020;
+  --code-header:#202020;
+  --code-border:#383836;
+  --code-ink:#f0efed;
+  --code-muted:#ada9a3;
+  --code-comment:#b1977c;
+  --code-punctuation:#bdbbb8;
+  --code-key:#d1949e;
+  --code-string:#bde052;
+  --code-keyword:#66a2cc;
+  --code-literal:#d1949e;
+  --code-number:#d1949e;
+  --code-name:#ecec93;
+  --code-operator:#f5b83d;
+  border:0;
+  border-radius:10px;
 }
-body.notion-dark :is(.slash-command-menu,.md-details) { background:#262626; color:#e7e5e1; border-color:#393939; }
-body.notion-dark .slash-command-menu button { color:#e7e5e1; }
-body.notion-dark .slash-command-menu button:is(:hover,:focus-visible) { background:#343434; color:#f1efeb; }
+body.notion-dark .code-wrap[data-code-language]::before { border-bottom:0; background:transparent; color:var(--code-muted); }
+body.notion-dark .code-wrap .code-language-menu { color:var(--code-muted); }
+body.notion-dark .code-wrap > pre {
+  font:400 13.6px/1.5 ui-monospace,Menlo,monospace;
+  tab-size:2;
+  border-radius:0 0 10px 10px;
+  padding-block:12px 24px;
+}
+body.notion-dark .code-wrap .code-actions > button { border-color:transparent !important; color:var(--code-muted) !important; }
+body.notion-dark .code-wrap .code-actions > button::before { color:currentColor; }
+body.notion-dark .code-wrap .code-actions > button:is(:hover,:focus-visible,[aria-pressed="true"]) { background:#ffffff0e !important; color:var(--code-ink) !important; }
+body.notion-dark :is(.slash-command-menu,.md-details) { background:#262626; color:#f0efed; border-color:#383836; }
+body.notion-dark .slash-command-menu button { color:#f0efed; }
+body.notion-dark .slash-command-menu button:is(:hover,:focus-visible) { background:#383836; color:#f0efed; }
 body.notion-dark .md-callout { --md-alert:var(--md-alert-dark); }
-body.notion-dark .notion-table .table-grid th { text-align:start; }
+body.notion-dark .notion-table .table-grid > table {
+  font-size:14px;
+  line-height:20px;
+  border-collapse:collapse;
+  border-color:var(--table-line);
+}
+body.notion-dark .notion-table .table-grid :is(td,th) {
+  font-family:inherit;
+  padding:7px 9px;
+  vertical-align:top;
+  border-radius:0;
+}
+body.notion-dark .notion-table .table-grid th { font-weight:500; text-align:start; }
+body.notion-dark .notion-table .table-grid [data-md-align="left"] { text-align:left; }
+body.notion-dark .notion-table .table-grid [data-md-align="center"] { text-align:center; }
+body.notion-dark .notion-table .table-grid [data-md-align="right"] { text-align:right; }
+body.notion-dark .table-add-glyph,
+body.notion-dark :is(.add-row,.add-column):is(:hover,:focus-visible) .table-add-glyph {
+  background:#262626;
+  color:#ada9a3;
+  border-color:#383836;
+}

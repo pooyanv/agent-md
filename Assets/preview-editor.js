@@ -618,6 +618,20 @@
         tools.before(element);
       }
       let selection;
+      let hoveredHandles = [];
+      const showHandles = (row, column) => {
+        hoveredHandles.forEach(handle => handle.classList.remove("table-handle-hover"));
+        hoveredHandles = [node.rows[row]?.cells[0]?.querySelector(".table-select-row"),
+          node.rows[0].cells[column]?.querySelector(".table-select-column")].filter(Boolean);
+        hoveredHandles.forEach(handle => handle.classList.add("table-handle-hover"));
+      };
+      wrapper.addEventListener("pointerover", event => {
+        if (event.target.closest(".table-select-row,.table-select-column")) return;
+        const cell = event.target.closest("td,th");
+        if (cell?.closest("table") === node) showHandles(cell.parentElement.rowIndex,cell.cellIndex);
+        else showHandles(-1,-1);
+      });
+      wrapper.addEventListener("pointerleave", () => showHandles(-1,-1));
       const place = (element, left, top, width, height) => {
         const origin = wrapper.getBoundingClientRect();
         Object.assign(element.style, {
@@ -640,6 +654,8 @@
       const observer = new ResizeObserver(measure);
       const dismiss = () => {
         selection = null;
+        outline.classList.remove("is-dragging");
+        outline.style.transform = "";
         outline.hidden = guide.hidden = tools.hidden = true;
         observer.disconnect();
         wrapper.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
@@ -657,6 +673,9 @@
         observer.observe(node);
       };
       const move = (kind, from, to) => {
+        const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const cells = animate ? [...node.rows].flatMap(row => [...row.cells]) : [];
+        const previous = cells.map(cell => cell.getBoundingClientRect());
         if (kind === "row") {
           const rows = [...node.rows];
           if (from < to) rows[to].after(rows[from]); else rows[to].before(rows[from]);
@@ -674,6 +693,13 @@
           }
         }
         refresh();
+        const current = cells.map(cell => cell.getBoundingClientRect());
+        cells.forEach((cell, index) => {
+          const x = previous[index].left - current[index].left;
+          const y = previous[index].top - current[index].top;
+          if (x || y) cell.animate([{transform:`translate(${x}px,${y}px)`},{transform:"none"}],
+            {duration:180,easing:"ease-out"});
+        });
         sync();
       };
       const addHandle = (cell, kind, index) => {
@@ -704,7 +730,11 @@
         handle.addEventListener("pointermove", event => {
           if (start?.id !== event.pointerId) return;
           if (!dragged && Math.hypot(event.clientX - start.x,event.clientY - start.y) < 5) return;
-          if (!dragged) select(kind,index,handle);
+          if (!dragged) {
+            select(kind,index,handle);
+            outline.classList.add("is-dragging");
+            handle.classList.add("table-handle-dragging");
+          }
           dragged = true;
           const horizontal = kind === "column";
           const strips = horizontal ? [...node.rows[0].cells] : [...node.rows].slice(1);
@@ -712,6 +742,8 @@
           const coordinate = horizontal ? event.clientX : event.clientY;
           const rtl = horizontal && getComputedStyle(node).direction === "rtl";
           const bounds = node.getBoundingClientRect();
+          const offset = coordinate - (horizontal ? start.x : start.y);
+          outline.style.transform = horizontal ? `translateX(${offset}px)` : `translateY(${offset}px)`;
           let closest = Infinity;
           strips.forEach((strip, position) => {
             const rect = strip.getBoundingClientRect();
@@ -728,18 +760,25 @@
           if (horizontal) place(guide,(after !== rtl ? rect.right : rect.left) - 1,bounds.top,2,bounds.height);
           else place(guide,bounds.left,(after ? rect.bottom : rect.top) - 1,bounds.width,2);
         });
-        handle.addEventListener("pointerup", event => {
-          if (start?.id !== event.pointerId) return;
+        const endDrag = () => {
           start = null;
           guide.hidden = true;
+          outline.classList.remove("is-dragging");
+          outline.style.transform = "";
+          handle.classList.remove("table-handle-dragging");
+        };
+        handle.addEventListener("pointerup", event => {
+          if (start?.id !== event.pointerId) return;
+          endDrag();
           if (dragged && target !== index) move(kind,index,target);
         });
-        handle.addEventListener("lostpointercapture", () => { start = null; guide.hidden = true; });
-        handle.addEventListener("pointercancel", () => { start = null; guide.hidden = true; });
+        handle.addEventListener("lostpointercapture", endDrag);
+        handle.addEventListener("pointercancel", endDrag);
         cell.append(handle);
       };
       const refresh = () => {
         dismiss();
+        showHandles(-1,-1);
         node.querySelectorAll(".table-select-row,.table-select-column,.table-column-resize").forEach(item => item.remove());
         [...node.rows].forEach((row,index) => { if (index > 0) addHandle(row.cells[0],"row",index); });
         [...node.rows[0].cells].forEach((cell,index) => addHandle(cell,"column",index));
