@@ -345,6 +345,7 @@
   const text = (node) => node.textContent.replace(/\u00a0/g, " ").trim();
   const inline = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.parentElement?.matches("[data-agentmd-caret]") ? node.nodeValue.replaceAll("\u200b", "") : node.nodeValue;
+    if (node.matches?.(".table-select-row,.table-select-column,.table-column-resize")) return "";
     if (node.dataset?.mdSource !== undefined) return node.dataset.mdSource;
     const value = [...node.childNodes].map(inline).join("");
     if (node.tagName === "IMG" || node.tagName === "A") {
@@ -579,6 +580,104 @@
       for (const cell of row.cells) {
         if (!cell.hasChildNodes()) cell.append(document.createElement("br"));
       }
+    }
+    const wrapper = node.closest(".notion-table");
+    if (wrapper && !wrapper.querySelector(".table-manage")) {
+      const tools = document.createElement("div");
+      tools.className = "table-manage";
+      tools.contentEditable = "false";
+      const label = document.createElement("span");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "table-delete";
+      remove.setAttribute("aria-label", "Delete selected row or column");
+      remove.title = "Delete selected row or column";
+      remove.textContent = "🗑";
+      tools.hidden = true;
+      tools.append(label, remove);
+      wrapper.append(tools);
+      let selection;
+      const clear = () => {
+        node.querySelectorAll(".table-selected").forEach(cell => cell.classList.remove("table-selected"));
+      };
+      const select = (kind, index) => {
+        selection = {kind, index};
+        clear();
+        if (kind === "row") [...node.rows[index].cells].forEach(cell => cell.classList.add("table-selected"));
+        else [...node.rows].forEach(row => row.cells[index]?.classList.add("table-selected"));
+        label.textContent = kind === "row" ? "Row " + index : "Column " + (index + 1);
+        tools.hidden = false;
+      };
+      const addHandle = (cell, kind, index) => {
+        const handle = document.createElement("button");
+        handle.type = "button";
+        handle.className = "table-select-" + kind;
+        handle.contentEditable = "false";
+        handle.setAttribute("aria-label", "Select " + kind + " " + (kind === "row" ? index : index + 1));
+        handle.title = "Select or drag " + kind;
+        handle.textContent = "";
+        handle.draggable = true;
+        handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); select(kind,index); });
+        handle.addEventListener("dragstart", event => {
+          select(kind,index);
+          event.dataTransfer.setData("text/plain", kind + ":" + index);
+          event.dataTransfer.effectAllowed = "move";
+        });
+        handle.addEventListener("dragover", event => { if (selection?.kind === kind) event.preventDefault(); });
+        handle.addEventListener("drop", event => {
+          event.preventDefault();
+          if (!selection || selection.kind !== kind || selection.index === index) return;
+          const from = selection.index;
+          if (kind === "row") {
+            const rows = [...node.rows];
+            rows[index].before(rows[from]);
+            if (from < index) rows[index].after(rows[from]);
+          } else {
+            for (const row of node.rows) {
+              const cells = [...row.cells];
+              if (from < index) cells[index].after(cells[from]); else cells[index].before(cells[from]);
+            }
+            const widths = tableWidths(node);
+            if (widths.length) {
+              const [moved] = widths.splice(from,1);
+              widths.splice(index,0,moved);
+              applyTableWidths(node,widths);
+            }
+          }
+          refresh();
+          sync();
+        });
+        cell.append(handle);
+      };
+      const refresh = () => {
+        clear();
+        tools.hidden = true;
+        selection = null;
+        node.querySelectorAll(".table-select-row,.table-select-column,.table-column-resize").forEach(item => item.remove());
+        [...node.rows].forEach((row,index) => { if (index > 0) addHandle(row.cells[0],"row",index); });
+        [...node.rows[0].cells].forEach((cell,index) => addHandle(cell,"column",index));
+        installTableControls(node);
+      };
+      remove.addEventListener("click", () => {
+        if (!selection) return;
+        if (selection.kind === "row") node.rows[selection.index].remove();
+        else {
+          if (node.rows[0].cells.length <= 1) return;
+          const widths = tableWidths(node);
+          for (const row of node.rows) row.cells[selection.index]?.remove();
+          if (widths.length) {
+            widths.splice(selection.index,1);
+            const sum = widths.reduce((a,b) => a+b,0);
+            const scaled = widths.map(width => Math.max(1,Math.floor(width * 10000 / sum)));
+            scaled[scaled.length-1] += 10000-scaled.reduce((a,b) => a+b,0);
+            applyTableWidths(node,scaled);
+          }
+        }
+        refresh();
+        sync();
+      });
+      refresh();
+      return;
     }
     const cells = [...(node.rows[0]?.cells || [])];
     for (const [index, cell] of cells.slice(0, -1).entries()) {
@@ -1521,6 +1620,9 @@
       }
       installTableControls(tableNode);
     }
+    tableNode.closest(".notion-table")?.querySelector(".table-manage")?.remove();
+    tableNode.querySelectorAll(".table-select-row,.table-select-column,.table-column-resize").forEach(item => item.remove());
+    installTableControls(tableNode);
     sync();
   });
   const enableTaskCheckboxes = () => {

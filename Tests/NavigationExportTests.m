@@ -1171,6 +1171,20 @@ int main(void) {
               [app.themePopup itemWithTitle:@"Garden"].tag == 11 && [app.themePopup itemWithTitle:@"Classic"].tag == 12 &&
               [app.themePopup itemWithTitle:@"Chief"].tag == 13,
               @"Theme groups keep the persisted theme tags stable");
+        app.mode = 2; app.modernNavigation = YES;
+        app.editor.string = @"# Test\n\n| A | B | C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |";
+        [app applyWorkspaceMode]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{let t=document.querySelector('.notion-table');t.querySelector('.table-select-column').click();return !t.querySelector('.table-manage').hidden && t.querySelectorAll('.table-selected').length===3;})()") boolValue], @"A table column can be selected");
+        js(app.preview, @"document.querySelector('.table-delete').click(); true"); pump(.3);
+        check([app.editor.string containsString:@"| B | C |"] && ![app.editor.string containsString:@"⋮⋮"], @"Deleting a column updates Markdown without control text");
+        check([js(app.preview, @"(()=>{let handles=document.querySelectorAll('.table-select-row'); let data=new DataTransfer(); handles[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:data})); handles[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data})); return document.querySelectorAll('.notion-table tr')[1].textContent.includes('five');})()") boolValue], @"Dragging reorders body rows");
+        pump(.3);
+        check([app.editor.string rangeOfString:@"five"].location < [app.editor.string rangeOfString:@"two"].location, @"Row order is saved in Markdown");
+        check([js(app.preview, @"(()=>{let handles=document.querySelectorAll('.table-select-column'), data=new DataTransfer(); handles[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:data})); handles[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data})); return document.querySelector('.notion-table tr').textContent.trim().startsWith('C');})()") boolValue], @"Dragging reorders columns");
+        pump(.3);
+        check([app.editor.string containsString:@"| C | B |"], @"Column order is saved in Markdown");
+        js(app.preview, @"document.querySelector('.table-select-row').click(); document.querySelector('.table-delete').click(); true"); pump(.3);
+        check(![app.editor.string containsString:@"five"] && [app.editor.string containsString:@"two"], @"Deleting a row updates Markdown");
         NSURL *extrasFixture = [NSBundle.mainBundle URLForResource:@"MarkdownExtras" withExtension:@"md"];
         NSString *extendedMarkdown = [NSString stringWithContentsOfURL:extrasFixture encoding:NSUTF8StringEncoding error:nil];
         check(extendedMarkdown.length > 0, @"Load the extended Markdown fixture");

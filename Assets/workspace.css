@@ -1164,3 +1164,27 @@ body.glassy-pioneer:not(.dark):not(.evening) :is(h1,h2,h3,h4) {
 body.glassy-pioneer:not(.dark):not(.evening) .notion-table th { background:#d2e3eb; }
 body.glassy-pioneer:not(.dark):not(.evening) .notion-table td { background:rgba(241,248,251,.84); }
 body.glassy-pioneer ::selection { background:#aebfd2; color:#142238; }
+
+/* Table actions are outside the saved Markdown cells. */
+.table-manage { display:flex; align-items:center; gap:8px; position:absolute; z-index:8; top:-36px; right:0; padding:4px 8px; border-radius:8px; background:var(--table-head); color:var(--table-ink); border:1px solid var(--table-line); font:12px 'Inter Local',sans-serif; }
+.table-manage[hidden] { display:none; }
+.table-delete { border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; padding:4px; }
+.table-select-row,.table-select-column { position:absolute; z-index:3; border:0; border-radius:4px; color:var(--table-accent); background:var(--table-head); cursor:grab; opacity:0; font-size:12px; line-height:18px; padding:0 3px; }
+.table-select-row { left:-23px; top:50%; transform:translateY(-50%); }
+.table-select-column { top:-21px; left:50%; transform:translateX(-50%); }
+.notion-table:hover :is(.table-select-row,.table-select-column), .table-select-row:focus, .table-select-column:focus { opacity:1; }
+.notion-table :is(td,th) { position:relative; }
+body .notion-table .table-grid .table-selected { box-shadow:inset 0 0 0 2px var(--table-accent); }
+body.glassy-pioneer:not(.dark):not(.evening) .notion-table { border:0; border-radius:0; box-shadow:none; }
+body.glassy-pioneer .table-grid { border-radius:12px; }
+body.glassy-pioneer .table-grid tr:first-child > :first-child { border-top-left-radius:12px; }
+body.glassy-pioneer .table-grid tr:first-child > :last-child { border-top-right-radius:12px; }
+body.glassy-pioneer .table-grid tr:last-child > :first-child { border-bottom-left-radius:12px; }
+body.glassy-pioneer .table-grid tr:last-child > :last-child { border-bottom-right-radius:12px; }
+body.glassy-pioneer .notion-table .table-grid table { border-collapse:separate; border-spacing:0; }
+body.glassy-pioneer .notion-table .table-grid table > tbody > tr > :is(th,td) { border-color:#bbd0da !important; }
+body.glassy-pioneer hr.markdown-divider { border-top-color:#bbd0da; }
+body.glassy-pioneer .code-wrap[data-code-language] { --code-surface:#f3f9fb; --code-header:#f3f9fb; --code-border:#d0e1e8; --code-ink:#142238; --code-muted:#586c78; }
+body:is(.chief-dark,.easy-read-dark) .code-wrap[data-code-language] { --code-surface:#202830; --code-header:#2a3540; --code-border:#526271; --code-ink:#f0f3f5; --code-muted:#b8c5ce; }
+
+.table-select-row::before,.table-select-column::before { content:"⋮⋮"; }
