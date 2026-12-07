@@ -391,7 +391,7 @@
 
 - (void)syncMCPGuideTheme {
     NSArray *themes = @[@"housh", @"dreams", @"khesht", @"midnight", @"macos", @"notion",
-                       @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
+                       @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief"];
     if (self.themeMode >= 0 && self.themeMode < (NSInteger)themes.count) {
         [self.mcpGuideWeb evaluateJavaScript:[NSString stringWithFormat:@"window.configureEmbeddedGuide?.('%@')",
             themes[self.themeMode]] completionHandler:nil];

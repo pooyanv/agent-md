@@ -6,7 +6,7 @@ static NSArray<NSDictionary *> *AgentVaultMatches(NSURL *root, NSString *query, 
     NSString *prefix = [root.path.stringByStandardizingPath.stringByResolvingSymlinksInPath stringByAppendingString:@"/"];
     for (NSURL *url in files) {
         if (cancelled()) return @[];
-        if (![@[@"md",@"markdown",@"mmd",@"feature"] containsObject:url.pathExtension.lowercaseString]) continue;
+        if (![@[@"md",@"markdown",@"mmd",@"feature",@"json"] containsObject:url.pathExtension.lowercaseString]) continue;
         NSDictionary *attributes = [url resourceValuesForKeys:@[NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey] error:nil];
         if (![attributes[NSURLIsRegularFileKey] boolValue] || [attributes[NSURLIsSymbolicLinkKey] boolValue]) continue;
         NSString *path = url.path.stringByStandardizingPath.stringByResolvingSymlinksInPath;

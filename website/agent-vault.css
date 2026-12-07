@@ -190,3 +190,8 @@ button.filename.subpage { padding-inline-start: 18px; }
 @media (max-width: 650px) {
   :root[data-embedded] .hero { grid-template-columns: 1fr; }
 }
+
+:root[data-theme=garden]{--page:#ece5dd;--surface:#fff;--body:#3b4a54;--link:#005a91;--bg:#ece5dd;--paper:#fff;--panel:#f7f8f6;--ink:#24352f;--muted:#54656f;--accent:#075e54;--line:#cbc8be;--wash:#dcf8c6;--hero:#dcf8c6}
+:root[data-theme=classic]{--page:#fafaf9;--surface:#fff;--body:#37352f;--link:#0065be;--bg:#fafaf9;--paper:#fff;--panel:#f6f5f4;--ink:#37352f;--muted:#5d5b54;--accent:#5645d4;--line:#e5e3df;--wash:#f6f5f4;--hero:#e6e0f5}
+
+:root[data-theme=chief]{--page:#fafaf8;--surface:#fff;--body:#535c6b;--link:#2b518a;--bg:#eceef2;--paper:#fafaf8;--panel:#f2f3f5;--ink:#252a35;--muted:#535c6b;--accent:#34568c;--line:#d5dae2;--wash:#e8eef8;--hero:#e2e9f4}

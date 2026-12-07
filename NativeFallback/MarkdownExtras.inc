@@ -142,11 +142,13 @@ static NSRegularExpression *AgentMDDestinationPattern(void) {
         [html appendFormat:@"<li id='agentmd-fn-%lu'>", (unsigned long)number];
         [self appendMarkdownBlocks:self.markdownFootnotes[key] output:html depth:1];
         NSUInteger uses = [self.markdownFootnoteUses[key] unsignedIntegerValue];
+        if ([html hasSuffix:@"</p>"]) [html deleteCharactersInRange:NSMakeRange(html.length - 4, 4)];
+        else [html appendString:@"<p class=\'md-footnote-links\'>"];
         for (NSUInteger count = 1; count <= uses; count++) {
             [html appendFormat:@" <a class='md-footnote-back' href='#agentmd-fnref-%lu-%lu' aria-label='Back to reference %lu'>↩</a>",
                 (unsigned long)number, (unsigned long)count, (unsigned long)number];
         }
-        [html appendString:@"</li>"];
+        [html appendString:@"</p></li>"];
     }
     [html appendString:@"</ol></section>"];
 }
@@ -284,7 +286,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         admonition = [NSRegularExpression regularExpressionWithPattern:@"^!!![ \\t]+(note|tip|important|warning|caution)(?:[ \\t]+\"([^\"]*)\")?[ \\t]*$" options:NSRegularExpressionCaseInsensitive error:nil];
-        summary = [NSRegularExpression regularExpressionWithPattern:@"^<summary>([^<>]+)</summary>[ \\t]*$" options:NSRegularExpressionCaseInsensitive error:nil];
+        summary = [NSRegularExpression regularExpressionWithPattern:@"^\\s*<summary>\\s*([^<>]+?)\\s*</summary>\\s*$" options:NSRegularExpressionCaseInsensitive error:nil];
         definition = [NSRegularExpression regularExpressionWithPattern:@"^ {0,3}:[ \\t]+(.+)$" options:0 error:nil];
     });
     NSTextCheckingResult *alert = AgentMDMatch(admonition, line);
@@ -307,25 +309,31 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
         return YES;
     }
     BOOL centered = [@[@"<div align=\"center\">", @"<div align='center'>", @"<div align=center>"] containsObject:line.lowercaseString];
-    BOOL details = [line caseInsensitiveCompare:@"<details>"] == NSOrderedSame;
+    NSString *opening = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].lowercaseString;
+    BOOL details = [@[@"<details>", @"<details open>", @"<details open=\"\" >",@"<details open=\"\">"] containsObject:opening];
     if (centered || details) {
         NSString *tag = centered ? @"div" : @"details";
         NSString *closing = [NSString stringWithFormat:@"</%@>", tag];
         BOOL fenced = NO;
         for (; end < lines.count; end++) {
             if (AgentMDFence(lines[end])) fenced = !fenced;
-            if (!fenced && [lines[end] caseInsensitiveCompare:closing] == NSOrderedSame) break;
+            if (!fenced && [[lines[end] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] caseInsensitiveCompare:closing] == NSOrderedSame) break;
         }
         if (end < lines.count) {
             NSUInteger bodyStart = start + 1;
-            NSString *label = nil;
+            NSString *label = nil, *summarySource = nil;
             if (details) {
-                NSTextCheckingResult *match = AgentMDMatch(summary, lines[bodyStart]);
+                while (bodyStart < end && AgentMDBlank(lines[bodyStart])) bodyStart++;
+                NSUInteger firstSummaryLine = bodyStart;
+                while (bodyStart < end && [lines[bodyStart++] rangeOfString:@"</summary>" options:NSCaseInsensitiveSearch].location == NSNotFound) {}
+                summarySource = [self sourceForMarkdownLines:lines start:firstSummaryLine end:bodyStart];
+                NSTextCheckingResult *match = AgentMDMatch(summary, summarySource);
                 if (!match) return NO;
-                label = AgentMDGroup(lines[bodyStart++], match, 1);
+                label = AgentMDGroup(summarySource, match, 1);
             }
-            if (details) [html appendFormat:@"<details class='md-details'><summary contenteditable='false' %@>%@</summary>",
-                [self markdownSourceAttribute:lines[start + 1]], [self escape:label]];
+            if (details) [html appendFormat:@"<details class='md-details'%@ data-md-opening=\"%@\"><summary contenteditable='false' %@>%@</summary>",
+                [opening containsString:@" open"] ? @" open" : @"", [self markdownAttribute:line],
+                [self markdownSourceAttribute:summarySource], [self inlineHTML:label]];
             else [html appendFormat:@"<div class='md-centered-html' contenteditable='false' %@>",
                 [self markdownSourceAttribute:[self sourceForMarkdownLines:lines start:start end:end + 1]]];
             [self appendMarkdownBlocks:[lines subarrayWithRange:NSMakeRange(bodyStart, end - bodyStart)] output:html depth:depth + 1];

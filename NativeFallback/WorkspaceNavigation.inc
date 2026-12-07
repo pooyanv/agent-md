@@ -32,7 +32,7 @@
 
     self.pagesHeading = [self label:@"Pages" size:12 weight:NSFontWeightSemibold];
     NSButton *newPage = [self button:@"+" action:@selector(showVaultCreateMenu:)];
-    newPage.toolTip = @"Create a page, subpage, feature, or folder";
+    newPage.toolTip = @"Create a document or folder";
     newPage.accessibilityLabel = @"Create a page";
     NSStackView *heading = [NSStackView stackViewWithViews:@[self.pagesHeading, [[NSView alloc] initWithFrame:NSZeroRect], newPage]];
     heading.edgeInsets = NSEdgeInsetsMake(8, 17, 6, 13);

@@ -138,7 +138,7 @@ struct NoteEditor: NSViewRepresentable {
         let rtl = tab.direction.isRTL(tab.text)
         editor.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
         editor.alignment = rtl ? .right : .left
-        let font = (rtl && theme >= 9 ? Self.un8PersianFont : nil) ?? .monospacedSystemFont(ofSize:13, weight:.regular)
+        let font = (rtl && (9...10).contains(theme) ? Self.un8PersianFont : nil) ?? .monospacedSystemFont(ofSize:13, weight:.regular)
         if editor.font != font { editor.font = font }
         if context.coordinator.focusRequest != tab.focusRequest {
             context.coordinator.focusRequest = tab.focusRequest

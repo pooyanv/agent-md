@@ -40,7 +40,7 @@
         if (!self) return;
         NSMutableArray<NSURL *> *valid = [NSMutableArray array];
         for (NSURL *url in files) {
-            if ([@[@"md", @"markdown", @"mmd", @"feature"] containsObject:url.pathExtension.lowercaseString]) [valid addObject:url];
+            if ([@[@"md", @"markdown", @"mmd", @"feature", @"json"] containsObject:url.pathExtension.lowercaseString]) [valid addObject:url];
         }
         [self flushPreviewThen:^{ [self openDocumentURLs:valid]; }];
     };

@@ -154,7 +154,7 @@ static NSString *const AgentRestoreTabs = @"AgentMD.restoreTabs";
 static NSString *const AgentLastTabs = @"AgentMD.lastTabs";
 static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 
-enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
+enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, AgentThemeClassic = 12, AgentThemeChief = 13 };
 
 #import "RenderedArtifact.h"
 
@@ -302,6 +302,10 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 @property(nonatomic,assign) NSInteger themeMode;
 @property(nonatomic,assign) NSInteger directionMode;
 @property(nonatomic,copy) NSString *renderMarkdown;
+@property(nonatomic,copy) NSString *draftExtension;
+@property(nonatomic,strong) NSURL *draftDirectory;
+@property(nonatomic,strong) NSURL *draftParent;
+@property(nonatomic,copy) NSString *draftParentRevision;
 @property(nonatomic,strong) NSMutableDictionary<NSString *,NSArray<NSString *> *> *markdownReferences;
 @property(nonatomic,strong) NSMutableDictionary<NSString *,NSArray<NSString *> *> *markdownFootnotes;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSDictionary *> *markdownDefinitionLines;
@@ -449,7 +453,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSNumber *startupMode = [NSUserDefaults.standardUserDefaults objectForKey:@"AgentMD.startupMode"];
     self.mode = startupMode && startupMode.integerValue >= 0 && startupMode.integerValue <= 2 ? startupMode.integerValue : 2;
     self.themeMode = [NSUserDefaults.standardUserDefaults integerForKey:@"AgentMD.theme"];
-    if (self.themeMode < 0 || self.themeMode > AgentThemeUn8Dark) self.themeMode = 0;
+    if (self.themeMode < 0 || self.themeMode > AgentThemeChief) self.themeMode = 0;
     self.directionMode = MAX(0, MIN(2, [NSUserDefaults.standardUserDefaults integerForKey:@"AgentMD.textDirection"]));
     self.codeWrap = [NSUserDefaults.standardUserDefaults boolForKey:@"AgentMD.wrapCode"];
     self.slashRange = NSMakeRange(NSNotFound, 0);
@@ -585,7 +589,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.navigationSelector.toolTip = @"Switch between the vault and page navigation";
     NSTextField *themeLabel = [self label:@"Theme" size:11 weight:NSFontWeightRegular];
     self.themePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    [self.themePopup addItemsWithTitles:@[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark"]];
+    [self populateEditorThemes:self.themePopup];
     self.themePopup.target = self;
     self.themePopup.action = @selector(changeTheme:);
     self.themePopup.accessibilityLabel = @"Theme";
@@ -743,7 +747,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self.vaultLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
     [titleBar addArrangedSubview:self.vaultLabel];
     NSButton *add = [self button:@"+" action:@selector(showVaultCreateMenu:)];
-    add.toolTip = @"Create note, feature, or folder";
+    add.toolTip = @"Create a document or folder";
     add.accessibilityLabel = @"Create item in vault";
     [titleBar addArrangedSubview:add];
     [stack addArrangedSubview:titleBar];
@@ -822,7 +826,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         [url getResourceValue:&isPackage forKey:NSURLIsPackageKey error:nil];
         if (isLink.boolValue || isPackage.boolValue) continue;
         if (self.notionExport && isDirectory.boolValue && ![self.exportPageFolders containsObject:url.path.stringByResolvingSymlinksInPath]) continue;
-        if (!isDirectory.boolValue && ![@[@"md", @"markdown", @"mmd", @"feature"] containsObject:url.pathExtension.lowercaseString]) continue;
+        if (!isDirectory.boolValue && ![@[@"md", @"markdown", @"mmd", @"feature", @"json"] containsObject:url.pathExtension.lowercaseString]) continue;
         AgentVaultItem *item = [AgentVaultItem new];
         item.url = url;
         item.directory = isDirectory.boolValue;
@@ -1080,12 +1084,13 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (!cell) {
         cell = [[AgentVaultCell alloc] initWithFrame:NSMakeRect(0, 0, 200, 29)];
         cell.identifier = @"VaultCell";
-        NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(5, 6, 16, 16)];
+        NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(5, 6.5, 16, 16)];
         icon.imageScaling = NSImageScaleProportionallyDown;
         [cell addSubview:icon];
         cell.imageView = icon;
         cell.pageIconLabel = [self label:@"" size:13 weight:NSFontWeightRegular];
-        cell.pageIconLabel.frame = NSMakeRect(4, 5, 22, 19);
+        cell.pageIconLabel.frame = NSMakeRect(2, 6, 22, 17);
+        cell.pageIconLabel.alignment = NSTextAlignmentCenter;
         [cell addSubview:cell.pageIconLabel];
         NSButton *iconButton = [self button:@"" action:@selector(choosePageIconFromRow:)];
         iconButton.frame = NSMakeRect(2,2,25,25);
@@ -1094,7 +1099,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         iconButton.accessibilityLabel = @"Change page icon";
         [cell addSubview:iconButton];
         NSTextField *name = [NSTextField labelWithString:@""];
-        name.frame = NSMakeRect(28, 4, 134, 22);
+        name.frame = NSMakeRect(28, 6, 134, 17);
         name.autoresizingMask = NSViewWidthSizable;
         name.lineBreakMode = NSLineBreakByTruncatingMiddle;
         name.font = [NSFont systemFontOfSize:12];
@@ -1123,7 +1128,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     CGFloat right = NSWidth(cell.bounds);
     cell.moreButton.frame = NSMakeRect(right - 28,3,24,24);
     cell.hideButton.frame = NSMakeRect(right - (cell.showsPageActions ? 54 : 30),3,26,24);
-    cell.textField.frame = NSMakeRect(28,4,MAX(10,right - (cell.showsPageActions ? 83 : 61)),22);
+    cell.textField.frame = NSMakeRect(28,6,MAX(10,right - (cell.showsPageActions ? 83 : 61)),17);
     cell.hideButton.hidden = YES;
     cell.hideButton.contentTintColor = cell.textField.textColor;
     cell.hideButton.accessibilityLabel = [@"Hide from Sidebar: " stringByAppendingString:node.url.lastPathComponent];
@@ -1163,7 +1168,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!name.length || [name hasPrefix:@"."] || [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/:\n\r"]].location != NSNotFound) { [self showError:@"Use a visible filename without /, :, or line breaks."]; return NO; }
     if (!name.pathExtension.length) name = [name stringByAppendingPathExtension:url.pathExtension];
-    if (![@[@"md",@"markdown",@"mmd",@"feature"] containsObject:name.pathExtension.lowercaseString]) { [self showError:@"Use .md, .markdown, .mmd, or .feature."]; return NO; }
+    if (![@[@"md",@"markdown",@"mmd",@"feature",@"json"] containsObject:name.pathExtension.lowercaseString]) { [self showError:@"Use .md, .markdown, .mmd, .feature, or .json."]; return NO; }
     NSURL *destination = [url.URLByDeletingLastPathComponent URLByAppendingPathComponent:name];
     if ([destination.path isEqualToString:url.path]) return YES;
     NSString *oldIcon = [self customPageIconForURL:url];
@@ -1258,15 +1263,20 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     return item.directory ? item.url : item.url.URLByDeletingLastPathComponent;
 }
 
-- (void)showVaultCreateMenu:(NSButton *)button {
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:self.modernNavigation ? @"Create Page" : @"Create in Vault"];
-    NSMenuItem *note = [menu addItemWithTitle:self.modernNavigation ? @"New Page…" : @"New Markdown Note…" action:@selector(newVaultNote:) keyEquivalent:@""];
-    NSMenuItem *page = [menu addItemWithTitle:@"New Subpage…" action:@selector(newSubpage:) keyEquivalent:@""]; page.target=self;
-    NSMenuItem *feature = [menu addItemWithTitle:@"New Gherkin Feature…" action:@selector(newVaultFeature:) keyEquivalent:@""];
+- (NSMenu *)vaultCreateMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Create in Vault"];
+    [menu addItemWithTitle:self.modernNavigation ? @"New Page" : @"New Markdown Note" action:@selector(newVaultNote:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"New Subpage" action:@selector(newSubpage:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"New Gherkin Feature" action:@selector(newVaultFeature:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"New Canvas" action:@selector(newVaultCanvas:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"New JSON" action:@selector(newVaultJSON:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"New Audio Note" action:@selector(newAudioNote:) keyEquivalent:@""].target = self;
     [menu addItem:[NSMenuItem separatorItem]];
-    NSMenuItem *folder = [menu addItemWithTitle:@"New Folder…" action:@selector(newVaultFolder:) keyEquivalent:@""];
-    note.target = self; feature.target = self; folder.target = self;
-    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds)) inView:button];
+    [menu addItemWithTitle:@"New Folder…" action:@selector(newVaultFolder:) keyEquivalent:@""].target = self;
+    return menu;
+}
+- (void)showVaultCreateMenu:(NSButton *)button {
+    [self.vaultCreateMenu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds)) inView:button];
 }
 
 - (NSString *)requestedVaultName:(NSString *)prompt suggested:(NSString *)suggested {
@@ -1287,22 +1297,15 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     return name;
 }
 
-- (void)newVaultNote:(id)sender { [self createVaultFileWithExtension:@"md"]; }
-- (void)newVaultFeature:(id)sender { [self createVaultFileWithExtension:@"feature"]; }
-- (void)createVaultFileWithExtension:(NSString *)extension {
-    if (!self.vaultURL) { [self openFolderPanel:nil]; if (!self.vaultURL) return; }
-    NSURL *directory = [self selectedVaultDirectory];
-    NSString *name = [self requestedVaultName:[extension isEqualToString:@"feature"] ? @"New Gherkin feature" : @"New Markdown note" suggested:[@"Untitled" stringByAppendingPathExtension:extension]];
-    if (!name) return;
-    if (![@[@"md", @"markdown", @"mmd", @"feature"] containsObject:name.pathExtension.lowercaseString]) name = [name stringByAppendingPathExtension:extension];
-    NSURL *url = [directory URLByAppendingPathComponent:name];
-    if (![self isURLInVault:url]) { [self showError:@"The note must stay inside the vault."]; return; }
-    if (![self prepareForDocumentSwitch]) return;
-    int descriptor = open(url.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL, 0644);
-    if (descriptor < 0) { [self showError:[NSString stringWithFormat:@"Could not create %@: %@", name, [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil].localizedDescription]]; return; }
-    close(descriptor);
-    [self reloadVault];
-    [self openURL:url skipConfirmation:YES];
+- (void)newVaultNote:(id)sender { [self newDocument:sender]; }
+- (void)newVaultFeature:(id)sender {
+    [self flushPreviewThen:^{ [self createDraftWithExtension:@"feature" initial:@"" directory:[self selectedVaultDirectory]]; }];
+}
+- (void)newVaultJSON:(id)sender {
+    [self flushPreviewThen:^{ [self createDraftWithExtension:@"json" initial:@"{}" directory:[self selectedVaultDirectory]]; }];
+}
+- (void)newVaultCanvas:(id)sender {
+    [self flushPreviewThen:^{ [self createDraftWithExtension:@"mmd" initial:[self canvasStarterForSequence:NO] directory:[self selectedVaultDirectory]]; }];
 }
 
 - (void)newVaultFolder:(id)sender {
@@ -1442,40 +1445,29 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         if (error) *error = [self resourceError:@"Use the .mmd extension for a Pure Canvas file."];
         return NO;
     }
-    NSString *starter = sequence ? @"sequenceDiagram\n    participant A as Sender\n    participant B as Receiver\n    A->>B: First message\n" :
-        @"flowchart LR\n    A[Start] --> B[Next step]\n";
-    NSData *diagram = [starter dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *diagram = [[self canvasStarterForSequence:sequence] dataUsingEncoding:NSUTF8StringEncoding];
     return [diagram writeToURL:url options:NSDataWritingWithoutOverwriting error:error];
+}
+
+- (NSString *)canvasStarterForSequence:(BOOL)sequence {
+    return sequence ? @"sequenceDiagram\n    participant A as Sender\n    participant B as Receiver\n    A->>B: First message\n" :
+        @"flowchart LR\n    A[Start] --> B[Next step]\n";
 }
 
 - (void)showPureCanvas:(id)sender {
     [self.window makeKeyAndOrderFront:nil];
     [self flushPreviewThen:^{
-        if (![self prepareForDocumentSwitch]) return;
-        NSSavePanel *panel = [NSSavePanel savePanel];
-        panel.title = @"New Diagram Canvas";
-        panel.prompt = @"Create Canvas";
-        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"mmd" conformingToType:UTTypePlainText]];
-        panel.nameFieldStringValue = @"Untitled Canvas.mmd";
-        panel.directoryURL = self.vaultURL;
+        NSAlert *prompt = [NSAlert new];
+        prompt.messageText = @"New Diagram Canvas";
+        [prompt addButtonWithTitle:@"Create"];
+        [prompt addButtonWithTitle:@"Cancel"];
         NSPopUpButton *type = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,180,25) pullsDown:NO];
         [type addItemsWithTitles:@[@"Flowchart", @"Sequence diagram"]];
         type.accessibilityLabel = @"Diagram type";
-        NSStackView *options = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"Diagram type"], type]];
-        options.spacing = 8;
-        panel.accessoryView = options;
-
-        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
-            if (response != NSModalResponseOK) return;
-            NSError *error = nil;
-            if (![self createPureCanvasAtURL:panel.URL sequence:type.indexOfSelectedItem == 1 error:&error]) {
-                [self showError:error.localizedDescription ?: @"Could not create the canvas."];
-                return;
-            }
-            self.mode = 2;
-            [self applyWorkspaceMode];
-            [self openURL:panel.URL skipConfirmation:YES];
-        }];
+        prompt.accessoryView = type;
+        if ([prompt runModal] == NSAlertFirstButtonReturn) {
+            [self createDraftWithExtension:@"mmd" initial:[self canvasStarterForSequence:type.indexOfSelectedItem == 1] directory:[self selectedVaultDirectory]];
+        }
     }];
 }
 
@@ -1657,7 +1649,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
             options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
         for (NSURL *file in files) {
             NSString *extension = file.pathExtension.lowercaseString;
-            if (![@[@"md", @"markdown", @"mmd", @"feature"] containsObject:extension]) continue;
+            if (![@[@"md", @"markdown", @"mmd", @"feature", @"json"] containsObject:extension]) continue;
             NSNumber *regular = nil;
             if (![file getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil] || !regular.boolValue) continue;
             NSError *error = nil;
@@ -1768,31 +1760,39 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     } else [self createNewDocument];
 }
 - (void)createNewDocument {
-    if (![self prepareForDocumentSwitch]) return;
-    if (self.mode == 1) self.mode = 2;
-    self.modeSelector.selectedSegment = self.mode;
-    [self applyWorkspaceMode];
-    if (self.vaultURL) {
-        NSURL *directory = [self selectedVaultDirectory];
-        for (NSUInteger number = 1; number < 10000; number++) {
-            NSString *name = number == 1 ? @"Untitled.md" : [NSString stringWithFormat:@"Untitled %lu.md", (unsigned long)number];
-            NSURL *url = [directory URLByAppendingPathComponent:name];
-            if (![self isURLInVault:url]) return;
-            int descriptor = open(url.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL, 0644);
-            if (descriptor >= 0) { close(descriptor); [self reloadVault]; [self openURL:url skipConfirmation:YES]; [self.window makeFirstResponder:self.mode == 0 ? self.editor : self.preview]; return; }
-            if (errno != EEXIST) { [self showError:[NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil].localizedDescription]; return; }
-        }
-        [self showError:@"Choose a different name for the new file."];
-        return;
-    }
+    [self createDraftWithExtension:@"md" initial:@"" directory:[self selectedVaultDirectory]];
+}
+- (BOOL)createDraftWithExtension:(NSString *)extension initial:(NSString *)initial directory:(NSURL *)directory {
+    if (![self prepareForDocumentSwitch]) return NO;
     [self resetUntitledDocument];
+    self.draftExtension = extension;
+    self.draftDirectory = directory;
     self.untitledTab = YES;
+    if ([extension isEqualToString:@"json"]) self.mode = 0;
+    else if ([extension isEqualToString:@"mmd"] || self.mode == 1) self.mode = 2;
+    self.modeSelector.selectedSegment = self.mode;
+    self.editor.string = initial;
+    self.lastSavedText = initial;
+    NSString *name = [@"Untitled" stringByAppendingPathExtension:extension];
+    self.fileLabel.stringValue = self.window.title = name;
+    [self applyWorkspaceMode];
+    [self applyDocumentDirection];
     [self refreshDocumentTabs];
+    [self updatePreview];
+    [self.window makeFirstResponder:self.mode == 0 ? self.editor : self.preview];
+    return YES;
+}
+- (void)clearDraftLocation {
+    self.draftExtension = nil;
+    self.draftDirectory = nil;
+    self.draftParent = nil;
+    self.draftParentRevision = nil;
 }
 - (void)resetUntitledDocument {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autosave) object:nil];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updatePreview) object:nil];
     self.fileURL = nil;
+    [self clearDraftLocation];
     self.untitledTab = NO;
     self.lastSavedText = @"";
     self.slashMenuVisible = NO;
@@ -1821,7 +1821,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSModalResponse choice = [alert runModal];
     if (choice == NSAlertSecondButtonReturn) return YES;
     if (choice != NSAlertFirstButtonReturn) return NO;
-    [self presentSavePanel];
+    [self finishSave];
     return self.fileURL != nil && [self.editor.string isEqualToString:self.lastSavedText];
 }
 
@@ -1829,7 +1829,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSString *name = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (name.length == 0) name = @"Untitled.md";
     NSString *extension = name.pathExtension.lowercaseString;
-    if (![@[@"md", @"markdown", @"mmd", @"feature"] containsObject:extension]) name = [name stringByAppendingPathExtension:@"md"];
+    if (![@[@"md", @"markdown", @"mmd", @"feature", @"json"] containsObject:extension]) name = [name stringByAppendingPathExtension:@"md"];
     return name;
 }
 
@@ -1846,7 +1846,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self syncMCPGuideTheme];
     [self refreshProjectBoard];
     BOOL evening = self.themeMode == 2;
-    BOOL un8 = self.themeMode >= AgentThemeUn8Light;
+    BOOL un8 = (self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark);
     BOOL un8Dark = self.themeMode == AgentThemeUn8Dark;
     self.darkMode = self.themeMode == 1 || self.themeMode == 3 || self.themeMode == 4 || un8Dark;
     self.window.appearance = [NSAppearance appearanceNamed:(!self.darkMode && !evening) ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
@@ -1893,12 +1893,30 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         body = [self colorWithHex:un8Dark ? 0xE5E8F1 : 0x39445C];
         accent = title = [self colorWithHex:un8Dark ? 0xC0B5FA : 0x5B49C1];
     }
+    if (self.themeMode == AgentThemeGarden) {
+        canvas = [self colorWithHex:0xF0F2F5];
+        surface = [self colorWithHex:0xECE5DD];
+        body = [self colorWithHex:0x24352F];
+        accent = title = [self colorWithHex:0x075E54];
+    }
+    if (self.themeMode == AgentThemeClassic) {
+        canvas = [self colorWithHex:0xF6F5F4];
+        surface = [self colorWithHex:0xFFFFFF];
+        body = title = [self colorWithHex:0x37352F];
+        accent = [self colorWithHex:0x5645D4];
+    }
+    if (self.themeMode == AgentThemeChief) {
+        canvas = [self colorWithHex:0xECEEF2];
+        surface = [self colorWithHex:0xFAFAF8];
+        body = title = [self colorWithHex:0x252A35];
+        accent = [self colorWithHex:0x34568C];
+    }
     for (NSView *view in @[self.window.contentView, self.headerView, self.modeToolbar, self.pagePathBar]) {
         view.wantsLayer = YES;
         view.layer.backgroundColor = (view == self.window.contentView ? canvas : surface).CGColor;
     }
     NSColor *sidebarColor = self.themeMode == 5 ? [self colorWithHex:0xF5F5F0] : surface;
-    if (self.themeMode == 7 || un8) sidebarColor = canvas;
+    if (self.themeMode == 7 || un8 || self.themeMode == AgentThemeClassic || self.themeMode == AgentThemeGarden || self.themeMode == AgentThemeChief) sidebarColor = canvas;
     if (self.themeMode == 8) sidebarColor = [self colorWithHex:0xEEEDE7];
     self.vaultSidebar.layer.backgroundColor = sidebarColor.CGColor;
     self.vaultOutline.backgroundColor = sidebarColor;
@@ -1929,7 +1947,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     self.slashHint.textColor = body;
     self.themePopup.contentTintColor = accent;
     self.directionPopup.contentTintColor = accent;
-    [self.themePopup selectItemAtIndex:self.themeMode];
+    [self.themePopup selectItemWithTag:self.themeMode];
     [self.directionPopup selectItemAtIndex:self.directionMode];
     self.modeSelector.selectedSegmentBezelColor = accent;
     ((AgentModeControl *)self.modeSelector).khesht = evening;
@@ -1952,11 +1970,28 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [self applyDocumentDirection];
 }
 
+- (void)populateEditorThemes:(NSPopUpButton *)picker {
+    NSArray *titles = @[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief"];
+    NSArray *groups = @[@[@"Light", @[@0,@5,@6,@7,@8,@9,@11,@12,@13]],
+                        @[@"Dark", @[@1,@2,@3,@4,@10]]];
+    for (NSArray *group in groups) {
+        NSMenuItem *heading = [NSMenuItem sectionHeaderWithTitle:group[0]];
+        heading.tag = -1;
+        [picker.menu addItem:heading];
+        for (NSNumber *item in group[1]) {
+            [picker addItemWithTitle:titles[item.unsignedIntegerValue]];
+            picker.lastItem.tag = item.integerValue;
+        }
+    }
+    [picker selectItemWithTag:0];
+}
+
 - (void)changeTheme:(NSPopUpButton *)sender {
-    NSInteger theme = sender.indexOfSelectedItem;
+    NSInteger theme = sender.selectedTag;
+    if (theme < 0 || theme > AgentThemeChief) return;
     [self flushPreviewThen:^{
         self.themeMode = theme;
-        [self.themePopup selectItemAtIndex:theme];
+        [self.themePopup selectItemWithTag:theme];
         [NSUserDefaults.standardUserDefaults setInteger:theme forKey:@"AgentMD.theme"];
         [self applyTheme];
         [self updatePreview];
@@ -1978,7 +2013,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     BOOL rtl = [self documentIsRTL];
     self.editor.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
     self.editor.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    NSString *persianFont = self.themeMode >= AgentThemeUn8Light ? @"AzarMehr-DS3Regular" : @"AzarMehr-DS2";
+    NSString *persianFont = (self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark) ? @"AzarMehr-DS3Regular" : @"AzarMehr-DS2";
     NSFont *font = rtl ? [NSFont fontWithName:persianFont size:16] : [NSFont fontWithName:@"Cascadia Code" size:14];
     self.editor.font = font ?: (rtl ? [NSFont systemFontOfSize:16] : [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightRegular]);
 }
@@ -2048,6 +2083,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (void)selectEditorMode:(NSInteger)requestedMode {
+    if (requestedMode == 2 && [self isJSONDocument]) { self.modeSelector.selectedSegment = self.mode; return; }
     if (requestedMode == self.mode) return;
     [self flushPreviewThen:^{
         self.mode = requestedMode;
@@ -2058,7 +2094,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }];
 }
 - (void)insertMermaidCanvas:(id)sender {
-    if ([self isFeatureDocument]) { [self showError:@"Create a Markdown note to add a canvas."]; return; }
+    if ([self isFeatureDocument] || [self isJSONDocument]) { [self showError:@"Create a Markdown note to add a canvas."]; return; }
     [self flushPreviewThen:^{
         self.mode = 0; self.modeSelector.selectedSegment = 0; [self applyWorkspaceMode];
         NSRange range = self.editor.selectedRange;
@@ -2071,7 +2107,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     NSData *sourceData = [NSJSONSerialization dataWithJSONObject:@[self.renderMarkdown ?: self.editor.string] options:0 error:nil];
     NSString *sourceJSON = [[[NSString alloc] initWithData:sourceData encoding:NSUTF8StringEncoding] stringByReplacingOccurrencesOfString:@"</" withString:@"<\\/"];
     NSMutableString *head = [NSMutableString stringWithString:@"<link rel='stylesheet' href='workspace.css'><link rel='stylesheet' href='json-grid.css'>"];
-    if (self.themeMode >= AgentThemeUn8Light) {
+    if ((self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark)) {
         [head appendString:@"<link rel='stylesheet' href='un8.css'>"];
     }
     [head appendFormat:@"<script type='application/json' id='agentmd-source'>%@</script>", sourceJSON];
@@ -2236,7 +2272,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 
 - (void)openPanel:(id)sender {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.allowedFileTypes = @[@"md", @"markdown", @"mmd", @"feature"];
+    panel.allowedFileTypes = @[@"md", @"markdown", @"mmd", @"feature", @"json"];
     panel.allowsMultipleSelection = YES; panel.canChooseDirectories = NO;
     if ([panel runModal] == NSModalResponseOK) [self flushPreviewThen:^{ [self openDocumentURLs:panel.URLs]; }];
 }
@@ -2247,8 +2283,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         [self.pendingDocumentURLs addObject:url];
         return YES;
     }
-    if (![@[@"md", @"markdown", @"mmd", @"feature"] containsObject:url.pathExtension.lowercaseString]) {
-        [self showError:@"Open a .md, .markdown, .mmd, or .feature file."];
+    if (![@[@"md", @"markdown", @"mmd", @"feature", @"json"] containsObject:url.pathExtension.lowercaseString]) {
+        [self showError:@"Open a Markdown, Mermaid, Gherkin, or JSON file."];
         return NO;
     }
     BOOL sameDocument = [self.fileURL.standardizedURL isEqual:url.standardizedURL];
@@ -2268,7 +2304,12 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updatePreview) object:nil];
     self.lastSavedText = contents;
     self.untitledTab = NO;
+    [self clearDraftLocation];
     self.fileURL = url; [self rememberRecentPage:url]; self.editor.string = contents; self.window.title = url.lastPathComponent;
+    if ([self isJSONDocument] && self.mode == 2) {
+        self.mode = 0;
+        [self applyWorkspaceMode];
+    }
     [self.editor.undoManager removeAllActionsWithTarget:self.editor];
     [self trackDocumentTab:url replacing:nil];
     [self applyDocumentDirection];
@@ -2308,7 +2349,102 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         completion();
     }];
 }
-- (void)finishSave { if (self.fileURL) [self writeToURL:self.fileURL]; else [self presentSavePanel]; }
+- (NSString *)draftHeadingName {
+    if ([@[@"mmd", @"json"] containsObject:self.draftExtension ?: @"md"]) return nil;
+    NSString *source = [self.editor.string stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+    NSArray<NSString *> *lines = [source componentsSeparatedByString:@"\n"];
+    NSUInteger headingLine = 0;
+    while (headingLine < lines.count && ![lines[headingLine] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) headingLine++;
+    if (headingLine == lines.count) return nil;
+    NSString *first = lines[headingLine];
+    NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:
+        [self.draftExtension isEqualToString:@"feature"] ? @"^Feature:[ \\t]*(.+)$" : @"^ {0,3}#{1,6}[ \\t]+(.+?)(?:[ \\t]+#+)?$" options:0 error:NULL];
+    NSTextCheckingResult *match = [pattern firstMatchInString:first options:0 range:NSMakeRange(0, first.length)];
+    NSString *title = match ? [first substringWithRange:[match rangeAtIndex:1]] : nil;
+    if (!title && headingLine + 1 < lines.count && ![first hasPrefix:@"    "] && ![first hasPrefix:@"\t"] && [lines[headingLine + 1] rangeOfString:@"^ {0,3}(?:=+|-+)[ \\t]*$" options:NSRegularExpressionSearch].location == 0 &&
+        ![first hasPrefix:@"#"] && ![first hasPrefix:@"```"]) title = first;
+    if (!title.length) return nil;
+    NSMutableCharacterSet *invalid = [NSCharacterSet.controlCharacterSet mutableCopy];
+    [invalid addCharactersInString:@"/:"];
+    title = [[title componentsSeparatedByCharactersInSet:invalid] componentsJoinedByString:@" "];
+    title = [title stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" .\t"]];
+    while ([title lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 220) {
+        title = [title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:title.length - 1].location];
+    }
+    return title.length ? title : nil;
+}
+- (void)finishSave {
+    if (self.fileURL) { [self writeToURL:self.fileURL]; return; }
+    NSString *name = [self draftHeadingName];
+    NSURL *directory = self.draftDirectory;
+    if (name.length && directory) {
+        NSString *extension = self.draftExtension ?: @"md";
+        if ([name.pathExtension.lowercaseString isEqualToString:extension]) name = name.stringByDeletingPathExtension;
+        for (NSUInteger number = 1; number < 10000; number++) {
+            NSString *stem = number == 1 ? name : [NSString stringWithFormat:@"%@ %lu", name, (unsigned long)number];
+            NSURL *url = [directory URLByAppendingPathComponent:[stem stringByAppendingPathExtension:extension]];
+            NSError *error = nil;
+            if ([self saveNewDraftToURL:url error:&error]) return;
+            if (error.code == NSFileWriteFileExistsError && [error.domain isEqualToString:NSCocoaErrorDomain]) continue;
+            [self showSaveError:error.localizedDescription ?: @"Could not save this draft."];
+            return;
+        }
+    }
+    if (!directory) { [self presentSavePanel]; return; }
+    NSString *extension = self.draftExtension ?: @"md";
+    NSString *entered = [self requestedVaultName:@"Name this file" suggested:[@"Untitled" stringByAppendingPathExtension:extension]];
+    if (!entered) return;
+    if (![entered.pathExtension.lowercaseString isEqualToString:extension]) entered = [entered stringByAppendingPathExtension:extension];
+    NSError *error = nil;
+    if (![self saveNewDraftToURL:[directory URLByAppendingPathComponent:entered] error:&error]) [self showError:error.localizedDescription];
+}
+- (BOOL)saveNewDraftToURL:(NSURL *)url error:(NSError **)error {
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (self.draftParent && ![self resourceURL:url isInside:self.draftDirectory]) {
+        if (error) *error = [self resourceError:@"Save this draft in its selected folder."];
+        return NO;
+    }
+    NSString *source = self.editor.string;
+    NSURL *parent = self.draftParent;
+    NSString *revision = self.draftParentRevision;
+    if (parent) {
+        NSString *current = [NSString stringWithContentsOfURL:parent encoding:NSUTF8StringEncoding error:error];
+        if (!current || ![current isEqualToString:revision]) {
+            if (error && current) *error = [self resourceError:@"The parent changed on disk. Keep the draft and reopen the parent before adding a subpage."];
+            return NO;
+        }
+        if (![files createDirectoryAtURL:self.draftDirectory withIntermediateDirectories:YES attributes:nil error:error]) return NO;
+        NSURL *support = [files URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:error];
+        NSURL *history = [support URLByAppendingPathComponent:@"AgentMD/History" isDirectory:YES];
+        if (!history || ![files createDirectoryAtURL:history withIntermediateDirectories:YES attributes:nil error:error]) return NO;
+        NSString *backup = [NSString stringWithFormat:@"%@-%@", NSUUID.UUID.UUIDString, parent.lastPathComponent];
+        if (![files copyItemAtURL:parent toURL:[history URLByAppendingPathComponent:backup] error:error]) return NO;
+    }
+    if (![[source dataUsingEncoding:NSUTF8StringEncoding] writeToURL:url options:NSDataWritingWithoutOverwriting error:error]) return NO;
+    if (parent) {
+        NSString *relative = [url.URLByDeletingLastPathComponent.lastPathComponent stringByAppendingPathComponent:url.lastPathComponent];
+        NSString *append = [NSString stringWithFormat:@"%@[%@](%@)\n", [revision hasSuffix:@"\n\n"] ? @"" : [revision hasSuffix:@"\n"] ? @"\n" : @"\n\n",
+            [self markdownLabel:url.lastPathComponent.stringByDeletingPathExtension], [self encodedResourcePath:relative]];
+        NSString *current = [NSString stringWithContentsOfURL:parent encoding:NSUTF8StringEncoding error:NULL];
+        if (![current isEqualToString:revision] || ![[revision stringByAppendingString:append] writeToURL:parent atomically:YES encoding:NSUTF8StringEncoding error:error]) {
+            [files removeItemAtURL:url error:NULL];
+            if (error && !*error) *error = [self resourceError:@"The parent changed before its subpage link could be added."];
+            return NO;
+        }
+    }
+    self.untitledTab = NO;
+    self.fileURL = url;
+    [self clearDraftLocation];
+    self.lastSavedText = source;
+    self.window.title = url.lastPathComponent;
+    [self trackDocumentTab:url replacing:nil];
+    [self rememberRecentPage:url];
+    [self updateStatus:@"Saved"];
+    [self reloadVault];
+    [self revealOpenVaultFile];
+    [self updatePreview];
+    return YES;
+}
 - (void)saveAs:(id)sender {
     NSResponder *responder = self.window.firstResponder;
     if ([responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.preview]) {
@@ -2317,9 +2453,19 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 - (void)presentSavePanel {
     NSSavePanel *panel = [NSSavePanel savePanel];
-    panel.allowedFileTypes = @[@"md", @"markdown", @"mmd", @"feature"];
-    panel.nameFieldStringValue = self.fileURL.lastPathComponent ?: [self normalizedFilename:self.fileLabel.stringValue];
-    if ([panel runModal] == NSModalResponseOK) [self writeToURL:panel.URL];
+    NSString *extension = self.draftExtension;
+    NSArray *extensions = extension ? @[extension] : @[@"md", @"markdown", @"mmd", @"feature", @"json"];
+    NSMutableArray *types = [NSMutableArray array];
+    for (NSString *suffix in extensions) [types addObject:[UTType typeWithFilenameExtension:suffix conformingToType:UTTypePlainText]];
+    panel.allowedContentTypes = types;
+    panel.directoryURL = self.draftDirectory;
+    NSString *heading = [self draftHeadingName];
+    panel.nameFieldStringValue = self.fileURL.lastPathComponent ?: (heading.length
+        ? [heading stringByAppendingPathExtension:extension ?: @"md"] : [self normalizedFilename:self.fileLabel.stringValue]);
+    if ([panel runModal] != NSModalResponseOK) return;
+    if (self.fileURL) { [self writeToURL:panel.URL]; return; }
+    NSError *error = nil;
+    if (![self saveNewDraftToURL:panel.URL error:&error]) [self showError:error.localizedDescription ?: @"Could not save this draft."];
 }
 - (BOOL)writeToURL:(NSURL *)url {
     BOOL sameFile = [self.fileURL.standardizedURL isEqual:url.standardizedURL];
@@ -2366,7 +2512,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 - (void)autosave { if (self.fileURL) [self writeToURL:self.fileURL]; }
 - (void)updateSlashMenuState {
-    if ([self isFeatureDocument]) { self.slashMenuVisible = NO; return; }
+    if ([self isFeatureDocument] || [self isJSONDocument]) { self.slashMenuVisible = NO; return; }
     NSRange selected = self.editor.selectedRange;
     NSString *source = self.editor.string;
     NSUInteger start = selected.location;
@@ -2424,7 +2570,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
 }
 
 - (NSInteger)formattingTarget {
-    if (self.mode == 1 || [self isFeatureDocument] || [self isMermaidDocument]) return 0;
+    if (self.mode == 1 || [self isFeatureDocument] || [self isMermaidDocument] || [self isJSONDocument]) return 0;
     NSResponder *responder = self.window.firstResponder;
     if (responder == self.editor) return 1;
     if ([responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.preview]) return 2;
@@ -2445,7 +2591,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         if (item.tag == AgentWorkspaceBreadcrumbs) return self.mode != 1 && self.modernNavigation;
         return item.tag == AgentWorkspaceTabs || item.tag >= AgentWorkspaceModeSelector || self.mode != 1;
     }
-    if (action==@selector(newSubpage:) || action==@selector(attachFiles:)) return self.mode!=1 && ![self isFeatureDocument] && ![self isMermaidDocument];
+    if (action==@selector(newSubpage:) || action==@selector(attachFiles:)) return self.mode!=1 && ![self isFeatureDocument] && ![self isMermaidDocument] && ![self isJSONDocument];
     if (action == @selector(insertBold:) || action == @selector(insertItalic:) || action == @selector(insertLink:) || action == @selector(insertInlineCode:) || action == @selector(insertCodeBlock:)) return [self formattingTarget] != 0;
     if (action == @selector(toggleVaultSidebar:)) {
         item.title = [NSString stringWithFormat:@"%@ %@", self.vaultSidebar.hidden ? @"Show" : @"Hide",
@@ -2573,8 +2719,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     return [value stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
 }
 - (BOOL)isFeatureDocument {
-    NSString *name = self.fileURL.lastPathComponent ?: self.fileLabel.stringValue;
-    return [name.pathExtension.lowercaseString isEqualToString:@"feature"];
+    return [(self.fileURL.pathExtension.lowercaseString ?: self.draftExtension ?: self.fileLabel.stringValue.pathExtension.lowercaseString) isEqualToString:@"feature"];
 }
 - (NSString *)featureHTMLForLines:(NSArray<NSString *> *)lines {
     NSMutableString *result = [NSMutableString stringWithString:@"<div class='gherkin-document'>"];
@@ -2605,7 +2750,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     [result appendString:@"</div>"];
     return result;
 }
-- (BOOL)isMermaidDocument { return [self.fileURL.pathExtension.lowercaseString isEqualToString:@"mmd"]; }
+- (BOOL)isMermaidDocument { return [(self.fileURL.pathExtension.lowercaseString ?: self.draftExtension) isEqualToString:@"mmd"]; }
+- (BOOL)isJSONDocument { return [(self.fileURL.pathExtension.lowercaseString ?: self.draftExtension) isEqualToString:@"json"]; }
 - (void)updatePreview {
     self.slashHint.stringValue = [self isFeatureDocument] ? self.mode == 2 ? @"Edit Gherkin text and table cells" : @"Gherkin source" : @"Type / for blocks";
     [self refreshPagePath];
@@ -2629,7 +2775,10 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     if (self.themeMode == 8) themeClass = @" paper";
     if (self.themeMode == AgentThemeUn8Light) themeClass = @" un8 un8-light";
     if (self.themeMode == AgentThemeUn8Dark) themeClass = @" un8 un8-dark";
-    NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
+    if (self.themeMode == AgentThemeGarden) themeClass = @" garden";
+    if (self.themeMode == AgentThemeClassic) themeClass = @" classic-theme";
+    if (self.themeMode == AgentThemeChief) themeClass = @" chief";
+    NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] && ![self isJSONDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
     NSString *affordanceCSS = @"body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;color:#00A693;background:#E6ECD8;font-weight:400;padding:3px 7px;border-radius:7px}.table-add-glyph{position:relative}.table-add-glyph::after{opacity:0;position:absolute;z-index:5;display:grid;place-items:center;pointer-events:none;font:400 15px/1 'Cascadia Mono Local','Cascadia Code',monospace;white-space:nowrap;border-radius:17px;transition:opacity 120ms ease}.add-column:hover .table-add-glyph::after{content:'Add a column';left:34px;top:-1px;height:30px;padding:0 15px}.add-row:hover .table-add-glyph::after{content:'Add a row';left:50%;top:34px;height:30px;padding:0 15px;transform:translateX(-50%)}body:not(.dark):not(.evening) .table-add-glyph::after{color:#00A693;background:#E6ECD8}.dark{background:#23212A!important;color:#D8D5E0!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#C5A6FF!important}.dark a{color:#B9A1FF!important}.dark code{background:#35313F!important;color:#F5F2FF!important}.dark blockquote{background:#2D2938!important;border-color:#8E47FF!important;color:#D8D5E0!important}.dark pre{background:#1F1D26!important;border-color:#464052!important;color:#D8D5E0!important}.dark th{background:#2D2938!important;color:#C5A6FF!important}.dark td,.dark th{border-color:#464052!important}.dark .table-add-glyph{background:#23212A;border-color:#464052;color:#B9A1FF}.dark .table-add-glyph::after{color:#B9A1FF;background:#2D2938}.evening{background:#191919!important;color:#EEEAE5!important}.evening h1,.evening h2,.evening h3,.evening h4{color:#DB7A56!important}.evening h1{font-size:48px;letter-spacing:-0.02em}.evening a{color:#DB7A56!important}.evening code{background:#292522!important;color:#F2EFEA!important}.evening blockquote{background:#211F1D!important;border-color:#DB7A56!important;color:#EEEAE5!important}.evening pre{background:#1C1B1A!important;border-color:#3A3531!important;color:#EEEAE5!important}.evening th{background:#24211F!important;color:#DB7A56!important}.evening td,.evening th{border-color:#3A3531!important}.evening .table-add-glyph{background:#191919;border-color:#3A3531;color:#DB7A56}.evening .table-add-glyph::after{color:#DB7A56;background:#24211F}[dir='rtl']{direction:rtl;text-align:right;font-family:'AzarMehr DS2','Tahoma',sans-serif}[dir='rtl'] code,[dir='rtl'] pre,[dir='rtl'] table,[dir='rtl'] .notion-table{direction:ltr;text-align:left}[dir='rtl'] .notion-table{font-family:'Inter Local',Inter,sans-serif}";
     affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 0 35px}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".add-row,.add-column{display:flex!important;align-items:center!important;justify-content:center!important;width:42px!important;height:30px!important;opacity:0!important;border:0!important;background:transparent!important;z-index:5!important;pointer-events:auto!important}.add-row{top:calc(100% + 1px)!important;height:30px!important;width:100%!important}.add-column{left:calc(100% + 1px)!important;top:0!important;bottom:0!important}.add-row:hover,.add-column:hover{opacity:1!important}.add-row:focus:not(:hover),.add-column:focus:not(:hover),.notion-table:focus-within .add-row:not(:hover),.notion-table:focus-within .add-column:not(:hover){opacity:0!important}.table-add-glyph{width:20px!important;height:20px!important;border-radius:6px!important;font-size:15px!important;line-height:20px!important;opacity:0!important;pointer-events:none!important}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{opacity:1!important}.dark .notion-table table,.dark .notion-table td,.dark .notion-table th,.evening .notion-table table,.evening .notion-table td,.evening .notion-table th{border-color:transparent!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#866C8D!important}.dark a{color:#B99DC2!important}.dark blockquote{background:#2C2630!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark th{color:#866C8D!important}.dark code{background:#866C8D!important;color:#FFF8FF!important}.dark pre{background:#24202A!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark .copy-code{color:#866C8D!important;border-color:#866C8D!important;background:#2C2630!important}.dark .table-add-glyph{border-color:#866C8D!important;color:#866C8D!important}.dark .table-add-glyph::after{color:#866C8D!important;background:#2C2630!important}.evening code{background:#8D4A35!important;color:#F7E6DE!important}.evening pre{background:#251B18!important;border-color:#8D4A35!important;color:#F2D5C9!important}.evening th{color:#D86A48!important}.evening .table-add-glyph{border-color:#8D4A35!important;color:#D86A48!important}.evening .table-add-glyph::after{color:#D86A48!important;background:#251B18!important}.slash-command-menu{position:fixed;z-index:40;min-width:220px;max-height:300px;overflow:auto;padding:6px;background:#FFFFFF;border:1px solid #D1CDBF;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);font:14px/1.35 'Inter Local',Inter,sans-serif}.slash-command-menu button{display:block;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:#75736A;text-align:left;cursor:pointer}.slash-command-menu button:hover,.slash-command-menu button:focus{background:#E6ECD8;color:#00A693;outline:none}.dark .slash-command-menu{background:#2C2630;border-color:#866C8D}.dark .slash-command-menu button{color:#F4EEF5}.dark .slash-command-menu button:hover,.dark .slash-command-menu button:focus{background:#866C8D;color:#FFF8FF}.evening .slash-command-menu{background:#251B18;border-color:#8D4A35}.evening .slash-command-menu button{color:#EEEAE5}.evening .slash-command-menu button:hover,.evening .slash-command-menu button:focus{background:#8D4A35;color:#F7E6DE}"];
@@ -2645,7 +2794,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
         [html appendString:@"</body><script src='preview-editor.js'></script></html>"];
         return html;
     }
-    [html appendString:[self markdownFragment:renderSource]];
+    if ([self isJSONDocument]) [html appendFormat:@"<div class='code-wrap'><button class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-json'>\n%@</pre></div>", [self escape:source]];
+    else [html appendString:[self markdownFragment:renderSource]];
     [html appendString:@"</body><script src='canvas-navigation.js'></script><script src='vendor/mermaid.min.js'></script><script src='vendor/temml.min.js'></script><script src='preview-editor.js'></script></html>"];
     return html;
 }
@@ -2951,7 +3101,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10 };
     }
     if ([message.name isEqualToString:@"mermaidEdited"]) { if (self.mode != 1) [self applyMermaidEdit:message.body]; return; }
     if ([message.name isEqualToString:@"previewEdited"]) {
-        if (!message.frameInfo.isMainFrame || self.mode == 1 || [self isMermaidDocument]) return;
+        if (!message.frameInfo.isMainFrame || self.mode == 1 || [self isMermaidDocument] || [self isJSONDocument]) return;
         NSString *updated;
         if ([message.body isKindOfClass:NSDictionary.class]) {
             NSDictionary *edit = message.body;

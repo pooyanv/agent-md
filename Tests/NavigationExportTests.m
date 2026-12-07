@@ -436,11 +436,11 @@ int main(void) {
         [app.preview keyDown:key(app, @"a", 0, NSEventModifierFlagCommand)]; pump(.12);
         check([js(app.preview, @"getSelection().toString().includes('Callout') && getSelection().toString().includes('Bullet')") boolValue], @"Second Command+A selects the whole document");
         js(app.preview, @"(()=>{const pre=document.querySelector('.code-wrap pre');getSelection().collapse(pre.firstChild,4);return document.execCommand('insertText',false,'theme-proof');})()");
-        [app.themePopup selectItemAtIndex:7]; [app changeTheme:app.themePopup];
+        [app.themePopup selectItemWithTag:7]; [app changeTheme:app.themePopup];
         pump(.3); waitForPreview(app);
         check([js(app.preview, @"document.body.classList.contains('lavender') && document.querySelector('.code-wrap pre').textContent.includes('theme-proof')") boolValue] &&
               [app.editor.string containsString:@"0123theme-proof"], @"A theme change keeps pending fenced code edits");
-        [app.themePopup selectItemAtIndex:0]; [app changeTheme:app.themePopup]; pump(.25); waitForPreview(app);
+        [app.themePopup selectItemWithTag:0]; [app changeTheme:app.themePopup]; pump(.25); waitForPreview(app);
 
         NSURL *bidiFixture = [fixture URLByAppendingPathComponent:@"Persian table.md"];
         [@"| Name | Details |\n| --- | --- |\n|  |  |\n\n```text\nfirst\n```"
@@ -727,14 +727,14 @@ int main(void) {
         waitForPreview(app);
         [(NSButton *)app.tabStrip.arrangedSubviews.lastObject performClick:nil];
         pump(.3);
-        check([app.fileURL.lastPathComponent hasPrefix:@"Untitled"] && [app tabIndexForURL:tabA] != NSNotFound,
+        check(!app.fileURL && app.untitledTab && [app tabIndexForURL:tabA] != NSNotFound,
             @"The plus button creates a tab and keeps earlier files open");
 
         NSMenuItem *settingsMenu = [[[NSApp.mainMenu itemArray].firstObject submenu] itemWithTitle:@"Settings"];
         check(settingsMenu.action == @selector(showWorkspaceSettings:) && [settingsMenu.keyEquivalent isEqualToString:@","],
             @"The app menu opens Settings with Command-comma");
         [app showWorkspaceSettings:nil];
-        check(app.settingsWindow.isVisible && app.settingsTheme.indexOfSelectedItem == app.themeMode,
+        check(app.settingsWindow.isVisible && app.settingsTheme.selectedTag == app.themeMode,
             @"Settings opens with the current workspace options");
         check(app.settingsSections.count == 6 && [app.settingsSections[2].title isEqual:@"Menu Bar"] &&
               [app.settingsSections.lastObject.title isEqual:@"Tools and Agents"], @"Settings groups preferences in its sidebar");
@@ -759,6 +759,7 @@ int main(void) {
         NSArray *startupKeys = @[AgentSkipVaultRestore, AgentRestoreTabs, AgentLastTabs, AgentLastActiveTab];
         NSMutableDictionary *previousStartup = [NSMutableDictionary dictionary];
         for (NSString *key in startupKeys) if ([defaults objectForKey:key]) previousStartup[key] = [defaults objectForKey:key];
+        check([app openURL:tabA skipConfirmation:YES], @"Activate a saved tab before persisting its startup state");
         app.workspaceLaunchComplete = YES;
         app.settingsRestoreTabs.state = NSControlStateValueOn;
         [app changeStartupSettings:nil];
@@ -1090,6 +1091,15 @@ int main(void) {
         else [defaults removeObjectForKey:@"AgentMD.agentVaultPath"];
 
 
+        NSMenu *createMenu = app.vaultCreateMenu;
+        check([createMenu itemWithTitle:@"New Canvas"].action == @selector(newVaultCanvas:) &&
+              [createMenu itemWithTitle:@"New JSON"].action == @selector(newVaultJSON:) &&
+              [createMenu itemWithTitle:@"New Audio Note"].action == @selector(newAudioNote:),
+              @"The vault New menu offers Canvas, JSON and Audio Note");
+        check([app.themePopup itemWithTitle:@"Light"].tag == -1 && [app.themePopup itemWithTitle:@"Dark"].tag == -1 &&
+              [app.themePopup itemWithTitle:@"Garden"].tag == 11 && [app.themePopup itemWithTitle:@"Classic"].tag == 12 &&
+              [app.themePopup itemWithTitle:@"Chief"].tag == 13,
+              @"Theme groups keep the persisted theme tags stable");
         NSURL *extrasFixture = [NSBundle.mainBundle URLForResource:@"MarkdownExtras" withExtension:@"md"];
         NSString *extendedMarkdown = [NSString stringWithContentsOfURL:extrasFixture encoding:NSUTF8StringEncoding error:nil];
         check(extendedMarkdown.length > 0, @"Load the extended Markdown fixture");
@@ -1126,6 +1136,9 @@ int main(void) {
         check([js(app.preview, @"document.querySelectorAll('hr').length === 3 && !!document.querySelector('.md-callout-note') && document.querySelectorAll('.md-math math').length === 2") boolValue],
               @"Pasting extended Markdown uses the same native renderer");
         check([app.editor.string containsString:@"[^note]: First paragraph."], @"Pasting keeps definitions in the saved source");
+        check([js(app.preview, @"!!document.querySelector('.code-wrap pre .code-token-keyword') && getComputedStyle(document.querySelector('.task-list .task-text')).gridRowStart === '1'") boolValue],
+              @"Pasted explicit-language blocks are highlighted and nested task labels stay with their checkboxes");
+
 
         NSString *showcasePath = NSProcessInfo.processInfo.environment[@"AGENTMD_MARKDOWN_SHOWCASE"];
         if (showcasePath.length) {

@@ -57,13 +57,20 @@
     return child;
 }
 - (void)newSubpage:(id)sender {
-    if(self.mode==1 || [self isFeatureDocument] || [self isMermaidDocument]) { [self showError:@"Use Edit or Live Edit on a Markdown page to add a subpage."];return; }
+    if (self.mode == 1 || !self.vaultURL || ![self isURLInVault:self.fileURL] ||
+        ![@[@"md", @"markdown"] containsObject:self.fileURL.pathExtension.lowercaseString ?: @""]) {
+        [self showError:@"Open a saved Markdown page in the vault before adding a subpage."];
+        return;
+    }
     [self flushPreviewThen:^{
-        NSString *name=[self requestedVaultName:@"New subpage" suggested:@"Untitled"];
-        if(!name)return;
-        NSError *error=nil;NSURL *child=[self createSubpageNamed:name error:&error];
-        if(!child){[self showError:error.localizedDescription];return;}
-        [self openURL:child skipConfirmation:YES];
+        NSURL *parent = self.fileURL;
+        NSURL *directory = self.modernNavigation ? [self vaultTrailForURL:parent includeHiddenSidebarItems:YES].lastObject.childrenURL : nil;
+        directory = directory ?: [self subpageDirectoryForURL:parent];
+        if (![self isURLInVault:directory]) return;
+        NSString *revision = self.editor.string;
+        if (![self createDraftWithExtension:@"md" initial:@"" directory:directory]) return;
+        self.draftParent = parent;
+        self.draftParentRevision = revision;
     }];
 }
 - (BOOL)resourceURL:(NSURL *)url isInside:(NSURL *)directory {

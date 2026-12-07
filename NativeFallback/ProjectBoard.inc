@@ -187,7 +187,7 @@
         }];
     }
     NSArray *themes = @[@"housh", @"dreams", @"khesht", @"midnight", @"macos", @"notion",
-                       @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
+                       @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief"];
     NSInteger theme = MAX(0, MIN(self.themeMode, (NSInteger)themes.count - 1));
     return @{@"name":vault.lastPathComponent ?: @"Agent Vault", @"available":@(vault != nil),
              @"hasBrief":@([self projectBoardDocument:@"Knowledge/Project Brief.md" vault:vault] != nil),

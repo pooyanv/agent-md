@@ -7,6 +7,7 @@
 }
 
 - (void)configureScreenEdgeAccess:(id)sender { [self openRapidCommand:@"screen-edge-access"]; }
+- (void)newAudioNote:(id)sender { [self openRapidCommand:@"new-audio-note"]; }
 - (void)openRecordings:(id)sender { [self openRapidCommand:@"recordings"]; }
 - (void)openRapidCommand:(NSString *)name {
     NSURL *helper = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/Helpers/Rapid Notes.app"];
@@ -61,7 +62,8 @@
 }
 
 - (NSArray<NSView *> *)buildSettingsPages {
-    self.settingsTheme = [self settingsPopup:self.themePopup.itemTitles action:@selector(changeTheme:)];
+    self.settingsTheme = [self settingsPopup:@[] action:@selector(changeTheme:)];
+    [self populateEditorThemes:self.settingsTheme];
     self.settingsNavigation = [self settingsPopup:@[@"Classic", @"Modern"] action:@selector(changeSettingsNavigation:)];
     self.settingsDirection = [self settingsPopup:self.directionPopup.itemTitles action:@selector(changeDirection:)];
     self.settingsStartupMode = [self settingsPopup:@[@"Edit", @"Read", @"Live Edit"] action:@selector(changeStartupMode:)];
@@ -128,10 +130,18 @@
     ]];
 
     NSArray *themeKeys = @[@"system", @"housh", @"notion", @"khesht", @"dreams", @"midnight",
-                          @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"];
+                          @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief"];
     self.settingsJSONTheme = [self settingsPopup:@[@"System", @"Housh UI", @"Notion", @"Khesht", @"Deep Dreams", @"Midnight Slate",
-        @"macOS Dark", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark"] action:@selector(changeJSONTablePreferences:)];
+        @"macOS Dark", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief"] action:@selector(changeJSONTablePreferences:)];
     for (NSUInteger index = 0; index < themeKeys.count; index++) self.settingsJSONTheme.itemArray[index].representedObject = themeKeys[index];
+    NSArray *items = self.settingsJSONTheme.itemArray;
+    [self.settingsJSONTheme removeAllItems];
+    [self.settingsJSONTheme.menu addItem:[items[0] copy]];
+    for (NSArray *group in @[@[@"Light", @[@1,@2,@7,@8,@9,@10,@12,@13,@14]],
+                            @[@"Dark", @[@3,@4,@5,@6,@11]]]) {
+        [self.settingsJSONTheme.menu addItem:[NSMenuItem sectionHeaderWithTitle:group[0]]];
+        for (NSNumber *item in group[1]) [self.settingsJSONTheme.menu addItem:[items[item.unsignedIntegerValue] copy]];
+    }
     self.settingsJSONWrap = [NSButton checkboxWithTitle:@"Wrap text" target:self action:@selector(changeJSONTablePreferences:)];
     self.settingsJSONSource = [NSButton checkboxWithTitle:@"Show JSON input" target:self action:@selector(changeJSONTablePreferences:)];
     NSStackView *tools = [self settingsPage:@"Tools and Agents" rows:@[
@@ -228,7 +238,7 @@
 - (void)syncWorkspaceSettings {
     if (!self.settingsWindow) return;
     self.settingsWindow.appearance = self.window.appearance;
-    [self.settingsTheme selectItemAtIndex:self.themeMode];
+    [self.settingsTheme selectItemWithTag:self.themeMode];
     [self.settingsDirection selectItemAtIndex:self.directionMode];
     [self.settingsNavigation selectItemAtIndex:self.modernNavigation ? 1 : 0];
     self.settingsWrap.state = self.codeWrap;
@@ -312,7 +322,7 @@
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *theme = settings[@"theme"];
     NSSet *themes = [NSSet setWithArray:@[@"system", @"housh", @"notion", @"khesht", @"dreams", @"midnight",
-                                       @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark"]];
+                                       @"macos", @"clean", @"lavender", @"paper", @"un8-light", @"un8-dark", @"garden", @"classic", @"chief"]];
     if ([themes containsObject:theme ?: NSNull.null]) [defaults setObject:theme forKey:@"AgentMD.jsonTheme"];
     if ([settings[@"wrap"] isKindOfClass:NSNumber.class]) [defaults setBool:![settings[@"wrap"] boolValue] forKey:@"AgentMD.jsonNoWrap"];
     if ([settings[@"source"] isKindOfClass:NSNumber.class]) [defaults setBool:![settings[@"source"] boolValue] forKey:@"AgentMD.jsonHideSource"];

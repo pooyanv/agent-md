@@ -40,7 +40,7 @@ For a Notion Markdown export, Modern opens the page tree inside a single export 
 
 This first vault version is a folder-backed workspace. It does not include Obsidian search, wikilinks, backlinks, or graph view.
 
-The **Vaults** list keeps added folders across launches. Use **Add…** to add a folder, select its name to switch the active vault, or use **−** to remove it from the list. Removal does not delete files. One vault supplies the active file tree. **New** and Command-N create a unique `Untitled.md` file in the active vault or its selected subfolder. Repeated creation uses numbered names and never replaces an existing file.
+The **Vaults** list keeps added folders across launches. Use **Add…** to add a folder, select its name to switch the active vault, or use **−** to remove it from the list. Removal does not delete files. One vault supplies the active file tree. **New** and Command-N open an untitled draft. The first Save uses a leading Markdown heading as the file name in the selected folder. With no heading, Agent MD asks for a name. The vault’s **+** menu also starts Canvas, JSON, and Audio Note workflows.
 
 Command-S saves from the source editor, rendered editor, and Mermaid source field. Pending preview and diagram changes are included before the file is written. Existing files retain the recovery-copy safety model.
 

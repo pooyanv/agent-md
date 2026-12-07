@@ -407,7 +407,7 @@
     if (name) {
       const heading = document.createElement("h2");
       heading.className = "json-report-title";
-      heading.classList.toggle("sans", ["notion", "macos", "clean", "paper", "un8-light", "un8-dark"].includes(theme.value));
+      heading.classList.toggle("sans", ["notion", "macos", "clean", "paper", "un8-light", "un8-dark", "garden", "classic"].includes(theme.value));
       heading.textContent = name;
       snapshot.prepend(heading);
     }

@@ -6,8 +6,8 @@ func color(_ hex: Int) -> Color {
     Color(red:Double(hex >> 16)/255, green:Double((hex >> 8) & 255)/255, blue:Double(hex & 255)/255)
 }
 enum RapidTheme {
-    static let backgrounds = [0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa,0xf7f8fc,0x101725]
-    static let accents = [0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e,0x5b49c1,0xc0b5fa]
+    static let backgrounds = [0xf9f8f3,0x23212a,0x181a15,0x1e293b,0x242424,0xffffff,0xf5e7e5,0xfcfbff,0xfffefa,0xf7f8fc,0x101725,0xece5dd,0xffffff,0xfafaf8]
+    static let accents = [0x185f53,0x866c8d,0xe5ac82,0x38bdf8,0x75adff,0x28678c,0x080808,0x9580b9,0xac380e,0x5b49c1,0xc0b5fa,0x075e54,0x5645d4,0x34568c]
 
     static func scheme(_ theme: Int) -> ColorScheme {
         (1...4).contains(theme) || theme == 10 ? .dark : .light
@@ -221,6 +221,17 @@ final class Host: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "new-audio-note" }) {
+            Task { @MainActor in
+                self.show()
+                let prompt = NSAlert()
+                prompt.messageText = "New Audio Note"
+                prompt.addButton(withTitle: "Start Recording")
+                prompt.addButton(withTitle: "Cancel")
+                if prompt.runModal() == .alertFirstButtonReturn { await self.desk.start() }
+            }
+        }
+
         if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "recordings" }) { DispatchQueue.main.async { self.showRecordings() } }
         if urls.contains(where: { $0.scheme == "agentmd-rapidnotes" && $0.host == "screen-edge-access" }) {
             DispatchQueue.main.async { self.screenEdgeAccess() }

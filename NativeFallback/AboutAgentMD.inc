@@ -55,7 +55,7 @@
         @[@"Agents Board", @"Open Tools > Agents Board and choose a project vault. Add columns, create or move tasks, and add labels and comments. Agents update the same Markdown files. Install the plugin in MCP Setup and connect your project through Agentic Vault. Use $agents-board in Codex or /agent-md:agents-board in Claude Code. Ask the agent to plan tasks with acceptance checks, then execute them one at a time after approval. Refresh the board to see its saved reports."],
         @[@"JSON to Table", @"Open Tools > JSON to Table. Paste JSON or open a local JSON file, then expand objects and arrays inside the table."],
 
-        @[@"Themes and sharing", @"Choose Housh UI, Deep Dreams, Khesht, Midnight Slate, macOS Dark, Notion, Clean, Lavender, Paper, Un8 Light, or Un8 Dark. Use automatic or manual text direction for English, Persian, and Arabic. Export the themed Read view as HTML or PDF. Use macOS Quick Look for Markdown and Mermaid previews."]
+        @[@"Themes and sharing", @"Choose Housh UI, Deep Dreams, Khesht, Midnight Slate, macOS Dark, Notion, Clean, Lavender, Paper, Un8 Light, Un8 Dark, Garden, Classic, or Chief. Use automatic or manual text direction for English, Persian, and Arabic. Export the themed Read view as HTML or PDF. Use macOS Quick Look for Markdown and Mermaid previews."]
     ];
     NSArray *mcp = [@[@[@"Agent MD and your agents",
         @"MCP connects a local agent to a vault you choose. Read the guide below, then open MCP Setup to connect a vault, install the plugin, or copy a skill."]]

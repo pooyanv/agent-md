@@ -537,7 +537,10 @@
         feature.innerHTML = featureMarkup(pre.textContent.replace(/\n$/, ""));
         pre.parentElement.replaceWith(feature);
       } else {
-        if (!codeLanguage(pre) && !pre.hasAttribute("data-detected-language")) highlightCode(pre, "", pre.textContent);
+        if (!pre.parentElement.querySelector(".code-line-gutter")) {
+          const content = pre.textContent;
+          highlightCode(pre, codeLanguage(pre), pre.parentElement.hasAttribute("data-code-language") ? content : content.replace(/\n$/, ""));
+        }
         installCodeLanguageMenu(pre);
         installCodeControls(pre);
         installJSONToggle(pre);
@@ -674,7 +677,7 @@
       }).join("\n");
     }
     if (node.matches(".md-details")) {
-      return ["<details>", ...[...node.children].map(block).filter(Boolean), "</details>"].join("\n\n");
+      return [node.dataset.mdOpening || "<details>", ...[...node.children].map(block).filter(Boolean), "</details>"].join("\n\n");
     }
     const value = [...node.childNodes].map(inline).join("").trim();
     if (node.tagName === "HR") return "---";
@@ -1279,10 +1282,12 @@
     else if (slashMenu) dismissSlashMenu();
   };
 
+  const dirtyCodeBlocks = new WeakSet();
   document.body.addEventListener("input", event => {
     if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return;
-    const pre = selectionElement()?.closest(".code-wrap pre");
+    const pre = event.target.closest?.(".code-wrap pre") || selectionElement()?.closest(".code-wrap pre");
     if (pre) {
+      dirtyCodeBlocks.add(pre);
       updateCodeLineNumbers(pre);
       installLinkedJSON(pre);
     }
@@ -1529,24 +1534,25 @@
   });
   renderMermaidBlocks();
   installDiagramControls();
-  document.querySelectorAll(".code-wrap pre").forEach((pre) => {
-    highlightCode(pre, codeLanguage(pre), pre.textContent.replace(/\n$/, ""));
-    installCodeLanguageMenu(pre);
+  const refreshEditedCode = pre => {
+    if (!pre?.matches(".code-wrap pre") || pre.hidden || !dirtyCodeBlocks.delete(pre)) return;
+    highlightCode(pre, codeLanguage(pre), codeSource(pre));
+    const select = pre.parentElement.querySelector(".code-language-menu");
+    if (select) select.options[0].textContent = pre.dataset.detectedLanguage ? "Auto · " + codeLanguages[pre.dataset.detectedLanguage] : "Auto";
+    installJSONToggle(pre);
+    installLinkedJSON(pre);
+    updateCodeLineNumbers(pre);
+  };
+  document.body.addEventListener("focusout", event => {
+    const pre = event.target.closest?.(".code-wrap pre");
+    if (pre && !pre.contains(event.relatedTarget)) refreshEditedCode(pre);
   });
-  let previousAutoBlock;
+  let previousCodeBlock;
   document.addEventListener("selectionchange", () => {
-    const pre = selectionElement()?.closest(".code-wrap pre");
-    const previous = previousAutoBlock;
-    previousAutoBlock = pre && !codeLanguage(pre) ? pre : null;
-    if (!previous || previous === pre || !previous.isConnected || previous.hidden || codeLanguage(previous)) return;
-    const source = codeSource(previous);
-    if (detectCodeLanguage(source) === previous.dataset.detectedLanguage) return;
-    highlightCode(previous, "", source);
-    const select = previous.parentElement.querySelector(".code-language-menu");
-    if (select) select.options[0].textContent = previous.dataset.detectedLanguage ? "Auto · " + codeLanguages[previous.dataset.detectedLanguage] : "Auto";
-    installJSONToggle(previous);
-    installLinkedJSON(previous);
-    updateCodeLineNumbers(previous);
+    const current = selectionElement()?.closest(".code-wrap pre");
+    const previous = previousCodeBlock;
+    previousCodeBlock = current;
+    if (previous?.isConnected && previous !== current) refreshEditedCode(previous);
   });
   preparePastedBlocks();
   document.querySelectorAll(".notion-table table").forEach(installTableControls);
