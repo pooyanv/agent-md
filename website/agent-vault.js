@@ -5,9 +5,7 @@ const closeGuide = dialog.querySelector(".dialog-close");
 const copyStatus = dialog.querySelector("[data-copy-status]");
 let guideLink;
 
-function addCopyButton(guide) {
-  if (!navigator.clipboard?.writeText) return;
-  const prompt = guide.querySelector("blockquote");
+function addCopyButton(prompt) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "copy";
@@ -51,7 +49,7 @@ if (typeof dialog.showModal === "function") {
       event.preventDefault();
       guideLink = link;
       dialogBody.replaceChildren(guide);
-      addCopyButton(guide);
+      guide.querySelectorAll(".prompt-card blockquote").forEach(addCopyButton);
       dialog.showModal();
       dialog.scrollTop = 0;
       closeGuide.focus();

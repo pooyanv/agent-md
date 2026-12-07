@@ -1,4 +1,5 @@
 (() => {
+  const portable = document.body.classList.contains("portable-markdown");
   const bridge = (markdown, original) => {
     const payload = {updated:markdown, generation:Number(document.body.dataset.previewGeneration)};
     if (original !== undefined) payload.original = original;
@@ -458,6 +459,7 @@
     wrapper.dispatchEvent(new Event("agentmd-wrap-restored"));
   };
   const installLinkedJSON = pre => {
+    if (portable) return;
     const card = pre.parentElement;
     const toolbar = card.querySelector(".code-actions");
     const handler = window.webkit?.messageHandlers?.openLinkedJSON;
@@ -488,6 +490,7 @@
     toolbar.querySelector(".copy-code").before(button);
   };
   const installJSONToggle = pre => {
+    if (portable) return;
     const wrapper = pre.parentElement;
     const existing = wrapper.querySelector(".json-table-toggle");
     if (displayedCodeLanguage(pre) !== "json") { if (existing) { closeJSONTable(wrapper); existing.remove(); } return; }
@@ -530,7 +533,7 @@
   };
   const preparePastedBlocks = () => {
     document.querySelectorAll(".code-wrap pre").forEach(pre => {
-      if (["gherkin", "feature"].includes(codeLanguage(pre))) {
+      if (!portable && ["gherkin", "feature"].includes(codeLanguage(pre))) {
         const feature = document.createElement("div");
         feature.className = "gherkin-block";
         feature.dataset.language = codeLanguage(pre);
@@ -724,7 +727,7 @@
   const commands = [
     ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
     ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table with horizontal headers", "table"], ["Table with vertical headers", "vertical-table"], ["Table with both headers", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
-    ["Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
+    [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
   ];
   let slashMenu;
   let savedRange;
@@ -937,7 +940,7 @@
       window.agentMDPastePlainText(plain);
       return;
     }
-    if (isFeature || extension === "feature" || /^(?:[ \t]*[@#][^\n]*\n|\s)*Feature:/i.test(plain)) {
+    if (!portable && (isFeature || extension === "feature" || /^(?:[ \t]*[@#][^\n]*\n|\s)*Feature:/i.test(plain))) {
       const formatted = featureMarkup(plain.replace(/\r\n?/g, "\n"));
       markup = isFeature ? formatted : `<div class="gherkin-block" data-language="gherkin">${formatted}</div>`;
       if (isFeature) {
@@ -945,13 +948,13 @@
         template.innerHTML = markup;
         markup = template.content.firstElementChild.innerHTML;
       }
-    } else if (extension === "mmd" || /^(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b|^(?:sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram)\b/i.test(plain.trimStart())) {
+    } else if (!portable && (extension === "mmd" || /^(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b|^(?:sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram)\b/i.test(plain.trimStart()))) {
       markup = mermaidMarkup(plain);
     }
     const renderer = window.webkit?.messageHandlers?.renderMarkdownPaste;
     if (!markup && renderer && plain.length <= 1_000_000 &&
-        (!html || /^(?:#{1,6} |>|!!! | {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$)/m.test(plain)) &&
-        needsSharedMarkdownRenderer(plain)) {
+        (portable || (!html || /^(?:#{1,6} |>|!!! | {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$)/m.test(plain)) &&
+        needsSharedMarkdownRenderer(plain))) {
       const selection = getSelection();
       if (selection.rangeCount) {
         const range = selection.getRangeAt(0).cloneRange();
@@ -966,8 +969,8 @@
         return;
       }
     }
-    if (!markup && (!html || /^(?:#{1,6} +|```)/m.test(plain))) markup = pastedMarkdown(plain);
-    if (!markup && html) {
+    if (!portable && !markup && (!html || /^(?:#{1,6} +|```)/m.test(plain))) markup = pastedMarkdown(plain);
+    if (!portable && !markup && html) {
       const template = document.createElement("template");
       template.innerHTML = html;
       markup = [...template.content.childNodes].map(pasteMarkup).join("").trim();
@@ -1251,6 +1254,7 @@
     const queryText = query.toLowerCase();
     const rapidNotes = document.body.dataset.rapidNotes === "true";
     commands.filter(([label, kind]) =>
+      (!portable || !["task", "table", "vertical-table", "row-table", "mermaid"].includes(kind)) &&
       (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
       (label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
     ).forEach(([label, kind]) => {

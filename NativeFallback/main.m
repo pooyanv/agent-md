@@ -314,6 +314,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
 @property(nonatomic,strong) NSMutableSet<NSString *> *markdownHeadingIDs;
 - (void)appendMarkdownBlocks:(NSArray<NSString *> *)lines output:(NSMutableString *)html depth:(NSUInteger)depth;
 - (NSString *)markdownFragment:(NSString *)source;
+- (BOOL)usesPortableMarkdown;
 
 @property(nonatomic,strong) NSURL *renderResources;
 @property(nonatomic,strong) NSPopUpButton *themePopup;
@@ -586,7 +587,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeNavigationLayout:)];
     self.navigationSelector.controlSize = NSControlSizeSmall;
     self.navigationSelector.accessibilityLabel = @"Navigation layout";
-    self.navigationSelector.toolTip = @"Switch between the vault and page navigation";
+    self.navigationSelector.toolTip = @"Classic shows portable Markdown. Modern renders extensions and adds page navigation.";
+    [self.navigationSelector setToolTip:@"Classic: Portable Markdown with a folder tree." forSegment:0];
+    [self.navigationSelector setToolTip:@"Modern: Rich Markdown, diagrams, and page navigation." forSegment:1];
     NSTextField *themeLabel = [self label:@"Theme" size:11 weight:NSFontWeightRegular];
     self.themePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [self populateEditorThemes:self.themePopup];
@@ -2148,6 +2151,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     }];
 }
 - (void)insertMermaidCanvas:(id)sender {
+    if ([self usesPortableMarkdown]) return;
     if ([self isFeatureDocument] || [self isJSONDocument]) { [self showError:@"Create a Markdown note to add a canvas."]; return; }
     [self flushPreviewThen:^{
         self.mode = 0; self.modeSelector.selectedSegment = 0; [self applyWorkspaceMode];
@@ -2210,7 +2214,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         if (view == self.headerSpacer) continue;
         view.hidden = view == self.readAloudControls
             ? !reading || [self workspaceItemHidden:AgentWorkspaceReadAloud]
-            : reading || [self workspaceItemHidden:AgentWorkspaceDocumentControls];
+            : reading || [self workspaceItemHidden:AgentWorkspaceDocumentControls] ||
+                ([view isKindOfClass:NSButton.class] && ((NSButton *)view).action == @selector(insertMermaidCanvas:) && [self usesPortableMarkdown]);
     }
     if (!reading && (self.readUtterance || self.naturalActive)) [self stopReadAloud:nil];
     self.toolsView.hidden = reading || [self workspaceItemHidden:AgentWorkspaceTools];
@@ -2579,6 +2584,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     if (active && !self.slashMenuVisible) { self.slashMenuVisible = YES; [self showSlashMenu]; }
     if (!active) self.slashMenuVisible = NO;
 }
+- (BOOL)portableBlock:(NSString *)title {
+    return ![title hasPrefix:@"Table"] && ![@[@"Checklist", @"Mermaid diagram"] containsObject:title];
+}
 - (void)showSlashMenu {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slash commands"];
     NSArray *items = @[
@@ -2588,7 +2596,15 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "],
         @[@"Code block", @"```\n\n```"], @[@"Mermaid diagram", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"]
     ];
-    for (NSArray *pair in items) { NSMenuItem *item = [menu addItemWithTitle:pair[0] action:@selector(applySlashCommand:) keyEquivalent:@""]; item.representedObject = pair[1]; item.target = self; }
+    for (NSArray *pair in items) {
+        BOOL portable = [self usesPortableMarkdown];
+        NSString *title = pair[0];
+        if (portable && ![self portableBlock:title]) continue;
+        BOOL plainQuote = portable && [title isEqualToString:@"Callout"];
+        NSMenuItem *item = [menu addItemWithTitle:plainQuote ? @"Blockquote" : title action:@selector(applySlashCommand:) keyEquivalent:@""];
+        item.representedObject = plainQuote ? @"> " : pair[1];
+        item.target = self;
+    }
     NSRect caret = [self.editor firstRectForCharacterRange:self.editor.selectedRange actualRange:NULL];
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(caret.origin.x, caret.origin.y - 8) inView:nil];
     self.slashMenuVisible = NO;
@@ -2726,7 +2742,15 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
 - (void)insertBlock:(id)sender {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Block"];
     NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
-    for (NSArray *pair in items) { NSMenuItem *item = [menu addItemWithTitle:pair[0] action:@selector(applyBlock:) keyEquivalent:@""]; item.representedObject = pair[1]; item.target = self; }
+    for (NSArray *pair in items) {
+        BOOL portable = [self usesPortableMarkdown];
+        NSString *title = pair[0];
+        if (portable && ![self portableBlock:title]) continue;
+        BOOL plainQuote = portable && [title isEqualToString:@"Callout"];
+        NSMenuItem *item = [menu addItemWithTitle:plainQuote ? @"Blockquote" : title action:@selector(applyBlock:) keyEquivalent:@""];
+        item.representedObject = plainQuote ? @"> " : pair[1];
+        item.target = self;
+    }
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMidX(self.window.frame), NSMinY(self.window.frame) + 90) inView:nil];
 }
 - (void)applyBlock:(NSMenuItem *)item {
@@ -2821,6 +2845,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     NSString *previewClass = mode == 0 ? @"split-editor" : (mode == 2 ? @"live-editor" : @"preview-reader");
     if (self.codeWrap) previewClass = [previewClass stringByAppendingString:@" code-soft-wrap"];
     if (self.modernNavigation) previewClass = [previewClass stringByAppendingString:@" modern-navigation"];
+    if ([self usesPortableMarkdown]) previewClass = [previewClass stringByAppendingString:@" portable-markdown"];
     NSString *themeClass = self.themeMode == 4 ? @" dark macos" : (self.themeMode == 3 ? @" dark slate" : (self.themeMode == 1 ? @" dark" : (self.themeMode == 2 ? @" evening" : @"")));
     BOOL featureDocument = [self isFeatureDocument];
     if (self.themeMode == 0) themeClass = @" housh-default";
@@ -2855,6 +2880,9 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     [html appendString:@"</body><script src='canvas-navigation.js'></script><script src='vendor/mermaid.min.js'></script><script src='vendor/temml.min.js'></script><script src='preview-editor.js'></script></html>"];
     return html;
 }
+- (BOOL)usesPortableMarkdown {
+    return !self.modernNavigation && ![self isMermaidDocument] && ![self isFeatureDocument] && ![self isJSONDocument];
+}
 - (NSString *)markdownFragment:(NSString *)source {
     NSArray *lines = [[source stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] componentsSeparatedByString:@"\n"];
     self.markdownReferences = [NSMutableDictionary dictionary];
@@ -2870,13 +2898,14 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     return html;
 }
 - (void)appendMarkdownBlocks:(NSArray<NSString *> *)lines output:(NSMutableString *)html depth:(NSUInteger)depth {
+    BOOL portable = [self usesPortableMarkdown];
     BOOL code = NO; NSMutableString *codeText = [NSMutableString string]; NSString *codeLanguage = @"";
     for (NSUInteger lineIndex = 0; lineIndex < lines.count; lineIndex++) {
         NSString *line = lines[lineIndex];
-        if ([line hasPrefix:@"\x60\x60\x60"] || [line hasPrefix:@"[code]"] || [line hasPrefix:@"[/code]"]) {
+        if ([line hasPrefix:@"\x60\x60\x60"] || (!portable && ([line hasPrefix:@"[code]"] || [line hasPrefix:@"[/code]"]))) {
             if (code) {
                 NSString *contents = [self escape:codeText];
-                if ([codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
+                if (!portable && [codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
                 else [html appendFormat:@"<div class='code-wrap'><button contenteditable='false' class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-%@'>\n%@</pre></div>", codeLanguage, contents];
                 [codeText setString:@""]; codeLanguage = @""; code = NO;
             } else {
@@ -2888,9 +2917,19 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         }
         if (code) { [codeText appendFormat:@"%@\n", line]; continue; }
         if ([self appendMarkdownSpecialBlock:lines index:&lineIndex output:html depth:depth]) continue;
+        if (portable && [line hasPrefix:@"|"]) {
+            [html appendString:@"<p>"];
+            while (lineIndex < lines.count && [lines[lineIndex] hasPrefix:@"|"]) {
+                [html appendString:[self escape:lines[lineIndex++]]];
+                if (lineIndex < lines.count && [lines[lineIndex] hasPrefix:@"|"]) [html appendString:@"<br>"];
+            }
+            [html appendString:@"</p>"];
+            lineIndex--;
+            continue;
+        }
         NSString *columnWidths = nil;
         NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
-        if ([line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
+        if (!portable && [line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
             NSUInteger next = lineIndex + 1;
             if ([@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:lines[next]]) next++;
             NSString *value = [line substringWithRange:NSMakeRange(widthPrefix.length, line.length - widthPrefix.length - 4)];
@@ -2906,11 +2945,11 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
                 }
             }
         }
-        BOOL rowHeaders = [@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:line] && lineIndex + 2 < lines.count &&
+        BOOL rowHeaders = !portable && [@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:line] && lineIndex + 2 < lines.count &&
             [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 2] hasPrefix:@"|"] && [lines[lineIndex + 2] containsString:@"---"];
         BOOL verticalHeaders = rowHeaders && [line isEqualToString:@"<!-- agentmd-vertical-headers -->"];
         if (rowHeaders) line = lines[++lineIndex];
-        if ([line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
+        if (!portable && [line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
             [html appendString:@"<div class='notion-table'><div class='table-grid'><table"];
             if (rowHeaders) [html appendString:verticalHeaders ? @" data-vertical-headers" : @" data-row-headers"];
             if (columnWidths) [html appendFormat:@" data-column-widths='%@'", columnWidths];
@@ -2955,7 +2994,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     }
     if (code) {
         NSString *contents = [self escape:codeText];
-        if ([codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
+        if (!portable && [codeLanguage isEqualToString:@"mermaid"]) [html appendFormat:@"<div class='mermaid-block' contenteditable='false'><pre class='mermaid-source'>%@</pre><div class='mermaid-diagram' aria-label='Mermaid diagram'></div></div>", contents];
         else [html appendFormat:@"<div class='code-wrap'><button contenteditable='false' class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-%@'>\n%@</pre></div>", codeLanguage, contents];
     }
 }
@@ -3196,6 +3235,7 @@ NSString *AgentMDRenderMarkdownFragment(NSString *source, NSURL *file, NSURL *re
     AgentMarkDelegate *renderer = [AgentMarkDelegate new];
     renderer.fileURL = file;
     renderer.renderResources = resources;
+    renderer.modernNavigation = YES;
     return [renderer markdownFragment:source];
 }
 

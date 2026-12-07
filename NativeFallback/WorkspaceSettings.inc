@@ -337,7 +337,8 @@
 }
 
 - (void)changeSettingsNavigation:(NSPopUpButton *)sender {
-    [self setModernLayoutEnabled:sender.indexOfSelectedItem == 1];
+    BOOL enabled = sender.indexOfSelectedItem == 1;
+    [self flushPreviewThen:^{ [self setModernLayoutEnabled:enabled]; }];
 }
 
 - (void)changeSettingsSidebar:(NSButton *)sender {

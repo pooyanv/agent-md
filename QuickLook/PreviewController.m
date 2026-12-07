@@ -50,6 +50,7 @@
     self.renderer.editor.string = source;
     self.renderer.fileURL = url;
     self.renderer.mode = 1;
+    self.renderer.modernNavigation = YES;
     self.renderer.preview = (WKWebView *)self.view;
     self.renderer.themeMode = [[self.view.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua] ? 2 : 0;
     [self.renderer updatePreview];

@@ -88,12 +88,25 @@ int main(void) {
         check([app openURL:child], @"Open the nested page fixture");
         waitForPreview(app);
         check(app.pagePath.hidden && !app.classicNavigationViews.firstObject.hidden, @"Classic uses the vault tree and hides breadcrumbs");
+        NSString *portableFixture = @"# Heading\n\n**Bold** and *italic*\n\n> [!NOTE]\n> Note body\n\n> Plain quote\n\n- [x] task\n\n| x | y |\n| --- | --- |\n\n~~strike~~ $x$ :smile: [^n]\n\n[^n]: footnote";
+        NSString *portableHTML = [app markdownFragment:portableFixture];
+        check([portableHTML containsString:@"<h1"] && [portableHTML containsString:@"<strong>Bold</strong>"] &&
+              [portableHTML containsString:@"<blockquote>[!NOTE]"] && [portableHTML containsString:@"[x] task"] &&
+              [portableHTML containsString:@"~~strike~~ $x$ :smile: [^n]"] &&
+              ![portableHTML containsString:@"<table"] && ![portableHTML containsString:@"checkbox"],
+              @"Classic renders ordinary Markdown and displays extension syntax as text");
+        check([js(app.preview, @"!!document.querySelector('pre.language-mermaid') && !document.querySelector('.mermaid-block')") boolValue],
+              @"Classic displays Mermaid fences as code");
+        check([[app.navigationSelector toolTipForSegment:0] containsString:@"Portable Markdown"] &&
+              [[app.navigationSelector toolTipForSegment:1] containsString:@"diagrams"], @"Both layout segments explain the difference on hover");
         NSUInteger generation = app.previewGeneration;
         app.navigationSelector.selectedSegment = 1;
         [app changeNavigationLayout:app.navigationSelector];
+        pump(.2);
+        waitForPreview(app);
         [app.window.contentView layoutSubtreeIfNeeded];
         check(app.modernNavigation && [defaults boolForKey:@"AgentMD.modernNavigation"] && app.classicNavigationViews.firstObject.hidden && !app.modernNavigationViews.firstObject.hidden, @"The switch enables and saves Modern layout");
-        check([app.editor.string isEqualToString:document] && app.previewGeneration == generation, @"Switching navigation keeps the current document and preview");
+        check([app.editor.string isEqualToString:document] && app.previewGeneration > generation && [js(app.preview, @"!!document.querySelector('.mermaid-block')") boolValue], @"Modern restores the diagram and keeps the Markdown source");
         NSMutableArray *titles = [NSMutableArray array];
         for (NSView *item in app.pagePath.arrangedSubviews) {
             if ([item isKindOfClass:NSButton.class] && ((NSButton *)item).action == @selector(openBreadcrumb:)) [titles addObject:((NSButton *)item).title];
@@ -245,6 +258,8 @@ int main(void) {
               @"Preview files can be selected in the embedded vault");
         check([js(guideWeb, @"document.querySelector('.demo-link').click(); document.querySelector('dialog').open && document.querySelector('dialog h3').textContent === 'Version a prompt'") boolValue],
               @"A preview file opens the related use case");
+        check([js(guideWeb, @"Array.from(document.querySelectorAll('[data-workflow-details] .workflow')).every(guide => guide.querySelectorAll('.prompt-card blockquote').length === 2 && Array.from(guide.querySelectorAll('h4')).some(heading => heading.textContent === 'Use it')) && document.querySelectorAll('dialog .prompt-card .copy').length === 2") boolValue],
+              @"Every MCP workflow includes setup, usage, and two copyable example prompts");
         js(guideWeb, @"document.querySelector('dialog').close()");
         check([[app aboutAgentMDText].string containsString:@"/agentmd-version"], @"About explains prompt version shortcuts");
         NSStackView *mcpActions = (NSStackView *)mcpGuide.arrangedSubviews.lastObject;
@@ -798,8 +813,10 @@ int main(void) {
         [tabSetting performClick:nil];
         [app.settingsNavigation selectItemAtIndex:0];
         [app changeSettingsNavigation:app.settingsNavigation];
+        pump(.2);
         check(!app.modernNavigation && app.navigationSelector.selectedSegment == 0,
             @"Settings updates the toolbar navigation option");
+        [app setModernLayoutEnabled:YES];
 
         NSArray *startupKeys = @[AgentSkipVaultRestore, AgentRestoreTabs, AgentLastTabs, AgentLastActiveTab];
         NSMutableDictionary *previousStartup = [NSMutableDictionary dictionary];
@@ -1164,6 +1181,10 @@ int main(void) {
         waitForPreview(app);
         check([js(app.preview, @"document.querySelectorAll('hr').length === 3 && document.querySelectorAll('h5,h6').length === 2 && !!document.querySelector('h1#markdown--extras') && !!document.querySelector('ol ul ul')") boolValue],
               @"Extended Markdown renders all divider markers, heading levels and nested lists");
+        app.themeMode = 0;
+        [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{const bg = s => getComputedStyle(document.querySelector(s)).backgroundColor; return bg('blockquote') === 'rgb(255, 255, 255)' && bg('.md-callout-note') !== bg('blockquote') && bg('.md-callout-warning') !== bg('.md-callout-note');})()") boolValue],
+              @"Housh keeps plain quotes white and gives special callout types distinct colors");
         check([js(app.preview, @"document.querySelector('blockquote blockquote').textContent.includes('Nested quote') && document.querySelector('.md-callout-note').textContent.includes('One alert.') && document.querySelector('.md-callout-warning').textContent.includes('Custom title')") boolValue],
               @"GitHub callouts, admonitions and nested quotes render together");
         check([js(app.preview, @"['A title','Reference title'].every(title=>Array.from(document.links).some(link=>link.title===title)) && !!Array.from(document.links).find(link=>link.protocol==='mailto:') && document.querySelector('img')?.title === 'Image title' && !!document.querySelector('td del') && getComputedStyle(document.querySelector('td[data-md-align=right]')).textAlign === 'right'") boolValue],

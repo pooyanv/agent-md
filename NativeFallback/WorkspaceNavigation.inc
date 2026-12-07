@@ -412,14 +412,17 @@
     [self refreshNavigationLayout];
     [self reloadVault];
     [self applyWorkspaceMode];
+    [self updatePreview];
 }
 
 - (void)changeNavigationLayout:(NSSegmentedControl *)sender {
-    [self setModernLayoutEnabled:sender.selectedSegment == 1];
+    BOOL enabled = sender.selectedSegment == 1;
+    [self flushPreviewThen:^{ [self setModernLayoutEnabled:enabled]; }];
 }
 
 - (void)chooseNavigationLayout:(NSMenuItem *)sender {
-    [self setModernLayoutEnabled:sender.tag == 1];
+    BOOL enabled = sender.tag == 1;
+    [self flushPreviewThen:^{ [self setModernLayoutEnabled:enabled]; }];
 }
 
 - (BOOL)canShowSidebar {

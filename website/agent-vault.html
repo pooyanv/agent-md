@@ -29,7 +29,7 @@
         <p class="eyebrow"><span aria-hidden="true"></span> Agent MD for Codex and Claude Code</p>
         <h1 id="hero-title">A workspace your agents can <em>come back to.</em></h1>
         <p class="lede">Give Codex and Claude Code a Markdown vault on your Mac. Find past decisions, update files, and pick up where another agent left off.</p>
-        <p class="shared">The vault acts as a <strong>shared buffer</strong>. Agents leave notes for each other, record what changed, and read the latest saved update when they pick up a task.</p>
+        <p class="shared"><a class="button primary" href="#setup">Start with setup</a></p>
       </div>
 
       <figure class="proof">
@@ -68,7 +68,7 @@
     <section class="workflows" id="workflows" aria-labelledby="workflow-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="workflow-title">The launch moved to Monday. <em>Now what?</em></h2>
+          <h2 id="workflow-title">Choose a workflow</h2>
         </div>
 
         <div class="workflow-cards">
@@ -107,79 +107,110 @@
         <div class="workflow-details" data-workflow-details>
           <article id="workflow-board" class="workflow">
             <h3>Plan a project. Follow it on the board.</h3>
-            <p>Give Codex or Claude Code a project goal. It can write a plan, create task cards with acceptance checks, and execute them one at a time after you approve the plan.</p>
-            <h4>How it works</h4>
-            <p>For a launch, the agent adds three cards: Update the checklist, Run the checks, and Review exceptions. It gives each task an ID and records the order. The first card moves from Ready to In progress when the agent claims it. When the checks pass, the agent saves a report and marks the task Done. A blocked card keeps its reason and next action visible.</p>
+            <h4>What it does</h4>
+            <p>An agent turns a project goal into task cards with steps and checks. The board shows each card’s current state and links to saved reports.</p>
             <h4>Set it up</h4>
-            <p>In Agentic Vault, create or select a vault for the project and add your local Codex or Claude Code client. In MCP Setup, install or update the plugin, then restart the client. Invoke <code>$agents-board</code> in Codex or <code>/agent-md:agents-board</code> in Claude Code. You can also use Copy Skill and choose Plan and Run an Agents Board Project.</p>
-            <p>Open Agents Board and choose the project. Refresh to see saved agent updates. You can edit tasks, leave comments, or move a card to a review column. Ask the agent to read the current board before it resumes so it sees your changes.</p>
+            <p>Open Agentic Vault and connect your client to the project vault with write access. In MCP Setup, install the plugin and restart the client. You can also use Copy Skill and choose Plan and Run an Agents Board Project.</p>
+            <h4>Use it</h4>
+            <p>Open the project in Agents Board. In Codex, invoke $agents-board. In Claude Code, use /agent-md:agents-board. Ask for a plan, review the cards, then approve work one task at a time. Refresh the board to see saved updates.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking</span>
-              <blockquote>Use agents-board in my Monday Launch vault. Plan the release checklist, testing, and review as separate tasks with acceptance checks. Show me the plan first. After I approve it, execute one task at a time and keep the board and reports up to date.</blockquote>
+              <span class="prompt-label">Plan a launch</span>
+              <blockquote>Use agents-board in the Monday Launch vault. Create separate cards for checklist updates, smoke tests, and go/no-go review. Give each card a pass condition. Show me the plan for approval.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Check a blocked task</span>
+              <blockquote>Read the website migration board. Continue the approved link audit. If a link needs an owner’s decision, mark the card Blocked and save the URL, the evidence, and the next action.</blockquote>
             </div>
           </article>
           <article id="workflow-handoff" class="workflow">
             <h3>Hand off work</h3>
-            <p>Codex records its progress. Claude Code reads the same task and picks up where Codex stopped.</p>
-            <h4>How it works</h4>
-            <p>The project brief gives the product, work location, requirements, and checks. Each card in Agents Board keeps its plan and progress. When Codex stops, it links a checkpoint with decisions, evidence, and what to do next. Claude Code reads the same brief, task, and checkpoint, checks its local project, and claims the task.</p>
+            <h4>What it does</h4>
+            <p>One agent saves its progress and next step in Markdown. Another agent reads that record and resumes the task.</p>
             <h4>Set it up</h4>
-            <p>Open <strong>Agentic Vault</strong> in Agent MD and choose <strong>Create &amp; Connect Both</strong>. It sets up local Codex and Claude Code and installs the vault workflow. Start a new local session in the project folder. Use <strong>Copy Start Message</strong> to fill the shared brief. Open <strong>Agents Board</strong> to see task details and the latest handoff. Use Remove Access to stop one connection.</p>
+            <p>In Agentic Vault, choose Create &amp; Connect Both for local Codex and Claude Code. Open both clients in the project folder. Use Copy Start Message in the first session to set up the project brief.</p>
+            <h4>Use it</h4>
+            <p>Ask the first agent to save a checkpoint with the task ID, changed files, tests, and open issues. Give the next agent the same ID. It reads the brief and checkpoint before continuing. Use Remove Access to revoke a client’s connection.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking the next agent</span>
-              <blockquote>Resume LAUNCH-04 from the latest handoff. Tell me what Codex finished, then continue with the release review.</blockquote>
+              <span class="prompt-label">Save a checkpoint</span>
+              <blockquote>Save a handoff for LAUNCH-04. Record which smoke tests passed, the two checks still open, and the command the next agent should run first.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Resume in another client</span>
+              <blockquote>Resume LAUNCH-04 from the latest handoff. Confirm which checks passed, run the remaining checks, and save the outcome to the task.</blockquote>
             </div>
           </article>
-
           <article id="workflow-find" class="workflow">
             <h3>Build a second brain</h3>
-            <p>Turn scattered project notes into a record you and your agents can search.</p>
-            <h4>How it works</h4>
-            <p>The agent searches for terms in the vault, reads the source files, and gives you their paths. Ask it to cite which note supports each decision. With write access, it can also save a summary that links back to the original notes.</p>
+            <h4>What it does</h4>
+            <p>An agent finds decisions and notes in your vault and points you to the original files.</p>
             <h4>Set it up</h4>
-            <p>Keep meeting notes, decisions, and references as Markdown in one vault. Connect with read-only access for lookup. Enable edits if you want the agent to create or update knowledge notes. Use the <strong>Search or Edit a Vault</strong> skill.</p>
+            <p>Put meeting notes, references, and decisions in one vault. Connect it with read-only access for lookup. Enable edits if you want to save a new summary. Use Search or Edit a Vault.</p>
+            <h4>Use it</h4>
+            <p>Name the topic, time period, or decision. Ask for the file path behind each answer. With write access, give the agent a destination for a summary with links.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking</span>
-              <blockquote>Why did we move the launch to Monday? Give me the decision, date, and source note.</blockquote>
+              <span class="prompt-label">Find a past decision</span>
+              <blockquote>Why did we move the launch to Monday? Give me the decision, the date, and the vault path for the note that records it.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Summarize related notes</span>
+              <blockquote>Find onboarding problems mentioned in the last three meeting notes. Group repeat issues, cite each source file, and save the summary as Onboarding findings.md.</blockquote>
             </div>
           </article>
-
           <article id="workflow-edit" class="workflow">
             <h3>Edit Markdown</h3>
-            <p>Make a targeted change to the same Markdown file you open in Agent MD.</p>
-            <h4>How it works</h4>
-            <p>The agent reads the current file, then replaces one exact piece of text. Agent MD checks the revision before saving and keeps a copy of the original in <code>.agentmd-history</code>. If someone changed the file first, the agent must read it again before it can apply the change.</p>
+            <h4>What it does</h4>
+            <p>An agent updates an exact section in a saved file. Agent MD checks the revision before saving a replacement and keeps a recovery copy.</p>
             <h4>Set it up</h4>
-            <p>Connect the vault with <strong>Allow file creation and edits</strong> enabled. Use the <strong>Search or Edit a Vault</strong> skill and name the file and section. If the file is already open with no unsaved changes, use <strong>File &gt; Reload from Disk</strong> to see the update.</p>
+            <p>In MCP Setup, connect the target vault and enable Allow file creation and edits. Use Search or Edit a Vault.</p>
+            <h4>Use it</h4>
+            <p>Give the exact path and the change you want. If the file changed during the edit, ask the agent to read the latest version before trying again. For a file already open in MD Pad, use File → Reload from Disk after saving or setting aside your local edits.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking</span>
-              <blockquote>Update the Risks section in Launch plan.md. Add a backup support owner for Monday.</blockquote>
+              <span class="prompt-label">Update one line</span>
+              <blockquote>In Launch plan.md, change the start time under Schedule from Monday at 09:00 to Monday at 10:00. Report the exact line you changed.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Add a section</span>
+              <blockquote>In Support handover.md, add Backup owner under Contacts. Use the backup listed in Team roster.md and tell me which file you updated.</blockquote>
             </div>
           </article>
-
           <article id="workflow-template" class="workflow">
             <h3>Share your playbook</h3>
-            <p>Keep a copy of your process in the vault so each agent can use the current version.</p>
-            <h4>How it works</h4>
-            <p>Ask the agent to read the exact checklist, framework, or skill file and apply it to the task. Save the result as its own file. When the process changes, ask the agent to update the source. Future sessions can read the latest saved version.</p>
+            <h4>What it does</h4>
+            <p>An agent follows the same checklist or template your team keeps in Markdown.</p>
             <h4>Set it up</h4>
-            <p>Put the Markdown files in the connected vault. Read access is enough to use them. Enable edits to update the source or save a result. The <strong>Search or Edit a Vault</strong> skill helps the agent find and use them. To add Agent MD’s own skills to the client’s skill list, use <strong>Install Plugin</strong>.</p>
+            <p>Put the checklist or template in the connected vault. Read access is enough to use it. Enable edits to save results or update the playbook. Use Search or Edit a Vault.</p>
+            <h4>Use it</h4>
+            <p>Name the exact playbook and the files it should apply to. Ask for a separate result and name its path. Ask for an explicit source edit when the process itself changes.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking</span>
-              <blockquote>Use Release checklist.md to review the launch. Save your findings in a new note.</blockquote>
+              <span class="prompt-label">Run a checklist</span>
+              <blockquote>Use Release checklist.md to review Launch plan.md. Write Pass, Fail, or Needs evidence for each check in Launch review.md.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Fill a template</span>
+              <blockquote>Use Interview notes template.md to organize the notes in Interview 12.md. Save as Interview 12 summary.md and mark unanswered fields as Open.</blockquote>
             </div>
           </article>
-
           <article id="workflow-prompt" class="workflow">
             <h3>Version a prompt</h3>
-            <p>Keep each approved prompt, its changes, and its test results together in the vault.</p>
-            <h4>How it works</h4>
-            <p>The agent finds the project from this chat or creates a Markdown page with the project goal. Each time you ask for a prompt revision in this session, the skill saves the complete prompt as the next subpage, such as <code>v004.md</code>. Later, open the project in MD Pad and expand it to see its versions.</p>
+            <h4>What it does</h4>
+            <p>Save complete prompt revisions as numbered Markdown subpages. Keep earlier versions available for review.</p>
             <h4>Set it up</h4>
-            <p>Connect a vault with write access and install the plugin. In Claude Code, use <code>/agentmd-version</code>. In Codex, invoke <code>$agentmd-version</code> or select the skill. In a new session, invoke it again with the same project name or path.</p>
+            <p>Connect a vault with write access and install the plugin. Invoke $agentmd-version in Codex or /agentmd-version in Claude Code. In a new session, use the same project name or path.</p>
+            <h4>Use it</h4>
+            <p>Ask the agent to save the complete revised prompt and record what changed and what you tested. Expand the project in MD Pad to find each saved version.</p>
+            <h4>Example prompts</h4>
             <div class="prompt-card">
-              <span class="prompt-label">Try asking</span>
-              <blockquote>Use agentmd-version for the Support Assistant project. Revise the prompt to ask one question at a time, then save the complete revision.</blockquote>
+              <span class="prompt-label">Save a revision</span>
+              <blockquote>Use agentmd-version for Support Assistant. Revise the prompt to ask one question at a time. Save the complete revision and note the behavior I should test.</blockquote>
+            </div>
+            <div class="prompt-card">
+              <span class="prompt-label">Compare and revise</span>
+              <blockquote>Read the last two Support Assistant versions. Restore the escalation rule from the earlier version, keep the current tone, and save the combined result as the next version.</blockquote>
             </div>
           </article>
         </div>
@@ -190,17 +221,17 @@
       <div class="section-intro">
         <h2 id="setup-title">Set up Agent MD</h2>
       </div>
-      <details>
-        <summary>Connect a client to your vault</summary>
+      <details open>
+        <summary>1. Connect a client to your vault</summary>
         <ol>
           <li>In <strong>MCP Setup</strong>, select <strong>Connect a Vault</strong>. Choose your Markdown folder and client.</li>
           <li>Keep read-only access for search and review. Turn on <strong>Allow file creation and edits</strong> to let the agent write.</li>
           <li>Select <strong>Connect</strong>. Restart the client and start a local session. Use <strong>Copy Connection Check</strong> or ask it to list up to five vault files and report whether it can edit them.</li>
         </ol>
-        <p>For task handoffs, open <strong>Agent Vault</strong> and add each client to the same vault. If setup needs help, <strong>Copy Setup for Agent</strong> gives you a message to paste into a local agent session.</p>
+        <p>For task handoffs, open <strong>Agentic Vault</strong> and add each client to the same vault. If setup needs help, <strong>Copy Setup for Agent</strong> gives you a message to paste into a local agent session.</p>
       </details>
       <details>
-        <summary>Install or copy the skills</summary>
+        <summary>2. Install or copy the skills</summary>
         <p>In <strong>MCP Setup</strong>, click <strong>Install Plugin</strong> for Codex or Claude Code. The plugin adds five skills. Restart the client and start a local session so it can load them.</p>
         <dl>
           <dt><code>agent-md-setup</code></dt><dd>Connect to the vault or check the connection and permissions.</dd>
@@ -212,7 +243,7 @@
         <p>Use <strong>Copy Skill</strong> to paste one workflow into a session. The client still needs an MCP connection to use the vault tools.</p>
       </details>
       <details>
-        <summary>MCP API and manual setup</summary>
+        <summary>Manual setup and tool reference</summary>
         <p>MCP is the connection between your agent and the vault. Agent MD’s bundled server runs locally and uses standard input and output (stdio). For manual setup, choose your client and access level, then use <strong>Copy Manual Setup</strong>. Agent MD gives you a command or a configuration entry for that client.</p>
         <dl>
           <dt>Read access</dt><dd><code>list_documents</code> lists files. <code>search_documents</code> finds literal text. <code>read_document</code> returns the source text and revision.</dd>

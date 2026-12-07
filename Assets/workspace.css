@@ -1121,7 +1121,10 @@ body.glassy-pioneer { --new-paper:#edf5fa; --new-ink:#192d40; --new-head:#192d40
 
 body.clean { --new-paper:#ffffff; --new-ink:#28343b; --new-head:#28343b; --new-accent:#365f70; --new-link:#365f70; --new-soft:#f0f3f4; --new-edge:#cdd6da; --new-tint:#f0f3f4; --new-heading-font:'Inter Local', serif; --table-head:#f0f3f4; }
 
-body.housh-default blockquote, body.housh-default .md-callout { background:#fff !important; }
+body.housh-default blockquote { background:#fff !important; }
+body.housh-default .md-callout {
+  background:color-mix(in srgb, var(--md-alert-light) 14%, #fff);
+}
 body.old-fashioned:not(.dark):not(.evening) { font-family:'Fraunces Local',Georgia,serif; font-size:18px; line-height:1.75; }
 body.old-fashioned h2 { border-bottom:1px solid #c8b997; padding-bottom:.25em; }
 body:is(.easy-read,.easy-read-dark):not(.dark):not(.evening) { font-size:22px; line-height:1.75; max-width:65ch; }

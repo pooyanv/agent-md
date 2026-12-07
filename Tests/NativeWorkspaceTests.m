@@ -99,6 +99,7 @@ int main(int argc, const char *argv[]) {
         app.slashRange = NSMakeRange(NSNotFound, 0);
         [app buildMenu];
         [app buildContent];
+        [app setModernLayoutEnabled:YES];
         [app.window makeKeyAndOrderFront:nil];
         [application activateIgnoringOtherApps:YES];
         [app applyWorkspaceMode];

@@ -103,6 +103,7 @@ static NSRegularExpression *AgentMDDestinationPattern(void) {
         NSUInteger start = index;
         NSString *raw = line;
         if ([label hasPrefix:@"^"] && label.length > 1) {
+            if ([self usesPortableMarkdown]) continue;
             NSMutableArray *content = [NSMutableArray arrayWithObject:body];
             while (index + 1 < lines.count) {
                 NSString *continuation = AgentMDUnindentCode(lines[index + 1]);
@@ -169,7 +170,8 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
     NSUInteger indentation = [marker rangeAtIndex:1].length;
     NSString *number = AgentMDGroup(first, marker, 2);
     BOOL ordered = number.length != 0;
-    BOOL task = !ordered && [marker rangeAtIndex:3].location != NSNotFound;
+    BOOL portable = [self usesPortableMarkdown];
+    BOOL task = !portable && !ordered && [marker rangeAtIndex:3].location != NSNotFound;
     if (ordered) [html appendFormat:@"<ol start='%ld'>", (long)number.integerValue];
     else [html appendString:task ? @"<ul class='task-list'>" : @"<ul>"];
     while (*index < lines.count) {
@@ -178,8 +180,11 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
         if (!marker || [self isDividerLine:AgentMDIndent(line) ? [line substringFromIndex:AgentMDIndent(line)] : line]) break;
         NSUInteger currentIndent = [marker rangeAtIndex:1].length;
         if (currentIndent != indentation || ([marker rangeAtIndex:2].location != NSNotFound) != ordered ||
-            (!ordered && ([marker rangeAtIndex:3].location != NSNotFound) != task)) break;
-        NSString *text = [self inlineHTML:AgentMDGroup(line, marker, 4)];
+            (!portable && !ordered && ([marker rangeAtIndex:3].location != NSNotFound) != task)) break;
+        NSRange body = [marker rangeAtIndex:4];
+        if (portable && [marker rangeAtIndex:3].location != NSNotFound)
+            body = NSMakeRange([marker rangeAtIndex:3].location - 1, line.length - [marker rangeAtIndex:3].location + 1);
+        NSString *text = [self inlineHTML:[line substringWithRange:body]];
         [html appendString:@"<li>"];
         if (task) [html appendFormat:@"<input type='checkbox' disabled%@><span class='task-text'>%@</span>",
             [AgentMDGroup(line, marker, 3).lowercaseString isEqualToString:@"x"] ? @" checked" : @"", text.length ? text : @"<br>"];
@@ -219,7 +224,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
         [html appendFormat:@"<hr class='markdown-divider' %@>", [self markdownSourceAttribute:line]];
         return YES;
     }
-    if ([line isEqualToString:@"$$"]) {
+    if (![self usesPortableMarkdown] && [line isEqualToString:@"$$"]) {
         while (end < lines.count && ![lines[end] isEqualToString:@"$$"]) end++;
         if (end < lines.count) {
             [html appendString:[self markdownMath:[self sourceForMarkdownLines:lines start:start + 1 end:end]
@@ -253,7 +258,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
         NSDictionary *labels = @{@"note":@"Note", @"tip":@"Tip", @"important":@"Important", @"warning":@"Warning", @"caution":@"Caution"};
         NSString *type = [marker hasPrefix:@"[!"] && [marker hasSuffix:@"]"] ?
             [marker substringWithRange:NSMakeRange(2, marker.length - 3)].lowercaseString : nil;
-        if (type && labels[type]) {
+        if (![self usesPortableMarkdown] && type && labels[type]) {
             [quoted removeObjectAtIndex:0];
             [html appendFormat:@"<aside class='md-callout md-callout-%@' data-md-callout=\"%@\"><div class='md-callout-title' contenteditable='false'>%@</div>",
                 type, [self markdownAttribute:marker], labels[type]];
@@ -276,7 +281,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
         *index = end - 1;
         return YES;
     }
-    return [self appendMarkdownExtendedBlock:lines index:index output:html depth:depth];
+    return ![self usesPortableMarkdown] && [self appendMarkdownExtendedBlock:lines index:index output:html depth:depth];
 }
 
 - (BOOL)appendMarkdownExtendedBlock:(NSArray<NSString *> *)lines index:(NSUInteger *)index output:(NSMutableString *)html depth:(NSUInteger)depth {
@@ -417,6 +422,8 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
     unichar character = [raw characterAtIndex:start];
     if (character != '[' && character != '!' && character != '<' && character != ':' &&
         character != '~' && character != '^' && character != '=' && character != '$') return nil;
+    BOOL portable = [self usesPortableMarkdown];
+    if (portable && character != '[' && character != '!' && character != '<') return nil;
     NSRange remaining = NSMakeRange(start, raw.length - start);
     static NSRegularExpression *link, *reference, *autoLink, *literalTag, *emoji, *inlineSpan;
     static dispatch_once_t once;
@@ -465,7 +472,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
             NSString *text = AgentMDGroup(raw, match, 1);
             NSString *destination = [text containsString:@"://"] ? text : [@"mailto:" stringByAppendingString:text];
             markup = [self markdownLinkWithLabel:[self escape:text] destination:destination title:@"" image:NO original:[raw substringWithRange:match.range]];
-        } else {
+        } else if (!portable) {
             match = [literalTag firstMatchInString:raw options:NSMatchingAnchored range:remaining];
             if (match) {
                 NSString *tag = AgentMDGroup(raw, match, 1).lowercaseString;
