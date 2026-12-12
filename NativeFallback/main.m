@@ -2967,36 +2967,46 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
         }
         NSString *columnWidths = nil;
         NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
-        if (!portable && [line hasPrefix:widthPrefix] && [line hasSuffix:@" -->"] && lineIndex + 2 < lines.count) {
-            NSUInteger next = lineIndex + 1;
-            if ([@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:lines[next]]) next++;
-            NSString *value = [line substringWithRange:NSMakeRange(widthPrefix.length, line.length - widthPrefix.length - 4)];
-            if (next + 1 < lines.count && [lines[next] hasPrefix:@"|"] && [lines[next + 1] hasPrefix:@"|"] &&
-                [lines[next + 1] containsString:@"---"] &&
-                [value rangeOfString:@"^[1-9][0-9]{0,3}(,[1-9][0-9]{0,3})*$" options:NSRegularExpressionSearch].location == 0) {
-                NSArray<NSString *> *parts = [value componentsSeparatedByString:@","];
+        BOOL headerRow = YES, headerColumn = NO, middle = NO;
+        NSUInteger tableIndex = lineIndex;
+        while (!portable && tableIndex < lines.count) {
+            NSString *marker = lines[tableIndex];
+            if ([marker isEqualToString:@"<!-- agentmd-row-headers -->"]) {
+                headerRow = YES; headerColumn = YES;
+            } else if ([marker isEqualToString:@"<!-- agentmd-vertical-headers -->"]) {
+                headerRow = NO; headerColumn = YES;
+            } else if ([marker isEqualToString:@"<!-- agentmd-no-headers -->"]) {
+                headerRow = NO; headerColumn = NO;
+            } else if ([marker isEqualToString:@"<!-- agentmd-cell-align: middle -->"]) {
+                middle = YES;
+            } else if ([marker hasPrefix:widthPrefix] && [marker hasSuffix:@" -->"]) {
+                NSString *value = [marker substringWithRange:NSMakeRange(widthPrefix.length, marker.length - widthPrefix.length - 4)];
+                if ([value rangeOfString:@"^[1-9][0-9]{0,3}(,[1-9][0-9]{0,3})*$" options:NSRegularExpressionSearch].location != 0) break;
+                columnWidths = value;
+            } else break;
+            tableIndex++;
+        }
+        if (!portable && tableIndex + 1 < lines.count && [lines[tableIndex] hasPrefix:@"|"] &&
+            [lines[tableIndex + 1] hasPrefix:@"|"] && [lines[tableIndex + 1] containsString:@"---"]) {
+            lineIndex = tableIndex;
+            line = lines[tableIndex];
+            [html appendString:@"<div class='notion-table'><div class='table-grid'><table"];
+            if (headerColumn) [html appendString:headerRow ? @" data-row-headers" : @" data-vertical-headers"];
+            else if (!headerRow) [html appendString:@" data-no-headers"];
+            if (middle) [html appendString:@" data-cell-align='middle'"];
+            if (columnWidths) {
+                NSArray<NSString *> *parts = [columnWidths componentsSeparatedByString:@","];
                 NSInteger total = 0;
                 for (NSString *part in parts) total += part.integerValue;
-                if (total == 10000 && parts.count == [self tableCells:lines[next]].count) {
-                    columnWidths = value;
-                    line = lines[++lineIndex];
-                }
+                if (total == 10000 && parts.count == [self tableCells:line].count)
+                    [html appendFormat:@" data-column-widths='%@'", columnWidths];
             }
-        }
-        BOOL rowHeaders = !portable && [@[@"<!-- agentmd-row-headers -->", @"<!-- agentmd-vertical-headers -->"] containsObject:line] && lineIndex + 2 < lines.count &&
-            [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 2] hasPrefix:@"|"] && [lines[lineIndex + 2] containsString:@"---"];
-        BOOL verticalHeaders = rowHeaders && [line isEqualToString:@"<!-- agentmd-vertical-headers -->"];
-        if (rowHeaders) line = lines[++lineIndex];
-        if (!portable && [line hasPrefix:@"|"] && lineIndex + 1 < lines.count && [lines[lineIndex + 1] hasPrefix:@"|"] && [lines[lineIndex + 1] containsString:@"---"]) {
-            [html appendString:@"<div class='notion-table'><div class='table-grid'><table"];
-            if (rowHeaders) [html appendString:verticalHeaders ? @" data-vertical-headers" : @" data-row-headers"];
-            if (columnWidths) [html appendFormat:@" data-column-widths='%@'", columnWidths];
             [html appendString:@"><tr>"];
             NSArray<NSString *> *alignment = [self tableCells:lines[lineIndex + 1]];
             NSUInteger firstColumn = 0;
             for (NSString *cell in [self tableCells:line]) {
-                NSString *tag = !verticalHeaders || firstColumn == 0 ? @"th" : @"td";
-                NSString *scope = !verticalHeaders ? @" scope='col'" : firstColumn == 0 ? @" scope='row'" : @"";
+                NSString *tag = headerRow || (headerColumn && firstColumn == 0) ? @"th" : @"td";
+                NSString *scope = headerRow ? @" scope='col'" : headerColumn && firstColumn == 0 ? @" scope='row'" : @"";
                 [html appendFormat:@"<%@%@%@>%@</%@>", tag, scope, [self markdownTableAlignment:alignment column:firstColumn++], [self inlineHTML:cell], tag];
             }
             [html appendString:@"</tr>"];
@@ -3005,7 +3015,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
                 [html appendString:@"<tr>"];
                 NSUInteger column = 0;
                 for (NSString *cell in [self tableCells:lines[lineIndex]]) {
-                    BOOL rowHeader = column == 0 && rowHeaders;
+                    BOOL rowHeader = column == 0 && headerColumn;
                     NSString *tag = rowHeader ? @"th" : @"td";
                     [html appendFormat:@"<%@%@%@>%@</%@>", tag, rowHeader ? @" scope='row'" : @"",
                         [self markdownTableAlignment:alignment column:column++], [self inlineHTML:cell], tag];

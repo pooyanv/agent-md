@@ -1206,6 +1206,28 @@ int main(void) {
         check([app.editor.string containsString:@"| C | B |"], @"Column order is saved in Markdown");
         js(app.preview, @"document.querySelector('.table-select-row').click(); document.querySelector('.table-delete').click(); true"); pump(.3);
         check(![app.editor.string containsString:@"five"] && [app.editor.string containsString:@"two"], @"Deleting a row updates Markdown");
+        app.themeMode = AgentThemeClassic;
+        app.editor.string = @"# Style\n\nPrimary #5645d4 and `#AABBCC`, but #1234567.\n\n| Header | Value |\n| --- | :---: |\n| Item | Tall cell |";
+        [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        pump(.1);
+        check([js(app.preview, @"(()=>{const swatches=[...document.querySelectorAll('.agentmd-hex-layer > span')],css=selector=>getComputedStyle(document.querySelector(selector));return swatches.map(x=>x.dataset.hexColor).join(',')==='#5645d4,#AABBCC' && getComputedStyle(swatches[0]).backgroundColor==='rgb(86, 69, 212)' && css('p code').color==='rgb(195, 56, 49)'&&css('th').backgroundColor==='rgb(245, 244, 242)'&&css('td').borderTopColor==='rgb(226, 225, 223)';})()") boolValue],
+              @"Hex swatches use their own colors and Classic uses the reference colors");
+        js(app.preview, @"(()=>{const p=document.querySelector('p');document.body.focus();window.hexTextNode=p.lastChild;getSelection().collapse(p.lastChild,p.lastChild.length);document.execCommand('insertText',false,' #00BEEF');return true;})()");
+        pump(.1);
+        check([js(app.preview, @"!!document.querySelector('[data-hex-color=\"#00BEEF\"]') && getSelection().anchorNode===window.hexTextNode && window.hexTextNode.data.endsWith('#00BEEF')") boolValue],
+              @"Typing a hex code displays a swatch without changing the caret");
+        js(app.preview, @"document.execCommand('insertText',false,'1'); true");
+        pump(.1);
+        check([js(app.preview, @"!document.querySelector('[data-hex-color=\"#00BEEF\"]') && document.querySelector('p').textContent.endsWith('#00BEEF1')") boolValue],
+              @"A seventh digit removes the swatch");
+        js(app.preview, @"(()=>{const settings=document.querySelector('.table-settings'),row=settings.querySelector('[name=header-row]'),col=settings.querySelector('[name=header-column]'),change=e=>e.dispatchEvent(new Event('change',{bubbles:true}));row.checked=false;change(row);col.checked=true;change(col);settings.querySelector('select').value='middle';change(settings.querySelector('select'));return true;})()");
+        pump(.3);
+        check([app.editor.string containsString:@"<!-- agentmd-vertical-headers -->"] && [app.editor.string containsString:@"<!-- agentmd-cell-align: middle -->"] &&
+              [app.editor.string containsString:@"Primary #5645d4 and `#AABBCC`"] && ![app.editor.string containsString:@"agentmd-hex"],
+              @"Table settings save as Markdown metadata and hex swatches leave the source intact");
+        [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"(()=>{const table=document.querySelector('.notion-table table'),rows=table.rows;return table.hasAttribute('data-vertical-headers') && rows[0].cells[0].scope==='row' && rows[0].cells[1].tagName==='TD' && rows[1].cells[0].scope==='row' && getComputedStyle(rows[1].cells[1]).verticalAlign==='middle' && rows[0].cells[1].dataset.mdAlign==='center';})()") boolValue],
+              @"Table settings and horizontal alignment survive a renderer reload");
         NSURL *extrasFixture = [NSBundle.mainBundle URLForResource:@"MarkdownExtras" withExtension:@"md"];
         NSString *extendedMarkdown = [NSString stringWithContentsOfURL:extrasFixture encoding:NSUTF8StringEncoding error:nil];
         check(extendedMarkdown.length > 0, @"Load the extended Markdown fixture");
@@ -1224,7 +1246,7 @@ int main(void) {
               @"GitHub callouts, admonitions and nested quotes render together");
         check([js(app.preview, @"['A title','Reference title'].every(title=>Array.from(document.links).some(link=>link.title===title)) && !!Array.from(document.links).find(link=>link.protocol==='mailto:') && document.querySelector('img')?.title === 'Image title' && !!document.querySelector('td del') && getComputedStyle(document.querySelector('td[data-md-align=right]')).textAlign === 'right'") boolValue],
               @"Link titles, references, email, images, alignment and table strikethrough render");
-        check([js(app.preview, @"(()=>{const details=document.querySelector('details');details.querySelector('summary').click();return details.open && details.innerText.includes('Inside details.') && document.querySelectorAll('.md-footnotes li p').length===2 && document.querySelectorAll('.md-math math').length===2 && document.querySelectorAll('dd').length===2 && document.querySelectorAll('mark').length===2 && document.querySelector('kbd').textContent==='Ctrl' && document.querySelector('.md-emoji').textContent==='🚀' && !document.body.dataset.untrusted;})()") boolValue],
+        check([js(app.preview, @"(()=>{const details=document.querySelector('.md-details');details.querySelector('summary').click();return details.open && details.innerText.includes('Inside details.') && document.querySelectorAll('.md-footnotes li p').length===2 && document.querySelectorAll('.md-math math').length===2 && document.querySelectorAll('dd').length===2 && document.querySelectorAll('mark').length===2 && document.querySelector('kbd').textContent==='Ctrl' && document.querySelector('.md-emoji').textContent==='🚀' && !document.body.dataset.untrusted;})()") boolValue],
               @"Details, footnotes, definition lists, safe HTML, emoji, highlighting and offline LaTeX render");
         check([js(app.preview, @"document.querySelector('.code-wrap pre').textContent.includes('--- ~~literal~~') && document.querySelectorAll('.code-wrap').length===1 && document.querySelector('.md-indented-code').textContent==='literal code'") boolValue],
               @"Existing fenced code is kept literal and indented code has a distinct preview");

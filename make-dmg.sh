@@ -84,7 +84,7 @@ fi
 hdiutil detach "$MOUNT_DIR" -quiet
 ATTACHED=0
 
-hdiutil convert "$READ_WRITE_DMG" -format UDZO -o "$FINAL_DMG"
+hdiutil convert "$READ_WRITE_DMG" -format ULMO -o "$FINAL_DMG"
 DMG_BYTES="$(stat -f %z "$FINAL_DMG")"
 if (( DMG_BYTES >= 12000000 )); then
   echo "Installer is $DMG_BYTES bytes. It must be under 12 MB." >&2
