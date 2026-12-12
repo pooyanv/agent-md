@@ -1199,7 +1199,34 @@ body.glassy-pioneer ::selection { background:#aebfd2; color:#142238; }
 body .notion-table .table-grid :is(td,th) { vertical-align:top; }
 body .notion-table .table-grid table[data-cell-align="middle"] :is(td,th) { vertical-align:middle; }
 .agentmd-hex-layer { position:absolute; inset:0; pointer-events:none; user-select:none; z-index:1; }
-.agentmd-hex-layer > span { position:absolute; box-sizing:border-box; border:1px solid #80808050; border-radius:3px; }
+.agentmd-hex-layer > :is(span,button) {
+  position:absolute; box-sizing:border-box; padding:0; border:1px solid #80808080; border-radius:4px;
+}
+.agentmd-hex-layer > button { appearance:none; cursor:pointer; pointer-events:auto; }
+.agentmd-hex-layer > .hex-chip-edit { border-color:transparent; }
+.hex-chip-edit:is(:hover,:focus-visible)::after { content:"✎"; color:inherit; }
+body code[data-agentmd-hex-chip] {
+  display:inline-block; box-sizing:border-box; max-inline-size:100%; overflow-wrap:anywhere;
+  vertical-align:baseline;
+}
+body code[data-agentmd-hex-chip="box"], body[contenteditable="true"] code[data-agentmd-hex-chip="background"] {
+  padding-inline-end:29px !important;
+}
+body code[data-agentmd-hex-chip="background"] {
+  background-color:var(--hex-chip-color) !important; color:var(--hex-chip-ink) !important;
+  box-shadow:inset 0 0 0 1px #80808080;
+}
+.hex-picker-form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; padding:10px 12px; }
+.hex-picker-form label { display:grid; gap:4px; }
+.hex-picker-form :is(input,button) {
+  box-sizing:border-box; min-height:28px; padding:4px 7px; color:inherit; background:var(--canvas-board);
+  border:1px solid var(--canvas-border); border-radius:5px; font:inherit;
+}
+.hex-picker-form input { width:95px; font-family:ui-monospace,monospace; }
+.hex-picker-form button { cursor:pointer; }
+.hex-picker-preview { width:28px; height:28px; box-sizing:border-box; border:1px solid #80808080; border-radius:5px; }
+.hex-picker-status:empty { display:none; }
+.hex-picker-status { width:100%; }
 .table-delete { border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; padding:4px; }
 .table-select-row,.table-select-column { position:absolute; z-index:3; border:0; border-radius:4px; color:var(--table-accent); background:var(--table-head); cursor:grab; opacity:0; font-size:12px; line-height:18px; padding:0 3px; }
 .table-select-row { inset-inline-start:-23px; top:50%; transform:translateY(-50%); }

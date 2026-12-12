@@ -15,6 +15,12 @@ body.querySelectorAll('[contenteditable], [spellcheck], [tabindex]').forEach(nod
   for (const attribute of ['contenteditable', 'spellcheck', 'tabindex']) node.removeAttribute(attribute);
 });
 body.querySelectorAll('.md-definition-source').forEach(node => node.remove());
+body.querySelectorAll('code[data-agentmd-hex-chip="box"]').forEach(node => {
+  delete node.dataset.agentmdHexChip;
+  node.style.removeProperty('--hex-chip-color');
+  node.style.removeProperty('--hex-chip-ink');
+  if (!node.getAttribute('style')) node.removeAttribute('style');
+});
 body.querySelectorAll('a[href]').forEach(link => {
   const href = link.getAttribute('href');
   const source = link.dataset.markdownHref;

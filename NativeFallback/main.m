@@ -155,6 +155,25 @@ static NSString *const AgentLastTabs = @"AgentMD.lastTabs";
 static NSString *const AgentLastActiveTab = @"AgentMD.lastActiveTab";
 
 enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, AgentThemeClassic = 12, AgentThemeChief = 13, AgentThemeChiefDark, AgentThemeOldFashioned, AgentThemeEasyRead, AgentThemeEasyReadDark, AgentThemeGlassy, AgentThemeHoushDark, AgentThemeNotionDark };
+static NSString *const AgentHexCodeBackground = @"AgentMD.hexCodeBackground";
+BOOL AgentMDUsesHexCodeBackground(void) {
+    NSString *domain = NSBundle.mainBundle.bundleIdentifier;
+    if ([domain hasSuffix:@".rapidnotes"] || [domain hasSuffix:@".quicklook"]) {
+        domain = [domain substringToIndex:[domain rangeOfString:@"." options:NSBackwardsSearch].location];
+        CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
+        return CFPreferencesGetAppBooleanValue((__bridge CFStringRef)AgentHexCodeBackground, (__bridge CFStringRef)domain, NULL);
+    }
+    return [NSUserDefaults.standardUserDefaults boolForKey:AgentHexCodeBackground];
+}
+
+void AgentMDSampleHexColor(void (^completion)(NSString *)) {
+    [[NSColorSampler new] showSamplerWithSelectionHandler:^(NSColor *color) {
+        NSColor *rgb = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        if (!rgb) { completion(nil); return; }
+        completion([NSString stringWithFormat:@"#%02x%02x%02x", (unsigned)lround(fmin(1, fmax(0, rgb.redComponent)) * 255),
+                    (unsigned)lround(fmin(1, fmax(0, rgb.greenComponent)) * 255), (unsigned)lround(fmin(1, fmax(0, rgb.blueComponent)) * 255)]);
+    }];
+}
 
 #import "RenderedArtifact.h"
 
@@ -225,6 +244,8 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
 @property(nonatomic,strong) NSArray<NSButton *> *settingsSections;
 @property(nonatomic,strong) NSView *settingsDetail;
 @property(nonatomic,strong) NSPopUpButton *settingsStartupMode;
+@property(nonatomic,strong) NSPopUpButton *settingsHexColorDisplay;
+@property(nonatomic) BOOL samplingPreviewColor;
 @property(nonatomic,strong) NSPopUpButton *settingsReadSpeed;
 @property(nonatomic,strong) NSPopUpButton *settingsJSONTheme;
 @property(nonatomic,strong) NSButton *settingsJSONWrap;
@@ -682,6 +703,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"copyCode"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewEdited"];
     [previewConfiguration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"renderMarkdownPaste"];
+    [previewConfiguration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"sampleHexColor"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"openLinkedJSON"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"mermaidEdited"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewSelection"];
@@ -2892,7 +2914,7 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
     if (self.themeMode == AgentThemeClassic) themeClass = @" classic-theme";
     if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeNotionDark) themeClass = [@" " stringByAppendingString:@[@"chief-dark", @"old-fashioned", @"easy-read", @"easy-read-dark", @"glassy-pioneer", @"housh-dark", @"notion-dark"][self.themeMode-AgentThemeChiefDark]];
     if (self.themeMode == AgentThemeChief) themeClass = @" chief";
-    NSString *previewBody = [NSString stringWithFormat:@"data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] && ![self isJSONDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
+    NSString *previewBody = [NSString stringWithFormat:@"data-hex-color-display='%@' data-document-url='%@' data-diagram-editable='%@' class='%@%@%@' dir='%@' lang='%@' %@", AgentMDUsesHexCodeBackground() ? @"background" : @"box", [self escape:self.fileURL.absoluteString ?: @""], mode != 1 ? @"true" : @"false", previewClass, themeClass, featureDocument ? @" gherkin-preview" : @"", [self documentIsRTL] ? @"rtl" : @"ltr", [self documentLanguage], (mode == 2 || (mode == 0 && !featureDocument)) && ![self isMermaidDocument] && ![self isJSONDocument] ? @"contenteditable='true' spellcheck='true'" : @"" ];
     NSString *affordanceCSS = @"body:not(.dark):not(.evening) code{font-family:'Cascadia Mono Local','Cascadia Code',monospace;color:#00A693;background:#E6ECD8;font-weight:400;padding:3px 7px;border-radius:7px}.table-add-glyph{position:relative}.table-add-glyph::after{opacity:0;position:absolute;z-index:5;display:grid;place-items:center;pointer-events:none;font:400 15px/1 'Cascadia Mono Local','Cascadia Code',monospace;white-space:nowrap;border-radius:17px;transition:opacity 120ms ease}.add-column:hover .table-add-glyph::after{content:'Add a column';left:34px;top:-1px;height:30px;padding:0 15px}.add-row:hover .table-add-glyph::after{content:'Add a row';left:50%;top:34px;height:30px;padding:0 15px;transform:translateX(-50%)}body:not(.dark):not(.evening) .table-add-glyph::after{color:#00A693;background:#E6ECD8}.dark{background:#23212A!important;color:#D8D5E0!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#C5A6FF!important}.dark a{color:#B9A1FF!important}.dark code{background:#35313F!important;color:#F5F2FF!important}.dark blockquote{background:#2D2938!important;border-color:#8E47FF!important;color:#D8D5E0!important}.dark pre{background:#1F1D26!important;border-color:#464052!important;color:#D8D5E0!important}.dark th{background:#2D2938!important;color:#C5A6FF!important}.dark td,.dark th{border-color:#464052!important}.dark .table-add-glyph{background:#23212A;border-color:#464052;color:#B9A1FF}.dark .table-add-glyph::after{color:#B9A1FF;background:#2D2938}.evening{background:#191919!important;color:#EEEAE5!important}.evening h1,.evening h2,.evening h3,.evening h4{color:#DB7A56!important}.evening h1{font-size:48px;letter-spacing:-0.02em}.evening a{color:#DB7A56!important}.evening code{background:#292522!important;color:#F2EFEA!important}.evening blockquote{background:#211F1D!important;border-color:#DB7A56!important;color:#EEEAE5!important}.evening pre{background:#1C1B1A!important;border-color:#3A3531!important;color:#EEEAE5!important}.evening th{background:#24211F!important;color:#DB7A56!important}.evening td,.evening th{border-color:#3A3531!important}.evening .table-add-glyph{background:#191919;border-color:#3A3531;color:#DB7A56}.evening .table-add-glyph::after{color:#DB7A56;background:#24211F}[dir='rtl']{direction:rtl;text-align:right;font-family:'AzarMehr DS2','Tahoma',sans-serif}[dir='rtl'] code,[dir='rtl'] pre,[dir='rtl'] table,[dir='rtl'] .notion-table{direction:ltr;text-align:left}[dir='rtl'] .notion-table{font-family:'Inter Local',Inter,sans-serif}";
     affordanceCSS = [@".notion-table{position:relative!important;margin:18px 0;padding:0 0 35px}.table-grid{position:relative!important;width:100%!important}.notion-table table{display:table;margin:0;width:100%;border:1px solid #D1CDBF}.add-column{position:absolute!important;top:0!important;bottom:0!important;left:calc(100% + 9px)!important;width:34px!important}.add-row{position:absolute!important;top:calc(100% + 9px)!important;left:0!important;width:100%!important;height:26px!important}" stringByAppendingString:affordanceCSS];
     affordanceCSS = [affordanceCSS stringByAppendingString:@".add-row,.add-column{display:flex!important;align-items:center!important;justify-content:center!important;width:42px!important;height:30px!important;opacity:0!important;border:0!important;background:transparent!important;z-index:5!important;pointer-events:auto!important}.add-row{top:calc(100% + 1px)!important;height:30px!important;width:100%!important}.add-column{left:calc(100% + 1px)!important;top:0!important;bottom:0!important}.add-row:hover,.add-column:hover{opacity:1!important}.add-row:focus:not(:hover),.add-column:focus:not(:hover),.notion-table:focus-within .add-row:not(:hover),.notion-table:focus-within .add-column:not(:hover){opacity:0!important}.table-add-glyph{width:20px!important;height:20px!important;border-radius:6px!important;font-size:15px!important;line-height:20px!important;opacity:0!important;pointer-events:none!important}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph{opacity:1!important}.dark .notion-table table,.dark .notion-table td,.dark .notion-table th,.evening .notion-table table,.evening .notion-table td,.evening .notion-table th{border-color:transparent!important}.dark h1,.dark h2,.dark h3,.dark h4{color:#866C8D!important}.dark a{color:#B99DC2!important}.dark blockquote{background:#2C2630!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark th{color:#866C8D!important}.dark code{background:#866C8D!important;color:#FFF8FF!important}.dark pre{background:#24202A!important;border-color:#866C8D!important;color:#F4EEF5!important}.dark .copy-code{color:#866C8D!important;border-color:#866C8D!important;background:#2C2630!important}.dark .table-add-glyph{border-color:#866C8D!important;color:#866C8D!important}.dark .table-add-glyph::after{color:#866C8D!important;background:#2C2630!important}.evening code{background:#8D4A35!important;color:#F7E6DE!important}.evening pre{background:#251B18!important;border-color:#8D4A35!important;color:#F2D5C9!important}.evening th{color:#D86A48!important}.evening .table-add-glyph{border-color:#8D4A35!important;color:#D86A48!important}.evening .table-add-glyph::after{color:#D86A48!important;background:#251B18!important}.slash-command-menu{position:fixed;z-index:40;min-width:220px;max-height:300px;overflow:auto;padding:6px;background:#FFFFFF;border:1px solid #D1CDBF;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);font:14px/1.35 'Inter Local',Inter,sans-serif}.slash-command-menu button{display:block;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:#75736A;text-align:left;cursor:pointer}.slash-command-menu button:hover,.slash-command-menu button:focus{background:#E6ECD8;color:#00A693;outline:none}.dark .slash-command-menu{background:#2C2630;border-color:#866C8D}.dark .slash-command-menu button{color:#F4EEF5}.dark .slash-command-menu button:hover,.dark .slash-command-menu button:focus{background:#866C8D;color:#FFF8FF}.evening .slash-command-menu{background:#251B18;border-color:#8D4A35}.evening .slash-command-menu button{color:#EEEAE5}.evening .slash-command-menu button:hover,.evening .slash-command-menu button:focus{background:#8D4A35;color:#F7E6DE}"];
@@ -3165,6 +3187,19 @@ enum { AgentThemeUn8Light = 9, AgentThemeUn8Dark = 10, AgentThemeGarden = 11, Ag
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
                     replyHandler:(void (^)(id, NSString *))reply {
+    if ([message.name isEqualToString:@"sampleHexColor"]) {
+        if (!message.frameInfo.isMainFrame || message.webView != self.preview || self.mode == 1 || self.samplingPreviewColor ||
+            ![message.body isKindOfClass:NSNumber.class] || [message.body unsignedIntegerValue] != self.previewGeneration) {
+            reply(nil, @"The editor cannot sample a color now.");
+            return;
+        }
+        self.samplingPreviewColor = YES;
+        AgentMDSampleHexColor(^(NSString *color) {
+            self.samplingPreviewColor = NO;
+            reply(color ?: NSNull.null, nil);
+        });
+        return;
+    }
     NSDictionary *request = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
     NSString *source = [request[@"source"] isKindOfClass:NSString.class] ? request[@"source"] : nil;
     NSNumber *generation = [request[@"generation"] isKindOfClass:NSNumber.class] ? request[@"generation"] : nil;

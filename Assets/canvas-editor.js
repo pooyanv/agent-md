@@ -48,6 +48,30 @@
     if(saved?.bold===true)item.bold=true;
     if(Number.isFinite(saved?.fontSize))item.fontSize=Math.max(8,Math.min(96,saved.fontSize));
   };
+  const makePaletteGroups=()=>{
+    const groups=document.createElement('div');
+    groups.className='canvas-palette-groups';
+    for(const [family,colors,names=shadeNames] of palette){
+      const group=document.createElement('fieldset');
+      const legend=document.createElement('legend');
+      legend.textContent=family;
+      const swatches=document.createElement('div');
+      swatches.className='canvas-swatches';
+      colors.split(' ').forEach((hex,index)=>{
+        const color='#'+hex;
+        const swatch=document.createElement('button');
+        swatch.type='button';swatch.dataset.color=color;
+        swatch.dataset.family=family;
+        swatch.style.setProperty('--swatch',color);
+        swatch.title=`${family} ${names[index]} · ${color.toUpperCase()}`;
+        swatch.setAttribute('aria-label',swatch.title);
+        swatches.append(swatch);
+      });
+      group.append(legend,swatches);
+      groups.append(group);
+    }
+    return groups;
+  };
   let paletteDialog;
   const showColorPalette=(block,name,item,onChoose)=>{
     if(!paletteDialog){
@@ -62,27 +86,7 @@
       close.type='button';close.textContent='Close';
       close.addEventListener('click',()=>paletteDialog.close());
       header.append(title,close);
-      const groups=document.createElement('div');
-      groups.className='canvas-palette-groups';
-      for(const [family,colors,names=shadeNames] of palette){
-        const group=document.createElement('fieldset');
-        const legend=document.createElement('legend');
-        legend.textContent=family;
-        const swatches=document.createElement('div');
-        swatches.className='canvas-swatches';
-        colors.split(' ').forEach((hex,index)=>{
-          const color='#'+hex;
-          const swatch=document.createElement('button');
-          swatch.type='button';swatch.dataset.color=color;
-          swatch.dataset.family=family;
-          swatch.style.setProperty('--swatch',color);
-          swatch.title=`${family} ${names[index]} · ${color.toUpperCase()}`;
-          swatch.setAttribute('aria-label',swatch.title);
-          swatches.append(swatch);
-        });
-        group.append(legend,swatches);
-        groups.append(group);
-      }
+      const groups=makePaletteGroups();
       paletteDialog.append(header,groups);
     }
     block.append(paletteDialog);
@@ -108,6 +112,7 @@
     });
     return .2126*r+.7152*g+.0722*b>.179?'#000000':'#ffffff';
   };
+  window.AgentMDColorPalette={makeGroups:makePaletteGroups, contrastingInk};
   const parse = source => {
     const lines = source.trim().split(/\r?\n/); const heading = lines.shift()?.match(/^(flowchart|graph)\s+(LR|RL|TD|TB|BT)\s*$/);
     if (!heading) return null;

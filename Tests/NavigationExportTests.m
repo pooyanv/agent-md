@@ -1210,7 +1210,7 @@ int main(void) {
         app.editor.string = @"# Style\n\nPrimary #5645d4 and `#AABBCC`, but #1234567.\n\n| Header | Value |\n| --- | :---: |\n| Item | Tall cell |";
         [app applyTheme]; [app updatePreview]; waitForPreview(app);
         pump(.1);
-        check([js(app.preview, @"(()=>{const swatches=[...document.querySelectorAll('.agentmd-hex-layer > span')],css=selector=>getComputedStyle(document.querySelector(selector));return swatches.map(x=>x.dataset.hexColor).join(',')==='#5645d4,#AABBCC' && getComputedStyle(swatches[0]).backgroundColor==='rgb(86, 69, 212)' && css('p code').color==='rgb(195, 56, 49)'&&css('th').backgroundColor==='rgb(245, 244, 242)'&&css('td').borderTopColor==='rgb(226, 225, 223)';})()") boolValue],
+        check([js(app.preview, @"(()=>{const swatches=[...document.querySelectorAll('.agentmd-hex-layer > [data-hex-color]')],css=selector=>getComputedStyle(document.querySelector(selector));return swatches.map(x=>x.dataset.hexColor).join(',')==='#5645d4,#AABBCC' && getComputedStyle(swatches[0]).backgroundColor==='rgb(86, 69, 212)' && css('p code').color==='rgb(195, 56, 49)'&&css('th').backgroundColor==='rgb(245, 244, 242)'&&css('td').borderTopColor==='rgb(226, 225, 223)';})()") boolValue],
               @"Hex swatches use their own colors and Classic uses the reference colors");
         js(app.preview, @"(()=>{const p=document.querySelector('p');document.body.focus();window.hexTextNode=p.lastChild;getSelection().collapse(p.lastChild,p.lastChild.length);document.execCommand('insertText',false,' #00BEEF');return true;})()");
         pump(.1);
@@ -1228,6 +1228,18 @@ int main(void) {
         [app updatePreview]; waitForPreview(app);
         check([js(app.preview, @"(()=>{const table=document.querySelector('.notion-table table'),rows=table.rows;return table.hasAttribute('data-vertical-headers') && rows[0].cells[0].scope==='row' && rows[0].cells[1].tagName==='TD' && rows[1].cells[0].scope==='row' && getComputedStyle(rows[1].cells[1]).verticalAlign==='middle' && rows[0].cells[1].dataset.mdAlign==='center';})()") boolValue],
               @"Table settings and horizontal alignment survive a renderer reload");
+        app.editor.string = @"# Colors\n\n| Palette |\n| --- |\n| `primary #5645d4`, `canvas #ffffff` |";
+        [app updatePreview]; waitForPreview(app); pump(.15);
+        check([js(app.preview, @"(()=>{const white=document.querySelector('[data-hex-color=\"#ffffff\"]'),chip=document.querySelector('td code:last-of-type'),b=white.getBoundingClientRect(),c=chip.getBoundingClientRect();return b.width===18&&b.left>c.left&&b.right<c.right&&b.top>=c.top&&b.bottom<=c.bottom&&getComputedStyle(white).backgroundColor==='rgb(255, 255, 255)';})()") boolValue],
+              @"The larger pure-white swatch stays inside its inline code chip");
+        js(app.preview, @"document.body.dataset.hexColorDisplay='background'; true"); pump(.15);
+        check([js(app.preview, @"(()=>{const chips=[...document.querySelectorAll('td code')];return getComputedStyle(chips[0]).backgroundColor==='rgb(86, 69, 212)'&&getComputedStyle(chips[0]).color==='rgb(255, 255, 255)'&&getComputedStyle(chips[1]).color==='rgb(0, 0, 0)';})()") boolValue],
+              @"Code background uses the exact color and readable foreground");
+        check([js(app.preview, @"(()=>{document.querySelector('button[data-hex-color]').click();const picker=document.querySelector('.agentmd-hex-picker');return picker.open && picker.querySelectorAll('button[data-color]').length===126 && !picker.querySelector('.hex-sample').hidden;})()") boolValue],
+              @"The picker opens on a color chip and offers the Canvas palette and native eyedropper");
+        js(app.preview, @"(()=>{const picker=document.querySelector('.agentmd-hex-picker'),field=picker.querySelector('input');picker.querySelector('[data-color=\"#00a693\"]').click();if(field.value!=='#00a693')throw Error('Palette color did not populate');field.value='#aabbcc';field.dispatchEvent(new Event('input',{bubbles:true}));picker.querySelector('form').requestSubmit();return true;})()"); pump(.35);
+        check([app.editor.string containsString:@"`primary #aabbcc`, `canvas #ffffff`"] && ![app.editor.string containsString:@"Edit hex color"],
+              @"Applying a new hex changes only the selected Markdown value");
         NSURL *extrasFixture = [NSBundle.mainBundle URLForResource:@"MarkdownExtras" withExtension:@"md"];
         NSString *extendedMarkdown = [NSString stringWithContentsOfURL:extrasFixture encoding:NSUTF8StringEncoding error:nil];
         check(extendedMarkdown.length > 0, @"Load the extended Markdown fixture");

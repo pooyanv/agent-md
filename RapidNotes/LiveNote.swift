@@ -13,7 +13,15 @@ struct LiveNote: NSViewRepresentable {
         var renderedText = ""
         var rtl: Bool?
         var generation = 0
+        weak var web: WKWebView?
+        var samplingColor = false
         init(desk:Desk, tab:NoteTab) { self.desk = desk; self.tab = tab }
+        deinit { DistributedNotificationCenter.default().removeObserver(self) }
+
+        @objc func refreshHexColorDisplay() {
+            let mode = AgentMDUsesHexCodeBackground() ? "background" : "box"
+            web?.evaluateJavaScript("document.body.dataset.hexColorDisplay='\(mode)';", completionHandler:nil)
+        }
 
         func userContentController(_ userContentController:WKUserContentController, didReceive message:WKScriptMessage) {
             guard message.frameInfo.isMainFrame, let desk, let tab,
@@ -47,6 +55,18 @@ struct LiveNote: NSViewRepresentable {
         }
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                    replyHandler: @escaping (Any?, String?) -> Void) {
+            if message.name == "sampleHexColor" {
+                guard message.frameInfo.isMainFrame, !samplingColor, message.body as? Int == generation else {
+                    replyHandler(nil, "The editor cannot sample a color now.")
+                    return
+                }
+                samplingColor = true
+                AgentMDSampleHexColor { [weak self] color in
+                    self?.samplingColor = false
+                    replyHandler(color.map { $0 as Any } ?? NSNull(), nil)
+                }
+                return
+            }
             guard message.frameInfo.isMainFrame, let desk, let tab,
                   desk.tabs.contains(where: { $0 === tab }), let file = loadedFile, tab.file == file,
                   let edit = message.body as? [String: Any], edit["generation"] as? Int == generation,
@@ -78,10 +98,15 @@ struct LiveNote: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator,name:"previewEdited")
         config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "renderMarkdownPaste")
+        config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "sampleHexColor")
         config.userContentController.add(context.coordinator,name:"copyCode")
         config.userContentController.add(context.coordinator,name:"mermaidEdited")
         config.userContentController.addUserScript(WKUserScript(source:"document.body.dataset.rapidNotes='true'; document.body.style.padding='12px'; document.body.style.maxWidth='none';",injectionTime:.atDocumentEnd,forMainFrameOnly:true))
         let web = WKWebView(frame:.zero,configuration:config)
+        context.coordinator.web = web
+        DistributedNotificationCenter.default().addObserver(context.coordinator,
+            selector:#selector(Coordinator.refreshHexColorDisplay),
+            name:Notification.Name("AgentMD.hexColorDisplayChanged"), object:nil)
         web.navigationDelegate = context.coordinator
         web.setValue(false,forKey:"drawsBackground")
         return web
@@ -182,6 +207,7 @@ struct LiveNote: NSViewRepresentable {
         DispatchQueue.main.asyncAfter(deadline:.now() + 0.5) {
             controller.removeScriptMessageHandler(forName:"previewEdited")
             controller.removeScriptMessageHandler(forName:"renderMarkdownPaste", contentWorld: .page)
+            controller.removeScriptMessageHandler(forName:"sampleHexColor", contentWorld: .page)
             controller.removeScriptMessageHandler(forName:"copyCode")
             controller.removeScriptMessageHandler(forName:"mermaidEdited")
         }

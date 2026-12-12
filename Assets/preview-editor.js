@@ -1001,7 +1001,7 @@
   const markdown = () => document.body.classList.contains("gherkin-preview")
     ? featureSource(document.body.querySelector(".gherkin-document") || document.body)
     : [...document.body.childNodes]
-    .filter((node) => !node.matches?.("script, style, link, .slash-command-menu"))
+    .filter((node) => !node.matches?.("script, style, link, .slash-command-menu, .agentmd-hex-picker"))
     .map(block)
     .filter(Boolean)
     .join("\n\n");
@@ -1058,46 +1058,182 @@
     };
     const layer = document.createElement("div");
     layer.className = "agentmd-hex-layer";
-    layer.setAttribute("aria-hidden", "true");
+    if (!editable()) layer.setAttribute("aria-hidden", "true");
     document.documentElement.append(layer);
+    const targets = new WeakMap();
+    let decorated = new Set();
+    let picker, input, sampleButton, preview, current;
+    const hex = value => {
+      const match = value.trim().match(/^#?([0-9a-f]{6})$/i);
+      return match ? "#" + match[1] : "";
+    };
+    const updateSample = () => {
+      const value = hex(input.value);
+      input.setCustomValidity(value ? "" : "Enter a six-digit hex color.");
+      preview.style.backgroundColor = value;
+      for (const swatch of picker.querySelectorAll("button[data-color]"))
+        swatch.setAttribute("aria-pressed", String(value.toLowerCase() === swatch.dataset.color));
+    };
+    const showPicker = target => {
+      dismissSlashMenu();
+      if (!picker) {
+        picker = document.createElement("dialog");
+        picker.className = "canvas-palette agentmd-hex-picker";
+        picker.contentEditable = "false";
+        picker.setAttribute("aria-label", "Edit hex color");
+        picker.addEventListener("keydown", event => event.stopPropagation());
+        picker.innerHTML = '<header><strong>Edit hex color</strong><button type="button" class="hex-cancel">Cancel</button></header>' +
+          '<form class="hex-picker-form"><label>Hex color <input name="hex" maxlength="7" spellcheck="false" required></label>' +
+          '<span class="hex-picker-preview" aria-hidden="true"></span><button type="button" class="hex-sample">Eyedropper</button>' +
+          '<button type="submit">Apply</button><span class="hex-picker-status" role="status"></span></form>';
+        const groups = window.AgentMDColorPalette?.makeGroups();
+        if (groups) picker.append(groups);
+        input = picker.querySelector("input");
+        preview = picker.querySelector(".hex-picker-preview");
+        sampleButton = picker.querySelector(".hex-sample");
+        const status = picker.querySelector(".hex-picker-status");
+        const sampler = window.webkit?.messageHandlers?.sampleHexColor;
+        sampleButton.hidden = !sampler;
+        sampleButton.addEventListener("click", async () => {
+          const editing = current;
+          sampleButton.disabled = true;
+          status.textContent = "";
+          try {
+            const value = await sampler.postMessage(Number(document.body.dataset.previewGeneration));
+            if (picker.open && current === editing && typeof value === "string") {
+              input.value = value;
+              updateSample();
+            }
+          } catch {
+            if (picker.open && current === editing) status.textContent = "Could not sample a color.";
+          } finally {
+            sampleButton.disabled = false;
+          }
+        });
+        picker.querySelector(".hex-cancel").addEventListener("click", () => picker.close());
+        picker.addEventListener("click", event => {
+          const color = event.target.closest("button[data-color]")?.dataset.color;
+          if (!color) return;
+          input.value = color;
+          updateSample();
+        });
+        input.addEventListener("input", updateSample);
+        picker.querySelector("form").addEventListener("submit", event => {
+          event.preventDefault();
+          const value = hex(input.value);
+          if (!value) return;
+          const {node, start, color} = current;
+          if (!node.isConnected || ![...node.data.matchAll(pattern)].some(match => match.index === start && match[0] === color)) {
+            status.textContent = "The original color changed. Close this picker and select it again.";
+            return;
+          }
+          picker.close();
+          if (value === color) return;
+          document.body.focus();
+          getSelection().setBaseAndExtent(node,start,node,start + color.length);
+          if (document.execCommand("insertText",false,value)) sync();
+        });
+        document.body.append(picker);
+      }
+      current = target;
+      input.value = target.color;
+      picker.querySelector(".hex-picker-status").textContent = "";
+      updateSample();
+      picker.showModal();
+      input.select();
+    };
+    layer.addEventListener("click", event => {
+      const target = targets.get(event.target);
+      if (target) showPicker(target);
+    });
+    const createMarker = (target, x, y, width, height, editOnly, ink) => {
+      const marker = document.createElement(editable() ? "button" : "span");
+      marker.dataset.hexColor = target.color;
+      if (editable()) {
+        marker.type = "button";
+        marker.title = "Edit " + target.color;
+        marker.setAttribute("aria-label", marker.title);
+        targets.set(marker,target);
+      }
+      if (editOnly) marker.className = "hex-chip-edit";
+      Object.assign(marker.style,{
+        left:(x + window.scrollX) + "px", top:(y + window.scrollY) + "px",
+        width:width + "px", height:height + "px", color:ink || "",
+        backgroundColor:editOnly ? "transparent" : target.color
+      });
+      return marker;
+    };
     const paint = () => {
-      const markers = document.createDocumentFragment();
-      const range = document.createRange();
+      const background = document.body.dataset.hexColorDisplay === "background";
+      const codeColors = new Map(), tokens = [];
       for (const [node, matches] of colors) {
         if (!node.isConnected) { colors.delete(node); continue; }
-        const rtl = getComputedStyle(node.parentElement).direction === "rtl";
+        const code = node.parentElement.closest("code");
         for (const match of matches) {
-          const end = match.index + 7;
-          range.setStart(node,end - 1);
-          range.setEnd(node,end);
-          const rect = range.getBoundingClientRect();
+          const token = {node, start:match.index, color:match[0], code};
+          tokens.push(token);
+          if (code) codeColors.set(code,codeColors.has(code) ? null : token);
+        }
+      }
+      const next = new Set();
+      for (const [code, token] of codeColors) {
+        if (!token) continue;
+        next.add(code);
+        code.dataset.agentmdHexChip = background ? "background" : "box";
+        code.style.setProperty("--hex-chip-color",token.color);
+        code.style.setProperty("--hex-chip-ink",window.AgentMDColorPalette?.contrastingInk(token.color) || "#111");
+      }
+      for (const code of decorated) {
+        if (next.has(code)) continue;
+        delete code.dataset.agentmdHexChip;
+        code.style.removeProperty("--hex-chip-color");
+        code.style.removeProperty("--hex-chip-ink");
+      }
+      decorated = next;
+      const markers = document.createDocumentFragment(), range = document.createRange();
+      for (const token of tokens) {
+        const {node, start, code} = token;
+        const rtl = getComputedStyle(code || node.parentElement).direction === "rtl";
+        const size = 18;
+        if (codeColors.get(code) === token) {
+          if (background && !editable()) continue;
+          const rect = code.getBoundingClientRect();
           if (!rect.width || !rect.height) continue;
-          const size = Math.min(13,Math.round(rect.height * .6));
-          const anchor = rtl ? rect.left : rect.right;
-          let x = rtl ? anchor - size - 4 : anchor + 4;
-          let y = rect.top + (rect.height - size) / 2;
-          const sibling = node.nextSibling || node.parentElement.nextSibling;
-          const nextNode = /\S/.test(node.data.slice(end)) ? node :
-            sibling?.nodeType === Node.TEXT_NODE ? sibling : null;
-          const offset = nextNode === node ? end : 0;
-          const next = nextNode?.data.slice(offset).search(/\S/) ?? -1;
-          if (next >= 0) {
-            range.setStart(nextNode,offset + next);
-            range.setEnd(nextNode,offset + next + 1);
-            const following = range.getBoundingClientRect();
-            if (rect.top < following.bottom && following.top < rect.bottom &&
-                Math.abs(anchor - (rtl ? following.right : following.left)) < size + 6) {
-              x = rtl ? anchor : anchor - size;
-              y = rect.bottom - 2;
-            }
-          }
-          const swatch = document.createElement("span");
-          swatch.dataset.hexColor = match[0];
-          Object.assign(swatch.style, {
-            left: (x + window.scrollX) + "px", top: (y + window.scrollY) + "px",
-            width: size + "px", height: size + "px", backgroundColor: match[0]
-          });
-          markers.append(swatch);
+          const edge = rtl ? rect.left + 5 : rect.right - size - 5;
+          const ink = code.style.getPropertyValue("--hex-chip-ink");
+          range.setStart(node,start + 6);
+          range.setEnd(node,start + 7);
+          const glyph = range.getBoundingClientRect();
+          markers.append(createMarker(token,edge,glyph.top + (glyph.height - size) / 2,size,size,background,ink));
+          continue;
+        }
+        range.setStart(node,start + 6);
+        range.setEnd(node,start + 7);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        const bounds = node.parentElement.closest("td, th")?.getBoundingClientRect();
+        const edge = rtl ? rect.left : rect.right;
+        let space = bounds ? (rtl ? edge - bounds.left : bounds.right - edge) : size + 8;
+        const end = start + 7;
+        const sibling = node.nextSibling || node.parentElement.nextSibling;
+        const nextNode = /\S/.test(node.data.slice(end)) ? node : sibling?.nodeType === Node.TEXT_NODE ? sibling : null;
+        const offset = nextNode === node ? end : 0;
+        const nextCharacter = nextNode?.data.slice(offset).search(/\S/) ?? -1;
+        if (nextCharacter >= 0) {
+          range.setStart(nextNode,offset + nextCharacter);
+          range.setEnd(nextNode,offset + nextCharacter + 1);
+          const following = range.getBoundingClientRect();
+          if (rect.top < following.bottom && following.top < rect.bottom)
+            space = Math.min(space,Math.abs(edge - (rtl ? following.right : following.left)));
+        }
+        // Prose has no chip padding. Use a short color underline where a box would cover text.
+        if (space < size + 5) {
+          range.setStart(node,start);
+          const first = range.getBoundingClientRect();
+          markers.append(createMarker(token,first.left,first.bottom - 1,first.width,3,false));
+        } else {
+          markers.append(createMarker(token,rtl ? edge - size - 4 : edge + 4,
+            rect.top + (rect.height - size) / 2,size,size,false));
         }
       }
       layer.replaceChildren(markers);
@@ -1112,14 +1248,16 @@
     redraw();
     new ResizeObserver(redraw).observe(document.body);
     document.fonts.ready.then(redraw);
-    if (!editable()) return;
+    document.addEventListener("DOMContentLoaded",redraw,{once:true});
+    window.addEventListener("scroll",event => { if (event.target !== document) redraw(); },true);
     new MutationObserver(records => {
       for (const record of records) {
         if (record.type === "characterData") cacheColors(record.target);
         else record.addedNodes.forEach(scan);
       }
       if (colors.size || layer.childElementCount) redraw();
-    }).observe(document.body,{childList:true,subtree:true,characterData:true,attributeFilter:["dir"]});
+    }).observe(document.body,{childList:true,subtree:true,characterData:true,
+      attributeFilter:["dir","data-hex-color-display","data-column-widths"]});
   };
   window.agentMDDeletePreviousWord = () => {
     const field = document.activeElement;
@@ -1687,7 +1825,7 @@
 
   const dirtyCodeBlocks = new WeakSet();
   document.body.addEventListener("input", event => {
-    if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid")) return;
+    if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid, .agentmd-hex-picker")) return;
     const pre = event.target.closest?.(".code-wrap pre") || selectionElement()?.closest(".code-wrap pre");
     if (pre) {
       dirtyCodeBlocks.add(pre);
@@ -1699,6 +1837,7 @@
   });
   document.body.addEventListener('beforeinput', event => {
     if (!editable() || !event.cancelable || event.isComposing || document.body.classList.contains("gherkin-preview")) return;
+    if (event.target.closest?.(".agentmd-hex-picker")) return;
     const selection = window.getSelection();
     if (!selection?.isCollapsed || !selection.rangeCount || selection.anchorNode?.nodeType !== Node.TEXT_NODE) return;
     const node = selection.anchorNode;

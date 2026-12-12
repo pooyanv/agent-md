@@ -67,16 +67,18 @@
     self.settingsNavigation = [self settingsPopup:@[@"Classic", @"Modern"] action:@selector(changeSettingsNavigation:)];
     self.settingsDirection = [self settingsPopup:self.directionPopup.itemTitles action:@selector(changeDirection:)];
     self.settingsStartupMode = [self settingsPopup:@[@"Edit", @"Read", @"Live Edit"] action:@selector(changeStartupMode:)];
+    self.settingsHexColorDisplay = [self settingsPopup:@[@"Color box", @"Code background"] action:@selector(changeHexColorDisplay:)];
     NSGridView *options = [self settingsGrid:@[
         @[[self label:@"Theme" size:13 weight:NSFontWeightRegular], self.settingsTheme],
         @[[self label:@"Navigation" size:13 weight:NSFontWeightRegular], self.settingsNavigation],
         @[[self label:@"Text direction" size:13 weight:NSFontWeightRegular], self.settingsDirection],
+        @[[self label:@"Hex color display" size:13 weight:NSFontWeightRegular], self.settingsHexColorDisplay],
         @[[self label:@"Startup mode" size:13 weight:NSFontWeightRegular], self.settingsStartupMode]
     ]];
     self.settingsWrap = [NSButton checkboxWithTitle:@"Wrap code" target:self action:@selector(toggleWrap:)];
     self.settingsRestoreVault = [NSButton checkboxWithTitle:@"Reopen the last vault" target:self action:@selector(changeStartupSettings:)];
     self.settingsRestoreTabs = [NSButton checkboxWithTitle:@"Reopen saved file tabs" target:self action:@selector(changeStartupSettings:)];
-    NSStackView *general = [self settingsPage:@"General" rows:@[options, self.settingsWrap,
+    NSStackView *general = [self settingsPage:@"Editor" rows:@[options, self.settingsWrap,
         [self label:@"On startup" size:14 weight:NSFontWeightSemibold], self.settingsRestoreVault, self.settingsRestoreTabs]];
 
     NSMutableArray<NSButton *> *visibility = [NSMutableArray array];
@@ -181,7 +183,7 @@
         self.settingsWindow.releasedWhenClosed = NO;
         self.settingsPages = [self buildSettingsPages];
 
-        NSArray *titles = @[@"General", @"Workspace", @"Menu Bar", @"Rapid Notes", @"Read Aloud", @"Tools and Agents"];
+        NSArray *titles = @[@"Editor", @"Workspace", @"Menu Bar", @"Rapid Notes", @"Read Aloud", @"Tools and Agents"];
         NSArray *symbols = @[@"slider.horizontal.3", @"sidebar.left", @"menubar.rectangle",
                              @"note.text", @"speaker.wave.2", @"square.grid.2x2"];
         NSMutableArray<NSButton *> *sections = [NSMutableArray array];
@@ -240,6 +242,7 @@
     self.settingsWindow.appearance = self.window.appearance;
     [self.settingsTheme selectItemWithTag:self.themeMode];
     [self.settingsDirection selectItemAtIndex:self.directionMode];
+    [self.settingsHexColorDisplay selectItemAtIndex:AgentMDUsesHexCodeBackground() ? 1 : 0];
     [self.settingsNavigation selectItemAtIndex:self.modernNavigation ? 1 : 0];
     self.settingsWrap.state = self.codeWrap;
     self.settingsSidebar.state = self.vaultSidebarRequestedVisible;
@@ -274,6 +277,16 @@
 
 - (void)changeStartupMode:(NSPopUpButton *)sender {
     [NSUserDefaults.standardUserDefaults setInteger:sender.indexOfSelectedItem forKey:@"AgentMD.startupMode"];
+}
+- (void)changeHexColorDisplay:(NSPopUpButton *)sender {
+    BOOL background = sender.indexOfSelectedItem == 1;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:background forKey:AgentHexCodeBackground];
+    [defaults synchronize];
+    [self.preview evaluateJavaScript:background ? @"document.body.dataset.hexColorDisplay='background'" :
+        @"document.body.dataset.hexColorDisplay='box'" completionHandler:nil];
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:@"AgentMD.hexColorDisplayChanged"
+        object:NSBundle.mainBundle.bundleIdentifier userInfo:nil deliverImmediately:YES];
 }
 - (void)changeMenuBarVisibility:(NSButton *)sender {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
