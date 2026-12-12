@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 func clock(_ t: Double) -> String { String(format:"%02d:%02d",Int(t)/60,Int(t)%60) }
 func color(_ hex: Int) -> Color {
@@ -212,8 +213,7 @@ final class Host: NSObject, NSApplicationDelegate {
             }
             guard self.panel.isKeyWindow else { return e }
             if e.keyCode == 53 {
-                if self.desk.naming { self.desk.naming = false; return nil }
-                if self.desk.capturing && self.desk.stamp != nil { self.desk.cancelDraft() } else { self.hide() }
+                if !e.isARepeat { self.handleShelfEscape() }
                 return nil
             }
             if e.keyCode == 49, self.desk.capturing, !e.isARepeat, e.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty, !(self.panel.firstResponder is NSTextView) { self.desk.transport(); return nil }
@@ -221,6 +221,23 @@ final class Host: NSObject, NSApplicationDelegate {
         }) { monitors.append(m) }
         installScrollTap()
         if !ProcessInfo.processInfo.arguments.contains("--background") { show() }
+    }
+
+    private func handleShelfEscape() {
+        if desk.naming { desk.naming = false; return }
+        var view = panel.firstResponder as? NSView
+        while let focused = view, !(focused is WKWebView) { view = focused.superview }
+        guard let web = view as? WKWebView else { dismissShelfOnEscape(); return }
+        let currentReveal = revealID
+        web.evaluateJavaScript("window.agentMDCloseHexPicker?.() ?? false") { [weak self] handled, _ in
+            guard let self, self.panel.isKeyWindow, self.revealID == currentReveal,
+                  (handled as? Bool) != true else { return }
+            self.dismissShelfOnEscape()
+        }
+    }
+
+    private func dismissShelfOnEscape() {
+        if desk.capturing && desk.stamp != nil { desk.cancelDraft() } else { hide() }
     }
     var edgeEnabled: Bool { UserDefaults.standard.object(forKey:"edge") as? Bool ?? true }
     @objc func edge(_ item: NSMenuItem) {

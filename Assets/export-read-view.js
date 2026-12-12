@@ -21,6 +21,24 @@ body.querySelectorAll('code[data-agentmd-hex-chip="box"]').forEach(node => {
   node.style.removeProperty('--hex-chip-ink');
   if (!node.getAttribute('style')) node.removeAttribute('style');
 });
+body.querySelectorAll('code[data-agentmd-hex-chip="value"]').forEach(code => {
+  const color = code.style.getPropertyValue('--hex-chip-color').trim();
+  if (!/^#[a-f0-9]{6}$/i.test(color)) return;
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const match = [...node.data.matchAll(/(?<![\w#])#[a-f0-9]{6}(?!\w)/gi)].find(value => value[0] === color);
+    if (!match) continue;
+    const range = document.createRange();
+    range.setStart(node, match.index);
+    range.setEnd(node, match.index + 7);
+    const value = document.createElement('span');
+    value.style.backgroundColor = color;
+    value.style.color = code.style.getPropertyValue('--hex-chip-ink');
+    range.surroundContents(value);
+    break;
+  }
+});
 body.querySelectorAll('a[href]').forEach(link => {
   const href = link.getAttribute('href');
   const source = link.dataset.markdownHref;

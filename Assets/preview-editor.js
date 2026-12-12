@@ -1060,9 +1060,30 @@
     layer.className = "agentmd-hex-layer";
     if (!editable()) layer.setAttribute("aria-hidden", "true");
     document.documentElement.append(layer);
+    const highlightStyle = document.createElement("style");
+    document.head.append(highlightStyle);
+    const registeredHighlights = new Set();
     const targets = new WeakMap();
     let decorated = new Set();
     let picker, input, sampleButton, preview, current;
+    const focusMarker = target => {
+      if (!target) return;
+      const marker = [...layer.querySelectorAll("button")].find(button => {
+        const candidate = targets.get(button);
+        return candidate.node === target.node && candidate.start === target.start;
+      });
+      marker?.focus({preventScroll:true});
+    };
+    const closePicker = (restoreFocus = true) => {
+      if (!picker?.open) return false;
+      const target = current;
+      current = null;
+      picker.close();
+      picker.remove();
+      if (restoreFocus) focusMarker(target);
+      return true;
+    };
+    window.agentMDCloseHexPicker = () => closePicker();
     const hex = value => {
       const match = value.trim().match(/^#?([0-9a-f]{6})$/i);
       return match ? "#" + match[1] : "";
@@ -1075,13 +1096,23 @@
         swatch.setAttribute("aria-pressed", String(value.toLowerCase() === swatch.dataset.color));
     };
     const showPicker = target => {
+      if (picker?.open) return;
       dismissSlashMenu();
       if (!picker) {
         picker = document.createElement("dialog");
         picker.className = "canvas-palette agentmd-hex-picker";
         picker.contentEditable = "false";
         picker.setAttribute("aria-label", "Edit hex color");
-        picker.addEventListener("keydown", event => event.stopPropagation());
+        picker.addEventListener("keydown", event => {
+          event.stopPropagation();
+          if (event.key !== "Escape" || event.isComposing) return;
+          event.preventDefault();
+          closePicker();
+        });
+        picker.addEventListener("cancel", event => {
+          event.preventDefault();
+          closePicker();
+        });
         picker.innerHTML = '<header><strong>Edit hex color</strong><button type="button" class="hex-cancel">Cancel</button></header>' +
           '<form class="hex-picker-form"><label>Hex color <input name="hex" maxlength="7" spellcheck="false" required></label>' +
           '<span class="hex-picker-preview" aria-hidden="true"></span><button type="button" class="hex-sample">Eyedropper</button>' +
@@ -1110,7 +1141,7 @@
             sampleButton.disabled = false;
           }
         });
-        picker.querySelector(".hex-cancel").addEventListener("click", () => picker.close());
+        picker.querySelector(".hex-cancel").addEventListener("click", () => closePicker());
         picker.addEventListener("click", event => {
           const color = event.target.closest("button[data-color]")?.dataset.color;
           if (!color) return;
@@ -1127,18 +1158,18 @@
             status.textContent = "The original color changed. Close this picker and select it again.";
             return;
           }
-          picker.close();
+          closePicker(value === color);
           if (value === color) return;
           document.body.focus();
           getSelection().setBaseAndExtent(node,start,node,start + color.length);
           if (document.execCommand("insertText",false,value)) sync();
         });
-        document.body.append(picker);
       }
       current = target;
       input.value = target.color;
       picker.querySelector(".hex-picker-status").textContent = "";
       updateSample();
+      document.body.append(picker);
       picker.showModal();
       input.select();
     };
@@ -1176,13 +1207,35 @@
         }
       }
       const next = new Set();
+      const highlights = new Map();
       for (const [code, token] of codeColors) {
         if (!token) continue;
         next.add(code);
-        code.dataset.agentmdHexChip = background ? "background" : "box";
+        const compact = background && code.closest("td, th") && CSS.highlights && typeof Highlight === "function";
+        code.dataset.agentmdHexChip = compact ? "value" : background ? "background" : "box";
         code.style.setProperty("--hex-chip-color",token.color);
-        code.style.setProperty("--hex-chip-ink",window.AgentMDColorPalette?.contrastingInk(token.color) || "#111");
+        const ink = window.AgentMDColorPalette?.contrastingInk(token.color) || "#111";
+        code.style.setProperty("--hex-chip-ink",ink);
+        if (compact) {
+          const color = token.color.toLowerCase(), name = "agentmd-hex-" + color.slice(1);
+          if (!highlights.has(name)) highlights.set(name,{ranges:new Highlight(),color,ink});
+          const selection = document.createRange();
+          selection.setStart(token.node,token.start);
+          selection.setEnd(token.node,token.start + 7);
+          highlights.get(name).ranges.add(selection);
+        }
       }
+      for (const name of registeredHighlights) {
+        if (!highlights.has(name)) { CSS.highlights.delete(name); registeredHighlights.delete(name); }
+      }
+      const rules = [];
+      for (const [name, {ranges,color,ink}] of highlights) {
+        CSS.highlights.set(name,ranges);
+        registeredHighlights.add(name);
+        rules.push(`::highlight(${name}){background-color:${color};color:${ink}}`);
+      }
+      const css = rules.join("\n");
+      if (highlightStyle.textContent !== css) highlightStyle.textContent = css;
       for (const code of decorated) {
         if (next.has(code)) continue;
         delete code.dataset.agentmdHexChip;
@@ -1197,6 +1250,17 @@
         const size = 18;
         if (codeColors.get(code) === token) {
           if (background && !editable()) continue;
+          if (code.dataset.agentmdHexChip === "value") {
+            range.setStart(node,start);
+            range.setEnd(node,start + 7);
+            for (const rect of range.getClientRects()) {
+              const marker = createMarker(token,rect.left,rect.top,rect.width,rect.height,true,
+                code.style.getPropertyValue("--hex-chip-ink"));
+              marker.classList.add("hex-value-edit");
+              markers.append(marker);
+            }
+            continue;
+          }
           const rect = code.getBoundingClientRect();
           if (!rect.width || !rect.height) continue;
           const edge = rtl ? rect.left + 5 : rect.right - size - 5;
@@ -1236,7 +1300,9 @@
             rect.top + (rect.height - size) / 2,size,size,false));
         }
       }
+      const focused = targets.get(document.activeElement);
       layer.replaceChildren(markers);
+      focusMarker(focused);
     };
     let frame = 0;
     const redraw = () => {

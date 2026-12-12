@@ -13,6 +13,10 @@
   const palette=[
     ['Brand Colors','4e5ba6 00a693 ffb36b',['Primary','Secondary','Support']],
     ['Base','ffffff 000000 808080',['White','Black','Gray']],
+    ['Persian Colors','1c39bb 0067a5 32127a 00a693 cc3333 701c1c d99058 f77fbe fe28a2 f1c453 f7a38f decdeb',
+      ['Persian Blue','Medium Persian Blue','Persian Indigo','Persian Green','Persian Red','Persian Plum',
+       'Persian Orange','Persian Pink','Persian Rose','Persian Yellow (approximate)',
+       'Persian Melon (approximate)','Pale Persian Lilac (approximate)']],
     ['Gold','fcfaf3 f9f5e6 f6ecce ecdaa3 d4af37 b39122 896e17 735d15 604e12 46380d 352c0e 1d1501'],
     ['Khaki','fcfbf9 fbfaf6 f9f8f3 ebe9e1 d1cdbf aba79c 75736a 5f5d56 474540 383631 282723 191815'],
     ['Gray modern','fcfcfd f8fafc eef2f6 e3e8ef cdd5df 9aa4b2 697586 4b5565 364152 202939 121926 0d121c'],

@@ -321,7 +321,7 @@ int main(int argc, const char *argv[]) {
         javascript(app,@"(()=>{const field=document.querySelector('.canvas-inline-label');field.value='Placed node';field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()");pump(.25);
         check([app.editor.string containsString:@"N2{\"Placed node\"}"],@"Inline label editing preserves the chosen shape in Mermaid source");
         javascript(app,@"document.querySelector('.canvas-edge-tools:not([hidden]) .canvas-color').click();true");
-        check([javascript(app,@"document.querySelectorAll('.canvas-palette[open] [data-color]').length") integerValue]==126,@"The shape color picker opens the solid Housh swatches");
+        check([javascript(app,@"document.querySelectorAll('.canvas-palette[open] [data-color]').length") integerValue]==138,@"The shape color picker opens the solid Housh swatches");
         javascript(app,@"document.querySelector('.canvas-palette[open] [data-color=\"#d4af37\"]').click();true");
         pump(.25);
         check([app.editor.string containsString:@"\"color\":\"#d4af37\""] && [javascript(app,@"document.querySelector('[data-node=N2] .canvas-shape').getAttribute('fill')") isEqualToString:@"#d4af37"],@"The chosen Housh shape color renders and saves");
