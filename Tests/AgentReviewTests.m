@@ -70,9 +70,13 @@ int main(void) {
     app.editor.selectedRange=NSMakeRange(0,3); [app askAgent:nil]; waitSheet(app);
     check([js(app.reviewWeb,@"state.text") isEqual:@"Old"],@"Selection only");
     js(app.reviewWeb,@"$('agent').value='@claude';$('promptBox').value='Explain';$('submit').click()");
-    pump(1); check([js(app.reviewWeb,@"$('reply').textContent") isEqual:@"Explanation"],@"Question");
+    for (int i=0;i<100;i++){ pump(.06); if(app.reviewResult && !app.agentProcess && [js(app.reviewWeb,@"phase!=='compose'") boolValue]) break; }
+
+    check([js(app.reviewWeb,@"$('reply').textContent") isEqual:@"Explanation"],@"Question");
     js(app.reviewWeb,@"$('back').click();$('agent').value='@codex';$('mode').selectedIndex=1;$('submit').click()");
-    pump(1); check([js(app.reviewWeb,@"$('updated').textContent") isEqual:@"New"],@"Suggestion");
+    for (int i=0;i<100;i++){ pump(.06); if(app.reviewResult && !app.agentProcess && [js(app.reviewWeb,@"phase!=='compose'") boolValue]) break; }
+
+    check([js(app.reviewWeb,@"$('updated').textContent") isEqual:@"New"],@"Suggestion");
     check([app.editor.string isEqual:@"Old text"],@"No automatic edit");
     js(app.reviewWeb,@"$('submit').click()"); pump(.5);
     check([app.editor.string isEqual:@"New text"],@"Accept only selection");
@@ -80,7 +84,9 @@ int main(void) {
     for (NSInteger mode=1;mode<=2;mode++) {
         app.mode=mode;[app applyWorkspaceMode];[app updatePreview];waitForPreview(app);
         js(app.preview,@"(()=>{let n=document.querySelector('p').firstChild;getSelection().setBaseAndExtent(n,4,n,8)})()");
-        [app askAgent:nil]; waitSheet(app);
+        pump(.2);
+        check([js(app.preview,@"!document.querySelector('[aria-label^=\"Ask an agent\"]').hidden") boolValue],@"Floating Ask appears");
+        js(app.preview,@"document.querySelector('[aria-label^=\"Ask an agent\"]').click()"); waitSheet(app);
         check([js(app.reviewWeb,@"state.text") isEqual:@"text"],@"Selected rendered passage");
         [app closeReview];pump(.4);
     }
@@ -109,6 +115,39 @@ int main(void) {
     app.editor.string=@"Local"; [@"Changed" writeToURL:doc atomically:YES encoding:NSUTF8StringEncoding error:nil];
     [app checkVaultUpdates];pump(.5);
     check([app.editor.string isEqual:@"Local"] && ![app writeToURL:doc],@"Conflict preserved");
+    app.editor.string=app.lastSavedText;
+    app.modernNavigation=YES;
+    [app openURL:doc];waitForPreview(app);
+    js(app.preview,@"(()=>{let n=document.querySelector('p');n.textContent='Changed @claude';getSelection().collapse(n.firstChild,n.textContent.length);n.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}))})()");
+    waitSheet(app);
+    check(app.calloutComposer.shown && [js(app.reviewWeb,@"state.inline && $('agent').value") isEqual:@"@claude"],@"Mention opens an anchored composer");
+    js(app.reviewWeb,@"$('promptBox').value='Why?';$('submit').click()");
+    for (int i=0;i<100 && app.reviewWeb;i++) pump(.07);
+    check([app.editor.string containsString:@"Changed\n\n> [!CLAUDE]\n> Why?\n>\n> Explanation"],[NSString stringWithFormat:@"Callout stored %@",app.editor.string]);
+    check([[NSString stringWithContentsOfURL:doc encoding:NSUTF8StringEncoding error:nil] isEqual:app.editor.string],@"Saved Markdown matches");
+    waitForPreview(app);
+    check([js(app.preview,@"!!document.querySelector('.md-callout-claude')") boolValue],@"Reopen renders the answer");
+    js(app.preview,@"(()=>{let n=document.querySelector('p');n.textContent='/agent';getSelection().collapse(n.firstChild,6);n.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.slash-command-menu button').click()})()");
+    waitSheet(app);check(app.calloutComposer.shown,@"Slash command opens composer");
+    js(app.reviewWeb,@"$('closePanel').click()"); pump(.3);
+    app.mode=0;[app applyWorkspaceMode]; [app.window makeFirstResponder:app.editor];
+    app.editor.selectedRange=NSMakeRange(0,4);pump(.2);
+    check(app.selectionAsk && !app.selectionAsk.hidden,@"Source selection button");
+    app.editor.selectedRange=NSMakeRange(app.editor.string.length,0);
+    [app.editor insertText:@"\n\n@codex " replacementRange:app.editor.selectedRange];
+    waitSheet(app);
+    check([app.calloutAgent isEqual:@"@codex"],@"Source mention");
+    [app closeReview];pump(.25);
+    app.modernNavigation=NO;
+    app.editor.string=@"Original paragraph.\n\nNext paragraph.";
+    [app.window makeFirstResponder:app.editor];
+    app.editor.selectedRange=NSMakeRange(0,8);
+    [app.selectionAsk performClick:nil];waitSheet(app);
+    check([js(app.reviewWeb,@"state.text") isEqual:@"Original"],@"Source Ask preserves selection");
+    js(app.reviewWeb,@"$('agent').value='@claude';$('promptBox').value='Explain';$('submit').click()");
+    for(int i=0;i<100 && !app.reviewResult;i++) pump(.07);
+    js(app.reviewWeb,@"$('keep').click()");pump(.5);
+    check([app.editor.string isEqual:@"Original paragraph.\n\n> **Claude**\n>\n> Explain\n>\n> Explanation\n\nNext paragraph."],app.editor.string);
     [fm removeItemAtURL:root error:nil];printf("PASS: %u checks, agent review and cloud vaults\n",checks);
  }
  return 0;

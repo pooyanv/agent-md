@@ -1416,3 +1416,7 @@ body.classic-theme:not(.dark):not(.evening) code:not(pre code) {
   color:#c33831; background:#f2f2f2;
 }
 body.classic-theme .notion-table .table-grid th:not([data-md-align]) { text-align:start; }
+body :is(.md-callout-codex,.md-callout-claude) .md-callout-title::before { content:"@"; font:600 1em -apple-system; margin-inline-end:.25em; }
+body .md-callout-claude { --md-alert-light:#a24724; --md-alert-dark:#f6aa82; }
+body .md-callout-codex { --md-alert-light:#246555; --md-alert-dark:#77d6b2; }
+body :is(.md-callout-codex,.md-callout-claude) > p:first-of-type { font-weight:600; padding-bottom:.6em; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }

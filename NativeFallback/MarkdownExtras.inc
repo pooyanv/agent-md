@@ -255,7 +255,7 @@ static NSTextCheckingResult *AgentMDListMarker(NSString *line) {
             [quoted addObject:text];
         }
         NSString *marker = quoted.firstObject;
-        NSDictionary *labels = @{@"note":@"Note", @"tip":@"Tip", @"important":@"Important", @"warning":@"Warning", @"caution":@"Caution"};
+        NSDictionary *labels = @{@"codex":@"Codex", @"claude":@"Claude", @"note":@"Note", @"tip":@"Tip", @"important":@"Important", @"warning":@"Warning", @"caution":@"Caution"};
         NSString *type = [marker hasPrefix:@"[!"] && [marker hasSuffix:@"]"] ?
             [marker substringWithRange:NSMakeRange(2, marker.length - 3)].lowercaseString : nil;
         if (![self usesPortableMarkdown] && type && labels[type]) {

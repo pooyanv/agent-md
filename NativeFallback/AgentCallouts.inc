@@ -1,0 +1,114 @@
+- (BOOL)canInsertAgentCallout {
+    return ![self isJSONDocument] && ![self isFeatureDocument] && ![self isMermaidDocument];
+}
+
+- (void)textViewDidChangeSelection:(NSNotification *)note {
+    if (note.object!=self.editor) return;
+    self.selectionAsk.hidden=YES;
+    NSRange range=self.editor.selectedRange;
+    if (self.mode!=0 || !range.length || self.syncingPreview || self.reviewWeb || self.window.firstResponder!=self.editor) return;
+    NSRect rect=[self.editor firstRectForCharacterRange:range actualRange:NULL];
+    if (NSIsEmptyRect(rect)) return;
+    rect=[self.editor convertRect:[self.window convertRectFromScreen:rect] fromView:nil];
+    if (!self.selectionAsk) {
+        self.selectionAsk=[NSButton buttonWithTitle:@"@ Ask" target:self action:@selector(askAgent:)];
+        self.selectionAsk.bezelStyle=NSBezelStyleRounded;
+        self.selectionAsk.bezelColor=NSColor.controlAccentColor;
+        self.selectionAsk.toolTip=@"Ask about the selected text";
+        [self.editor addSubview:self.selectionAsk];
+    }
+    NSRect visible=self.editor.visibleRect;
+    self.selectionAsk.frame=NSMakeRect(MAX(0,MIN(rect.origin.x,NSMaxX(visible)-78)),
+        rect.origin.y-31<NSMinY(visible)?NSMaxY(rect)+2:rect.origin.y-31,76,30);
+    self.selectionAsk.hidden=NO;
+}
+
+- (void)openAgentCallout:(NSRange)range agent:(NSString *)agent anchor:(NSRect)rect view:(NSView *)view {
+    if (self.reviewWeb || self.window.attachedSheet || ![self canInsertAgentCallout] || self.mode==1) return;
+    self.calloutAgent=agent.length?agent:([NSUserDefaults.standardUserDefaults stringForKey:@"AgentMD.lastAssistant"]?:@"@codex");
+    self.calloutComposer=[NSPopover new];
+    self.calloutComposer.behavior=NSPopoverBehaviorApplicationDefined;
+    self.calloutComposer.animates=NO;
+    [self presentAgentSheet:range entry:nil stale:NO];
+    NSViewController *vc=[NSViewController new];
+    vc.view=self.reviewWeb;
+    self.calloutComposer.contentViewController=vc;
+    self.calloutComposer.contentSize=NSMakeSize(430,268);
+    [self.calloutComposer showRelativeToRect:rect ofView:view preferredEdge:NSRectEdgeMaxY];
+    [self.reviewWeb.window makeFirstResponder:self.reviewWeb];
+}
+
+- (void)openSourceCallout:(NSRange)range agent:(NSString *)agent {
+    NSRect rect=[self.editor firstRectForCharacterRange:NSMakeRange(range.location,0) actualRange:NULL];
+    rect=[self.editor convertRect:[self.window convertRectFromScreen:rect] fromView:nil];
+    rect.size.width=MAX(1,rect.size.width);
+    [self openAgentCallout:range agent:agent anchor:rect view:self.editor];
+}
+
+- (void)handleAgentUI:(NSDictionary *)body {
+    if (![body[@"generation"] isKindOfClass:NSNumber.class] || [body[@"generation"] unsignedIntegerValue]!=self.previewGeneration || self.reviewWeb) return;
+    if ([body[@"ask"] isEqual:@YES]) { [self askAgent:self.preview]; return; }
+    NSString *token=body[@"token"], *agent=body[@"agent"];
+    if (![token isKindOfClass:NSString.class] || ![agent isKindOfClass:NSString.class] ||
+        ![body[@"location"] isKindOfClass:NSNumber.class] || ![body[@"x"] isKindOfClass:NSNumber.class] || ![body[@"y"] isKindOfClass:NSNumber.class]) return;
+    if (agent.length ? (![@[@"@codex",@"@claude"] containsObject:agent] || ![agent isEqual:token.lowercaseString]) : ![token hasPrefix:@"/"]) return;
+    NSUInteger location=[body[@"location"] unsignedIntegerValue];
+    if (location>self.editor.string.length || token.length>self.editor.string.length-location) return;
+    NSRange range=NSMakeRange(location,token.length);
+    if (![[self.editor.string substringWithRange:range] isEqual:token]) return;
+    CGFloat y=[body[@"y"] doubleValue];
+    [self openAgentCallout:range agent:agent anchor:NSMakeRect([body[@"x"] doubleValue],self.preview.isFlipped?y:NSHeight(self.preview.bounds)-y-18,1,18) view:self.preview];
+}
+
+- (void)storeAgentAnswer {
+    if (!self.reviewResult.length || !self.calloutQuestion.length || ![self canInsertAgentCallout] || self.reviewEditing) return;
+    if (![self.reviewSource isEqual:self.editor.string] || !(self.fileURL==self.reviewFile || [self.fileURL isEqual:self.reviewFile]) ||
+        (self.fileURL && ![[NSString stringWithContentsOfURL:self.fileURL encoding:NSUTF8StringEncoding error:nil] isEqual:self.lastSavedText])) {
+        [self sendToReview:@{@"answer":self.reviewResult}];
+        [self sendToReview:@{@"error":@"Document changed. Copy the answer instead."}];
+        return;
+    }
+    NSString *name=[self.calloutAgent isEqual:@"@claude"]?@"Claude":@"Codex";
+    NSString *title=[self usesPortableMarkdown]?[NSString stringWithFormat:@"**%@**\n\n",name]:[NSString stringWithFormat:@"[!%@]\n",name.uppercaseString];
+    NSString *content=[NSString stringWithFormat:@"%@%@\n\n%@",title,self.calloutQuestion,self.reviewResult];
+    content=[[content stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];
+    NSMutableArray *lines=[NSMutableArray array];
+    for (NSString *line in [content componentsSeparatedByString:@"\n"]) [lines addObject:line.length?[@"> " stringByAppendingString:line]:@">"];
+    NSRange insertion=self.reviewRange;
+    if (self.calloutComposer && insertion.location && [self.reviewSource characterAtIndex:insertion.location-1]==' ') {
+        insertion.location--; insertion.length++;
+    }
+    if (!self.calloutComposer) {
+        // Keep the passage intact, including any Markdown table or fenced block.
+        NSUInteger at=self.reviewSource.length, offset=0;
+        NSString *fence=nil;
+        for (NSString *line in [self.reviewSource componentsSeparatedByString:@"\n"]) {
+            NSString *trimmed=[line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (fence) {
+                if ([trimmed isEqual:fence]) fence=nil;
+            } else if ([trimmed hasPrefix:@"```"] || [trimmed hasPrefix:@"~~~"]) {
+                NSUInteger length=3;
+                while (length<trimmed.length && [trimmed characterAtIndex:length]==[trimmed characterAtIndex:0]) length++;
+                fence=[trimmed substringToIndex:length];
+            } else if (!trimmed.length && offset>=NSMaxRange(insertion)) {
+                at=offset; break;
+            }
+            offset+=line.length+1;
+        }
+        if (fence) { [self sendToReview:@{@"error":@"Close the code fence before saving a callout."}]; return; }
+        insertion=NSMakeRange(at,0);
+    }
+    NSString *prefix=[self.reviewSource substringToIndex:insertion.location];
+    NSString *suffix=[self.reviewSource substringFromIndex:NSMaxRange(insertion)];
+    NSString *before=!prefix.length || [prefix hasSuffix:@"\n\n"]?@"":[prefix hasSuffix:@"\n"]?@"\n":@"\n\n";
+    NSString *after=[suffix hasPrefix:@"\n\n"]?@"":[suffix hasPrefix:@"\n"]?@"\n":@"\n\n";
+    NSString *replacement=[NSString stringWithFormat:@"%@%@%@",before,[lines componentsJoinedByString:@"\n"],after];
+    [self.editor breakUndoCoalescing];
+    [self.editor insertText:replacement replacementRange:insertion];
+    [self.editor breakUndoCoalescing];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updatePreview) object:nil];
+    [self closeReview];
+    [self updatePreview];
+    [self.window makeFirstResponder:self.mode==0?self.editor:self.preview];
+    if (self.fileURL) [self writeToURL:self.fileURL];
+}

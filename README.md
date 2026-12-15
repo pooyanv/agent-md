@@ -88,7 +88,9 @@ The static site is in [`website/`](website/README.md). It includes a live browse
 
 ## Ask an agent in MD Pad
 
-Select text in Edit, Read or Live Edit. Press Command-Shift-J. Select a signed-in Codex or Claude Code CLI, or start the request with `@codex ` or `@claude `. Check the text in the panel before sending. With no selection, the panel includes the whole document. The limit is 120,000 characters. Each request starts a new session. The provider can receive the displayed text. Ask a question for a copyable answer. Choose **Suggest an edit** to review and accept or reject a replacement.
+Type `@codex` or `@claude` and press Space in Edit or Live Edit. You can also choose **Agent callout** from the slash menu. Enter a question and click Send. Only your question goes to the agent. The question and answer stay in the Markdown as a named callout in Modern or a blockquote in Classic. Reopening the file does not run the request again.
+
+Select text in Edit, Read or Live Edit. Click **@ Ask** or press Command-Shift-J. Use **Save as callout** to keep an answer after the passage. Select a signed-in Codex or Claude Code CLI, or start the request with `@codex ` or `@claude `. Check the text in the panel before sending. With no selection, the panel includes the whole document. The limit is 120,000 characters. Each request starts a new session. The provider can receive the displayed text. Ask a question for a copyable answer. Choose **Suggest an edit** to review and accept or reject a replacement.
 
 For an external agent, choose **Suggest only** in MCP Setup for a standard vault. Restart the client. Ask it to use `propose_edit` on a unique passage. Open the @ menu in that vault. Close leaves the proposal pending. Reject removes it. Accept checks the original revision and saves the edit. The hidden folder `.agentmd-proposals` contains the original and proposed passages. A client with full write access can also edit directly. These permissions apply to this MCP connection only.
 

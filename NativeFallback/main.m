@@ -179,6 +179,9 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 
 @interface AgentMarkDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
 @property(nonatomic,strong) NSButton *agentButton;
+@property(nonatomic,strong) NSButton *selectionAsk;
+@property(nonatomic,strong) NSPopover *calloutComposer;
+@property(nonatomic,copy) NSString *calloutAgent, *calloutQuestion;
 @property(nonatomic,strong) NSPanel *reviewPanel;
 @property(nonatomic,strong) WKWebView *reviewWeb;
 @property(nonatomic,strong) NSTask *agentProcess;
@@ -378,6 +381,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 #include "MCPSetup.inc"
 #include "AgentVault.inc"
 #include "ProjectBoard.inc"
+#include "AgentCallouts.inc"
 #include "AgentReview.inc"
 
 - (BOOL)application:(NSApplication *)application openFile:(NSString *)filename {
@@ -724,6 +728,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [previewConfiguration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"sampleHexColor"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"openLinkedJSON"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"mermaidEdited"];
+    [previewConfiguration.userContentController addScriptMessageHandler:self name:@"agentUI"];
     [previewConfiguration.userContentController addScriptMessageHandler:self name:@"previewSelection"];
     NSString *stateScript = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"preview-state" withExtension:@"js"] encoding:NSUTF8StringEncoding error:nil];
     if (stateScript) [previewConfiguration.userContentController addUserScript:[[WKUserScript alloc] initWithSource:stateScript injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
@@ -2665,6 +2670,17 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     NSUInteger start = selected.location;
     while (start > 0 && [source characterAtIndex:start - 1] != '\n') start--;
     NSString *line = [source substringWithRange:NSMakeRange(start, selected.location - start)];
+    if (self.mode==0 && !self.reviewWeb && !selected.length && [line hasSuffix:@" "] && [self canInsertAgentCallout]) {
+        for (NSString *mention in @[@"@codex ",@"@claude "]) {
+            if (![line.lowercaseString hasSuffix:mention]) continue;
+            NSUInteger offset=line.length-mention.length;
+            if (offset && ![NSCharacterSet.whitespaceCharacterSet characterIsMember:[line characterAtIndex:offset-1]]) continue;
+            NSString *before=[source substringToIndex:start];
+            if ([before componentsSeparatedByString:@"```"].count%2==0) break;
+            [self openSourceCallout:NSMakeRange(start+offset,mention.length) agent:[mention substringToIndex:mention.length-1]];
+            return;
+        }
+    }
     NSRange slash = [line rangeOfString:@"/" options:NSBackwardsSearch];
     BOOL slashStartsToken = slash.location != NSNotFound && (slash.location == 0 || [[NSCharacterSet whitespaceCharacterSet] characterIsMember:[line characterAtIndex:slash.location - 1]]);
     BOOL active = slashStartsToken && [[line substringFromIndex:slash.location] rangeOfCharacterFromSet:[NSCharacterSet whitespaceCharacterSet]].location == NSNotFound;
@@ -2680,7 +2696,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     NSArray *items = @[
         @[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "],
         @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"],
-        @[@"Divider", @"\n---\n"],
+        @[@"Agent callout", @"agent:callout"], @[@"Divider", @"\n---\n"],
         @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "],
         @[@"Code block", @"```\n\n```"], @[@"Mermaid diagram", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"]
     ];
@@ -2704,6 +2720,9 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     while (start > 0 && [source characterAtIndex:start - 1] != '\n') start--;
     NSUInteger length = selected.location - start;
     NSRange replacementRange = self.slashRange.location == NSNotFound ? NSMakeRange(start, length) : self.slashRange;
+    if ([item.representedObject isEqual:@"agent:callout"]) {
+        [self openSourceCallout:replacementRange agent:nil]; return;
+    }
     if ([item.representedObject hasPrefix:@"resource:"]) {
         [self.editor insertText:@"" replacementRange:replacementRange];
         if ([item.representedObject isEqualToString:@"resource:page"]) [self newSubpage:nil];
@@ -3244,6 +3263,10 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     reply([self markdownFragment:source], nil);
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqual:@"agentUI"]) {
+        if (message.webView==self.preview && message.frameInfo.mainFrame && [message.body isKindOfClass:NSDictionary.class]) [self handleAgentUI:message.body];
+        return;
+    }
     if ([message.name isEqual:@"assistant"]) {
         if (self.reviewWeb && message.webView==self.reviewWeb && message.frameInfo.mainFrame && [message.body isKindOfClass:NSDictionary.class]) [self reviewAction:message.body];
         return;

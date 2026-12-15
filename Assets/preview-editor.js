@@ -1027,7 +1027,7 @@
   const commands = [
     ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
     ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table with horizontal headers", "table"], ["Table with vertical headers", "vertical-table"], ["Table with both headers", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
-    [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
+    ["Agent callout", "agent"], [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
   ];
   let slashMenu;
   let savedRange;
@@ -1760,6 +1760,32 @@
     item.append(checkbox, label);
     return item;
   };
+  const openAgentAt = (range, length, agent) => {
+    const handler = window.webkit?.messageHandlers?.agentUI;
+    if (!handler) return;
+    const rect = range.getBoundingClientRect();
+    const node = range.startContainer, offset = range.startOffset;
+    const original = node.data;
+    const token = original.slice(offset-length,offset);
+    // Locate the exact occurrence even if the same mention appears on other lines.
+    const marker = "agentmd" + crypto.getRandomValues(new Uint32Array(4)).join("");
+    dismissSlashMenu();
+    const saved = getSelection();
+    let marked;
+    try {
+      node.replaceData(offset-length,length,marker);
+      marked = markdown();
+    } finally {
+      node.data = original;
+      saved.collapse(node,offset);
+    }
+    const source = markdown(), location = marked.indexOf(marker);
+    if (location < 0 || !source.startsWith(token.trimEnd(),location)) return;
+    clearTimeout(timer); timer=null;
+    bridge(source);
+    handler.postMessage({generation:Number(document.body.dataset.previewGeneration),
+      location, token:source.slice(location,location+token.length).trimEnd(), agent, x:rect.left,y:rect.top});
+  };
   const insertElement = (kind, language = "") => {
     if (!savedRange) return;
     const range = savedRange.cloneRange();
@@ -1767,6 +1793,7 @@
     const offset = range.startOffset;
     if (node.nodeType !== Node.TEXT_NODE || offset < 1) return;
     const blockNode = node.parentElement?.closest("p,h1,h2,h3,h4,li,blockquote,div");
+    if (kind === "agent") return openAgentAt(range,savedSlashLength,"");
     range.setStart(node, offset - savedSlashLength);
     range.deleteContents();
     if(['page','attachment','link'].includes(kind)){
@@ -1857,6 +1884,7 @@
     const queryText = query.toLowerCase();
     const rapidNotes = document.body.dataset.rapidNotes === "true";
     commands.filter(([label, kind]) =>
+      (kind !== "agent" || !!window.webkit?.messageHandlers?.agentUI) &&
       (!portable || !["task", "table", "vertical-table", "row-table", "mermaid"].includes(kind)) &&
       (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
       (label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
@@ -2034,6 +2062,17 @@
   };
   document.body.addEventListener("keydown", event => {
     if (event.isComposing) return;
+    if (editable() && window.webkit?.messageHandlers?.agentUI && [" ","Enter"].includes(event.key) &&
+        !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
+        !document.body.matches(".gherkin-preview") && !selectionElement()?.closest("pre,code,table,blockquote,aside,.code-wrap,[contenteditable=false]")) {
+      const r=selectionRange();
+      const mention=r?.startContainer.nodeValue?.slice(0,r.startOffset).match(/(?:^|\s)(@codex|@claude)$/i);
+      if (mention && r.collapsed) {
+        event.preventDefault();
+        openAgentAt(r,mention[1].length,mention[1].toLowerCase());
+        return;
+      }
+    }
     if (event.key === " " && !event.metaKey && !event.altKey && !event.ctrlKey && applySpaceShortcut(event)) return;
     const element = selectionElement();
     if (editable() && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&

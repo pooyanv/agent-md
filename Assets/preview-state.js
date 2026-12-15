@@ -162,3 +162,38 @@
   addEventListener("scroll", () => { if (speechRange) paintSpeech(); }, {passive:true});
   addEventListener("resize", () => { if (speechRange) paintSpeech(); });
 })();
+
+// Keep selection controls outside the editable body and the Markdown serializer.
+(() => {
+  const handler = window.webkit?.messageHandlers?.agentUI;
+  if (!handler) return;
+  const ask = document.createElement('button');
+  ask.textContent = '@ Ask';
+  ask.type = 'button';
+  ask.hidden = true;
+  ask.setAttribute('aria-label','Ask an agent about selected text');
+  ask.style.cssText = 'position:fixed;z-index:2147483646;background:#265bc5;color:white;font:600 13px -apple-system;padding:6px 12px;border:1px solid #ffffff44;border-radius:9px;box-shadow:0 3px 12px #0002;cursor:pointer;user-select:none';
+  document.documentElement.append(ask);
+  ask.onmousedown = e => e.preventDefault();
+  ask.onclick = () => {
+    ask.hidden = true;
+    handler.postMessage({ask:true,generation:Number(document.body.dataset.previewGeneration)});
+  };
+  let frame;
+  const refresh = () => {
+    clearTimeout(frame);
+    frame = setTimeout(() => {
+      const sel = getSelection();
+      ask.hidden = true;
+      if (!sel?.rangeCount || sel.isCollapsed || !String(sel).trim() || !document.body.contains(sel.anchorNode)) return;
+      const rect = sel.getRangeAt(0).getClientRects()[0];
+      if (!rect || rect.bottom < 0 || rect.top > innerHeight) return;
+      ask.style.left = Math.max(6,Math.min(innerWidth-76,rect.left))+'px';
+      ask.style.top = (rect.top>40 ? rect.top-36 : Math.min(innerHeight-34,rect.bottom+5))+'px';
+      ask.hidden = false;
+    });
+  };
+  document.addEventListener('selectionchange',refresh);
+  window.addEventListener('scroll',refresh,true);
+  window.addEventListener('resize',refresh);
+})();
