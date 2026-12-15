@@ -80,6 +80,8 @@ Use **Export** in the editing toolbar or **File > Export as HTML** from any mode
 
 Run the native regression tests with `zsh Tests/run-native-tests.sh`. They use a temporary test window and check layout, shortcut dispatch, undo, rendered formatting, and preview-to-source sync.
 
+For Rapid Notes keyboard or Markdown typing changes, run `zsh Tests/run-rapid-editor-tests.sh`. It compiles the shortcut code and loads the shared editor in an isolated WebKit window. It does not build the app or the DMG. For changes to shared editor code, also run `zsh Tests/run-native-tests.sh Tests/NavigationExportTests.m` to check MD Pad. Run broader suites when a change affects their features.
+
 ## Website and live browser editor
 
 The static site is in [`website/`](website/README.md). It includes a live browser editor, app preview, all three themes, and the Mac DMG. Open `website/index.html` locally or publish the complete `website/` folder on a static host.

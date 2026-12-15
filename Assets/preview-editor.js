@@ -1901,9 +1901,38 @@
     sync();
     checkSlash();
   });
+  const applySpaceShortcut = event => {
+    if (!editable() || !event.cancelable || event.isComposing || document.body.classList.contains("gherkin-preview") ||
+        event.target.closest?.("input,textarea,select,button,[contenteditable=false]")) return false;
+    const selection = window.getSelection();
+    if (!selection?.isCollapsed || !selection.rangeCount) return false;
+    const range = selection.getRangeAt(0).cloneRange();
+    let node = range.startContainer;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      node = node.childNodes[range.startOffset - 1];
+      if (node?.nodeType !== Node.TEXT_NODE) return false;
+      range.setStart(node, node.length);
+      range.collapse(true);
+    }
+    if (node.nodeType !== Node.TEXT_NODE ||
+        node.parentElement.closest("pre,code,td,th,.mermaid-block,.inline-json-grid")) return false;
+    const marker = node.nodeValue.slice(0, range.startOffset);
+    const paragraph = node.parentElement.closest("p,div:not([class]),h1,h2,h3,h4");
+    if (paragraph ? paragraph.textContent !== marker : node.parentElement !== document.body || node.nodeValue !== marker) return false;
+    const headings = marker.match(/^(#{1,4})$/);
+    const kind = headings ? "h" + headings[1].length : marker === ">" ? "callout" :
+      /^[-*+]$/.test(marker) ? "bulleted" : /^\d+[.)]$/.test(marker) ? "numbered" : null;
+    if (!kind) return false;
+    event.preventDefault();
+    savedRange = range;
+    savedSlashLength = marker.length;
+    insertElement(kind);
+    return true;
+  };
   document.body.addEventListener('beforeinput', event => {
     if (!editable() || !event.cancelable || event.isComposing || document.body.classList.contains("gherkin-preview")) return;
     if (event.target.closest?.(".agentmd-hex-picker")) return;
+    if (event.inputType === "insertText" && (event.data === " " || event.data === "\u00a0") && applySpaceShortcut(event)) return;
     const selection = window.getSelection();
     if (!selection?.isCollapsed || !selection.rangeCount || selection.anchorNode?.nodeType !== Node.TEXT_NODE) return;
     const node = selection.anchorNode;
@@ -1929,20 +1958,6 @@
       document.execCommand("insertHTML", false, event.data === "`" ? `<code>${escapeHTML(text)}</code><span data-agentmd-caret>&#8203;</span>` : `<strong>${escapeHTML(text)}</strong><span data-agentmd-caret>&#8203;</span>`);
       sync();
       return;
-    }
-    if (event.inputType === "insertText" && event.data === " " && entireBlock) {
-      const headings = before.match(/^(#{1,4})$/);
-      const kind = headings ? "h" + headings[1].length :
-        before === ">" ? "callout" :
-        /^[-*+]$/.test(before) ? "bulleted" :
-        /^\d+[.)]$/.test(before) ? "numbered" : null;
-      if (kind) {
-        event.preventDefault();
-        savedRange = selection.getRangeAt(0).cloneRange();
-        savedSlashLength = before.length;
-        insertElement(kind);
-        return;
-      }
     }
     if (event.inputType === "insertParagraph" && /^```[a-z0-9_-]*$/i.test(before) && entireBlock) {
       event.preventDefault();
@@ -2001,26 +2016,30 @@
     sync();
   });
   let selectedCode;
+  window.agentMDSelectCode = () => {
+    const pre = selectionElement()?.closest(".code-wrap pre");
+    const selection = getSelection();
+    if (!editable() || !pre || !selection?.rangeCount ||
+        document.activeElement?.closest("input,textarea,select,button")) return false;
+    const code = document.createRange();
+    code.selectNodeContents(pre);
+    const current = selection.getRangeAt(0);
+    const secondPress = selectedCode === pre && current.compareBoundaryPoints(Range.START_TO_START, code) === 0 &&
+      current.compareBoundaryPoints(Range.END_TO_END, code) === 0;
+    if (secondPress) code.selectNodeContents(document.body);
+    selection.removeAllRanges();
+    selection.addRange(code);
+    selectedCode = secondPress ? null : pre;
+    return true;
+  };
   document.body.addEventListener("keydown", event => {
     if (event.isComposing) return;
+    if (event.key === " " && !event.metaKey && !event.altKey && !event.ctrlKey && applySpaceShortcut(event)) return;
     const element = selectionElement();
     if (editable() && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&
-        event.key.toLowerCase() === "a" && !event.target.closest("input,textarea,select,button")) {
-      const pre = element?.closest(".code-wrap pre");
-      if (pre) {
-        const selection = getSelection();
-        const code = document.createRange();
-        code.selectNodeContents(pre);
-        const current = selection.getRangeAt(0);
-        const secondPress = selectedCode === pre && current.compareBoundaryPoints(Range.START_TO_START, code) === 0 &&
-          current.compareBoundaryPoints(Range.END_TO_END, code) === 0;
-        if (secondPress) code.selectNodeContents(document.body);
-        event.preventDefault();
-        selection.removeAllRanges();
-        selection.addRange(code);
-        selectedCode = secondPress ? null : pre;
-        return;
-      }
+        event.key.toLowerCase() === "a" && window.agentMDSelectCode()) {
+      event.preventDefault();
+      return;
     }
     selectedCode = null;
     const block = element?.closest(escapableBlocks);

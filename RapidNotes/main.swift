@@ -152,12 +152,6 @@ struct Shelf: View {
         .background(paper).tint(accent).preferredColorScheme(RapidTheme.scheme(theme))
     }
 }
-final class ShelfPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-
-    // The reveal animation starts above the menu bar.
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-}
 final class Host: NSObject, NSApplicationDelegate {
     let desk = Desk()
     let status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -198,7 +192,7 @@ final class Host: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(refreshRapidPreferences),
             name: Notification.Name("AgentMD.rapidPreferencesChanged"), object: parentBundleIdentifier)
         let edit = NSMenu(title:"Edit")
-        for (name,action,key) in [("Undo","undo:","z"),("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
+        for (name,action,key) in [("Undo","undo:","z"),("Redo","redo:","Z"),("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
             edit.addItem(withTitle:name,action:Selector(action),keyEquivalent:key)
         }
         let main = NSMenu(); main.addItem(withTitle:"Edit",action:nil,keyEquivalent:"").submenu = edit; NSApp.mainMenu = main
@@ -216,7 +210,8 @@ final class Host: NSObject, NSApplicationDelegate {
                 if !e.isARepeat { self.handleShelfEscape() }
                 return nil
             }
-            if e.keyCode == 49, self.desk.capturing, !e.isARepeat, e.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty, !(self.panel.firstResponder is NSTextView) { self.desk.transport(); return nil }
+            if e.keyCode == 49, self.desk.capturing, !e.isARepeat, e.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty,
+               !(self.panel.firstResponder is NSTextView), self.panel.focusedNoteWebView == nil { self.desk.transport(); return nil }
             return e
         }) { monitors.append(m) }
         installScrollTap()
@@ -225,9 +220,7 @@ final class Host: NSObject, NSApplicationDelegate {
 
     private func handleShelfEscape() {
         if desk.naming { desk.naming = false; return }
-        var view = panel.firstResponder as? NSView
-        while let focused = view, !(focused is WKWebView) { view = focused.superview }
-        guard let web = view as? WKWebView else { dismissShelfOnEscape(); return }
+        guard let web = panel.focusedNoteWebView else { dismissShelfOnEscape(); return }
         let currentReveal = revealID
         web.evaluateJavaScript("window.agentMDCloseHexPicker?.() ?? false") { [weak self] handled, _ in
             guard let self, self.panel.isKeyWindow, self.revealID == currentReveal,
