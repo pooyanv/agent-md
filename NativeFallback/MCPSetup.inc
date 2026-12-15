@@ -10,13 +10,14 @@
     return [NSString stringWithFormat:@"agent-md-%02x%02x%02x%02x%02x%02x", hash[0], hash[1], hash[2], hash[3], hash[4], hash[5]];
 }
 
-- (NSArray<NSString *> *)mcpServerCommand:(NSURL *)folder writeAccess:(BOOL)writeAccess {
+- (NSArray<NSString *> *)mcpServerCommand:(NSURL *)folder writeAccess:(NSInteger)writeAccess {
     NSString *server = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/MacOS/AgentMDMCP"];
     NSArray *command = @[server, @"--vault", folder.path];
+    if (writeAccess == 2) return [command arrayByAddingObject:@"--suggest"];
     return writeAccess ? [command arrayByAddingObject:@"--write"] : command;
 }
 
-- (NSArray<NSString *> *)mcpInstallCommand:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
+- (NSArray<NSString *> *)mcpInstallCommand:(NSURL *)folder client:(NSInteger)client writeAccess:(NSInteger)writeAccess {
     return [self mcpInstallCommandForClient:client name:[self mcpServerName:folder]
                                     server:[self mcpServerCommand:folder writeAccess:writeAccess]];
 }
@@ -36,7 +37,7 @@
     }
 }
 
-- (NSString *)mcpSetupForFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
+- (NSString *)mcpSetupForFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(NSInteger)writeAccess {
     return [self mcpSetupForClient:client name:[self mcpServerName:folder]
                            server:[self mcpServerCommand:folder writeAccess:writeAccess]];
 }
@@ -117,7 +118,7 @@
     else [self showError:@"Agent MD could not find this skill in the app."];
 }
 
-- (void)showGuidedMCPSetup:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess reason:(NSString *)reason {
+- (void)showGuidedMCPSetup:(NSURL *)folder client:(NSInteger)client writeAccess:(NSInteger)writeAccess reason:(NSString *)reason {
     NSArray *instructions = @[
         @"Run the copied command in Terminal. Then restart Codex.",
         @"Run the copied command in Terminal. Then restart Claude Code.",
@@ -146,7 +147,7 @@
         [self copyMCPSetup:[NSString stringWithFormat:
             @"Please connect %@ on this Mac to my Agent MD vault using %@ access. %@ "
              "Preserve the other connections. Keep this setup local.\n\n%@\n\n%@",
-            self.mcpClientNames[client], writeAccess ? @"read and write" : @"read-only",
+            self.mcpClientNames[client], writeAccess == 2 ? @"suggest only" : writeAccess ? @"read and write" : @"read-only",
             usesCommand ? @"Use this registration command and update only the named entry if it exists."
                         : @"Merge this one entry into the client's local MCP configuration.",
             setup, [self agentPluginSkill:@"agent-md-setup"] ?: @"In a new local session, list the first five documents to check the connection."]];
@@ -166,7 +167,7 @@
         [entry[@"args"] isEqual:[command subarrayWithRange:NSMakeRange(1, command.count - 1)]];
 }
 
-- (void)registerMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess
+- (void)registerMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(NSInteger)writeAccess
               completion:(void (^)(NSError *error))completion {
     [self registerMCPClient:client name:[self mcpServerName:folder]
                     server:[self mcpServerCommand:folder writeAccess:writeAccess] completion:completion];
@@ -305,7 +306,7 @@
     });
 }
 
-- (void)connectMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(BOOL)writeAccess {
+- (void)connectMCPFolder:(NSURL *)folder client:(NSInteger)client writeAccess:(NSInteger)writeAccess {
     NSArray *command = [self mcpInstallCommand:folder client:client writeAccess:writeAccess];
     NSURL *executable = command ? [self agentExecutable:command.firstObject] : nil;
     if (!executable) {
@@ -337,7 +338,7 @@
         done.messageText = @"Agent MD connection added";
         NSString *host = client == 7 ? @"OpenCode" : self.mcpClientNames[client];
         done.informativeText = [NSString stringWithFormat:@"%@ · %@\n\nRestart %@ and start a new session.%@",
-            folder.lastPathComponent, writeAccess ? @"Read and write" : @"Read only", host,
+            folder.lastPathComponent, writeAccess == 2 ? @"Suggest only" : writeAccess ? @"Read and write" : @"Read only", host,
             client == 7 ? @" Select DeepSeek as the provider." : @""];
         [done addButtonWithTitle:@"Copy Connection Check"];
         [done addButtonWithTitle:@"Done"];
@@ -366,7 +367,9 @@
     NSPopUpButton *client = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [client addItemsWithTitles:self.mcpClientNames];
     client.accessibilityLabel = @"Agent client";
-    NSButton *writeAccess = [NSButton checkboxWithTitle:@"Allow file creation and edits" target:nil action:nil];
+    NSPopUpButton *writeAccess = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    [writeAccess addItemsWithTitles:@[@"Read only", @"Suggest only", @"Allow file creation and edits"]];
+    writeAccess.accessibilityLabel = @"Vault access";
     NSStackView *settings = [NSStackView stackViewWithViews:@[client, writeAccess]];
     settings.orientation = NSUserInterfaceLayoutOrientationVertical;
     settings.alignment = NSLayoutAttributeLeading;
@@ -381,7 +384,7 @@
     [alert addButtonWithTitle:@"Cancel"];
     NSModalResponse choice = [alert runModal];
     NSInteger selectedClient = client.indexOfSelectedItem;
-    BOOL canWrite = writeAccess.state == NSControlStateValueOn;
+    NSInteger canWrite = [@[@0,@2,@1][writeAccess.indexOfSelectedItem] integerValue];
     if (choice == NSAlertFirstButtonReturn) {
         [self connectMCPFolder:folder client:selectedClient writeAccess:canWrite];
     } else if (choice == NSAlertSecondButtonReturn) {

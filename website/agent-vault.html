@@ -225,9 +225,11 @@
         <summary>1. Connect a client to your vault</summary>
         <ol>
           <li>In <strong>MCP Setup</strong>, select <strong>Connect a Vault</strong>. Choose your Markdown folder and client.</li>
-          <li>Keep read-only access for search and review. Turn on <strong>Allow file creation and edits</strong> to let the agent write.</li>
+          <li>Use <strong>Read only</strong> for search. Choose <strong>Suggest only</strong> to review edits before they change a file. Turn on <strong>Allow file creation and edits</strong> to let the agent write.</li>
           <li>Select <strong>Connect</strong>. Restart the client and start a local session. Use <strong>Copy Connection Check</strong> or ask it to list up to five vault files and report whether it can edit them.</li>
         </ol>
+        <p><strong>Review a suggestion.</strong> In a standard vault, ask your agent to use <code>propose_edit</code> to shorten the introduction in Plan.md. Open the @ menu in MD Pad. Compare the highlighted changes, then select Accept or Reject. If the file changed, ask for a new suggestion.</p>
+        <p><strong>Ask about a passage.</strong> Sign in to the Codex or Claude Code CLI. Select text in MD Pad and press ⌘⇧J. Choose @codex or @claude and ask "What assumptions are missing?" With no selection, the request includes the full document. This works without an MCP connection.</p>
         <p>For task handoffs, open <strong>Agentic Vault</strong> and add each client to the same vault. If setup needs help, <strong>Copy Setup for Agent</strong> gives you a message to paste into a local agent session.</p>
       </details>
       <details>

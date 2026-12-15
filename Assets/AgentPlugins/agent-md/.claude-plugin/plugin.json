@@ -1,6 +1,6 @@
 {
   "name": "agent-md",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Work with local Agent MD vaults and hand off tasks.",
   "author": {"name": "Agent MD"}
 }

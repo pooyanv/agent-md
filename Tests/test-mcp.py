@@ -15,7 +15,9 @@ import uuid
 class Client:
     def __init__(self, server, vault, version="2025-11-25", writable=False, grant=None):
         command = [str(server), "--vault", str(vault)]
-        if writable:
+        if writable == "suggest":
+            command.append("--suggest")
+        elif writable:
             command.append("--write")
         if grant:
             command.extend(["--agent-access", grant])
@@ -128,6 +130,14 @@ def main(server):
             assert first.call("create_document", path="EscapeFolder/New.md", content="Outside")["result"]["isError"]
             revision = first.result("read_document", path="Notes/Plan.md")["revision"]
             arguments = {"path": "Notes/Plan.md", "revision": revision, "old_text": "unique text", "new_text": "updated text"}
+            with Client(server, vault, writable="suggest") as reviewer:
+                assert reviewer.tools() == {"list_documents", "search_documents", "read_document", "propose_edit"}
+                assert "error" in reviewer.call("replace_text", **arguments)
+                assert reviewer.call("propose_edit", **dict(arguments, revision="stale"))["result"]["isError"]
+                pending = reviewer.result("propose_edit", reason="Clarify", **arguments)
+                assert pending["status"] == "pending" and plan.read_bytes() == original.encode()
+                entry = vault / ".agentmd-proposals" / (pending["id"] + ".json")
+                assert json.loads(entry.read_text())["new"] == "updated text"
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 calls = [pool.submit(client.call, "replace_text", **arguments) for client in (first, second)]
                 results = [call.result()["result"] for call in calls]

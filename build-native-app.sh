@@ -47,6 +47,7 @@ cp "$ROOT_DIR/Assets/CascadiaCode-Regular.ttf" "$APP_DIR/Contents/Resources/Casc
 for font_file in "$ROOT_DIR"/Assets/AzarMehr-DS[23]-*.ttf; do
   cp "$font_file" "$APP_DIR/Contents/Resources/$(basename "$font_file")"
 done
+cp "$ROOT_DIR/Assets/agent-review.html" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-editor.js"
 cp -R "$ROOT_DIR/Assets/icons" "$APP_DIR/Contents/Resources/icons"
 cp -R "$ROOT_DIR/Assets/AgentVault" "$APP_DIR/Contents/Resources/"
@@ -98,8 +99,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>3.0.15</string>
-    <key>CFBundleVersion</key><string>126</string>
+    <key>CFBundleShortVersionString</key><string>3.1.0</string>
+    <key>CFBundleVersion</key><string>127</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

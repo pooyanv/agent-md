@@ -15,8 +15,9 @@ final class Vault {
     private let rootDescriptor: Int32
     private let agentAccess: String?
     let canWrite: Bool
+    let canSuggest: Bool
 
-    init(path: String, canWrite: Bool, agentAccess: String? = nil) throws {
+    init(path: String, canWrite: Bool, suggestOnly: Bool = false, agentAccess: String? = nil) throws {
         guard path.hasPrefix("/"), !path.utf8.contains(0) else {
             throw ToolFailure("Use an absolute path for --vault.")
         }
@@ -25,6 +26,7 @@ final class Vault {
         rootDescriptor = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard rootDescriptor >= 0 else { throw ToolFailure("Could not open the vault folder.") }
         self.canWrite = canWrite
+        self.canSuggest = canWrite || suggestOnly
         self.agentAccess = agentAccess
     }
 
@@ -272,8 +274,8 @@ final class Vault {
         return latest
     }
 
-    func replace(path: String, expectedRevision: String, old: String, new: String) throws -> [String: Any] {
-        guard canWrite else { throw ToolFailure("Write access requires --write.") }
+    func replace(path: String, expectedRevision: String, old: String, new: String, proposal: String? = nil) throws -> [String: Any] {
+        guard canWrite || (canSuggest && proposal != nil) else { throw ToolFailure("Write access requires --write.") }
         guard !old.isEmpty else { throw ToolFailure("old_text must be nonempty and occur exactly once.") }
         guard flock(rootDescriptor, LOCK_EX | LOCK_NB) == 0 else {
             throw ToolFailure("Another Agent MD MCP edit is in progress. Read the latest revision and try again.")
@@ -292,6 +294,25 @@ final class Vault {
             var updated = original
             updated.replaceSubrange(match, with: new.utf8)
             if updated == original { return ["path": path, "revision": expectedRevision, "changed": false] }
+            if let reason = proposal {
+                guard updated.count <= Self.maximumFileSize, reason.utf8.count <= 2000 else {
+                    throw ToolFailure("The edit or explanation is too long.")
+                }
+                let folder = ".agentmd-proposals"
+                guard mkdirat(rootDescriptor, folder, 0o700) == 0 || errno == EEXIST else {
+                    throw ToolFailure("Cannot create the review inbox.")
+                }
+                let inbox = openat(rootDescriptor, folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard inbox >= 0 else { throw ToolFailure("Cannot access the review inbox.") }
+                defer { close(inbox) }
+                let id = UUID().uuidString
+                let payload = try JSONSerialization.data(withJSONObject: ["path": path, "revision": expectedRevision,
+                    "old": old, "new": new, "reason": reason])
+                return try stagedWrite(inbox, data: payload, mode: 0o600) { temporary in
+                    guard renameat(inbox, temporary, inbox, id + ".json") == 0 else { throw ToolFailure("Cannot save proposal.") }
+                    return ["id": id, "path": path, "status": "pending", "changed": false]
+                }
+            }
             return try stagedWrite(directory, data: updated, mode: mode) { temporary in
                 let backup = try saveRecoveryCopy(original, path: path)
                 let (latest, _) = try readFile(directory, name)

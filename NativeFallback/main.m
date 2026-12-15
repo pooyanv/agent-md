@@ -178,6 +178,17 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 #import "RenderedArtifact.h"
 
 @interface AgentMarkDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
+@property(nonatomic,strong) NSButton *agentButton;
+@property(nonatomic,strong) NSPanel *reviewPanel;
+@property(nonatomic,strong) WKWebView *reviewWeb;
+@property(nonatomic,strong) NSTask *agentProcess;
+@property(nonatomic,copy) NSString *reviewSource, *reviewResult, *syncPath;
+@property(nonatomic,strong) NSURL *reviewFile;
+@property(nonatomic,strong) NSDictionary *reviewEntry;
+@property(nonatomic) NSRange reviewRange;
+@property(nonatomic) BOOL reviewStale, reviewEditing;
+@property(nonatomic,strong) NSDate *inboxStamp, *syncStamp;
+@property(nonatomic,strong) NSOpenPanel *cloudPanel;
 @property(nonatomic,strong) NSTask *naturalTask;
 @property(nonatomic,strong) NSPipe *naturalPipe;
 @property(nonatomic,strong) AVAudioPlayer *naturalPlayer;
@@ -367,6 +378,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 #include "MCPSetup.inc"
 #include "AgentVault.inc"
 #include "ProjectBoard.inc"
+#include "AgentReview.inc"
 
 - (BOOL)application:(NSApplication *)application openFile:(NSString *)filename {
     [self application:application openURLs:@[[NSURL fileURLWithPath:filename]]];
@@ -496,6 +508,8 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [self restoreStartupTabs];
     for (NSURL *url in self.pendingDocumentURLs) [self openURL:url];
     self.pendingDocumentURLs = nil;
+    __weak typeof(self) observer=self;
+    [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(NSTimer *timer){ if (NSApp.active) [observer checkVaultUpdates]; }];
     self.workspaceLaunchComplete = YES;
     [self rememberStartupTabs];
     if (![NSUserDefaults.standardUserDefaults boolForKey:@"AgentMD.skipRapidStartup"]) [self launchRapidNotesInBackground:YES];
@@ -568,6 +582,10 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     exportButton.toolTip = @"Export the Read view as HTML or PDF";
     exportButton.accessibilityLabel = @"Export Read view";
     [header addArrangedSubview:exportButton];
+    self.agentButton=[self button:@"@ ▾" action:@selector(showAgentMenu:)];
+    self.agentButton.toolTip=@"Ask Codex or Claude about selected text (⌘⇧J), or review suggested edits";
+    self.agentButton.accessibilityLabel=@"Agent requests and pending edits";
+    [header addArrangedSubview:self.agentButton];
     AgentModeControl *modes = [AgentModeControl segmentedControlWithLabels:@[@"Edit", @"Read", @"Live Edit"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeMode:)];
     modes.selectedSegment = self.mode;
     self.modeSelector = modes;
@@ -1004,6 +1022,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Open"];
     NSMenuItem *file = [menu addItemWithTitle:@"Open File…" action:@selector(openPanel:) keyEquivalent:@""];
     NSMenuItem *folder = [menu addItemWithTitle:@"Open Folder as Vault…" action:@selector(openFolderPanel:) keyEquivalent:@""];
+    [menu addItemWithTitle:@"Open Synced Vault…" action:@selector(chooseCloudVault:) keyEquivalent:@""].target=self;
     file.target = self; folder.target = self;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds)) inView:button];
 }
@@ -1026,6 +1045,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [NSFileManager.defaultManager contentsOfDirectoryAtURL:resolved includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:&error];
     if (error) { [self showError:error.localizedDescription]; return; }
     self.vaultURL = resolved;
+    [self refreshAgentBadge];
     if (![self.vaultPaths containsObject:resolved.path]) [self.vaultPaths addObject:resolved.path];
     [NSUserDefaults.standardUserDefaults setObject:self.vaultPaths forKey:@"AgentMD.vaultPaths"];
     [self rebuildVaultList];
@@ -1688,6 +1708,10 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     NSMenuItem *tools = [[NSMenuItem alloc] initWithTitle:@"Tools" action:nil keyEquivalent:@""];
     NSMenu *toolsMenu = [[NSMenu alloc] initWithTitle:@"Tools"];
     [toolsMenu addItemWithTitle:@"MD Pad" action:@selector(openMDPad:) keyEquivalent:@""].target = self;
+    NSMenuItem *ask=[toolsMenu addItemWithTitle:@"Ask Agent…" action:@selector(askAgent:) keyEquivalent:@"j"];
+    ask.target=self; ask.keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagShift;
+    [toolsMenu addItemWithTitle:@"Review Agent Edits" action:@selector(showAgentMenu:) keyEquivalent:@""].target=self;
+    [toolsMenu addItemWithTitle:@"Open Synced Vault…" action:@selector(chooseCloudVault:) keyEquivalent:@""].target=self;
     [toolsMenu addItemWithTitle:@"Audio Notes" action:@selector(openRecordings:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"Quick Notes" action:@selector(openRapidNotes:) keyEquivalent:@""].target = self;
     [toolsMenu addItemWithTitle:@"JSON to Table" action:@selector(showJSONTable:) keyEquivalent:@""].target = self;
@@ -2265,6 +2289,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     BOOL reading=self.mode==1;
     for (NSView *view in self.headerView.arrangedSubviews) {
         if (view == self.headerSpacer) continue;
+        if (view == self.agentButton) { view.hidden=[self workspaceItemHidden:AgentWorkspaceDocumentControls]; continue; }
         view.hidden = view == self.readAloudControls
             ? !reading || [self workspaceItemHidden:AgentWorkspaceReadAloud]
             : reading || [self workspaceItemHidden:AgentWorkspaceDocumentControls] ||
@@ -3219,6 +3244,10 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     reply([self markdownFragment:source], nil);
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqual:@"assistant"]) {
+        if (self.reviewWeb && message.webView==self.reviewWeb && message.frameInfo.mainFrame && [message.body isKindOfClass:NSDictionary.class]) [self reviewAction:message.body];
+        return;
+    }
     if ([message.name isEqualToString:@"projectBoard"]) { [self handleProjectBoardMessage:message]; return; }
     if ([message.name isEqualToString:@"iconPicked"]) {
         if (message.webView != self.iconPickerWindow.contentView || !message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;

@@ -86,6 +86,16 @@ For Rapid Notes keyboard or Markdown typing changes, run `zsh Tests/run-rapid-ed
 
 The static site is in [`website/`](website/README.md). It includes a live browser editor, app preview, all three themes, and the Mac DMG. Open `website/index.html` locally or publish the complete `website/` folder on a static host.
 
+## Ask an agent in MD Pad
+
+Select text in Edit, Read or Live Edit. Press Command-Shift-J. Select a signed-in Codex or Claude Code CLI, or start the request with `@codex ` or `@claude `. Check the text in the panel before sending. With no selection, the panel includes the whole document. The limit is 120,000 characters. Each request starts a new session. The provider can receive the displayed text. Ask a question for a copyable answer. Choose **Suggest an edit** to review and accept or reject a replacement.
+
+For an external agent, choose **Suggest only** in MCP Setup for a standard vault. Restart the client. Ask it to use `propose_edit` on a unique passage. Open the @ menu in that vault. Close leaves the proposal pending. Reject removes it. Accept checks the original revision and saves the edit. The hidden folder `.agentmd-proposals` contains the original and proposed passages. A client with full write access can also edit directly. These permissions apply to this MCP connection only.
+
+## Synced vaults
+
+Use **Tools > Open Synced Vault** to open or create a folder in iCloud Drive, Google Drive or OneDrive. Use the same downloaded folder on each Mac. The provider handles file transfers. Existing vaults stay where they are. Copy files into the synced folder in Finder if needed. The provider can also sync hidden files. Avoid concurrent edits. MD Pad refreshes clean active documents in standard macOS provider folders. Use Save As to preserve conflicting local edits. App preferences and client logins stay local.
+
 ## MCP for local agents
 
 Install Agent MD in Applications. Choose **Agent MD > MCP Setup…**, select a vault and your agent, then click **Continue**. The connection allows reads by default. Select **Allow file creation and edits** to give the agent write access.

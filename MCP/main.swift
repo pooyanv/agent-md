@@ -22,7 +22,7 @@ struct Tool {
          "inputSchema": ["type": "object", "properties": properties, "required": required,
                          "additionalProperties": false],
          "annotations": ["readOnlyHint": !writes, "destructiveHint": name == "replace_text",
-                         "idempotentHint": name != "save_prompt_version", "openWorldHint": false]]
+                         "idempotentHint": name != "save_prompt_version" && name != "propose_edit", "openWorldHint": false]]
     }
 
     func call(_ arguments: Object) throws -> Object {
@@ -79,6 +79,16 @@ func makeTools(vault: Vault) -> [Tool] {
                            count: args["max_bytes"] as? Int ?? 65_536)
         }
     ]
+    if vault.canSuggest {
+        tools.append(Tool(name: "propose_edit", description: "Queue one exact change for user review in MD Pad. Prefer this for suggestions. Never apply the change yourself. A pending proposal does not change the document.",
+            properties: ["path": path, "revision": string("Revision from read_document"), "old_text": string("Unique exact text"),
+                         "new_text": string("Replacement, or empty to delete"), "reason": string("Brief explanation")],
+            required: ["path", "revision", "old_text", "new_text"], writes: true) { args in
+            try vault.replace(path: args["path"] as? String ?? "", expectedRevision: args["revision"] as? String ?? "",
+                              old: args["old_text"] as? String ?? "", new: args["new_text"] as? String ?? "",
+                              proposal: args["reason"] as? String ?? "")
+        })
+    }
     if vault.canWrite {
         tools.append(Tool(name: "save_prompt_version",
             description: "Save the full updated prompt as the next numbered subpage of an existing Markdown project. Identical retries reuse the latest version.",
@@ -196,18 +206,19 @@ final class Server {
     }
 }
 
-let usage = "Usage: AgentMDMCP --vault /absolute/path/to/vault [--write] [--agent-access GRANT]"
+let usage = "Usage: AgentMDMCP --vault /absolute/path/to/vault [--write | --suggest] [--agent-access GRANT]"
 let arguments = Array(CommandLine.arguments.dropFirst())
 if arguments == ["--help"] { print(usage); exit(EXIT_SUCCESS) }
 do {
     guard arguments.count >= 2, arguments[0] == "--vault" else { throw ToolFailure(usage) }
     var options = arguments.dropFirst(2)
     let canWrite = options.first == "--write"
-    if canWrite { options = options.dropFirst() }
+    let suggestOnly = options.first == "--suggest"
+    if canWrite || suggestOnly { options = options.dropFirst() }
     guard options.isEmpty || (options.count == 2 && options.first == "--agent-access") else {
         throw ToolFailure(usage)
     }
-    let vault = try Vault(path: arguments[1], canWrite: canWrite, agentAccess: options.last)
+    let vault = try Vault(path: arguments[1], canWrite: canWrite, suggestOnly: suggestOnly, agentAccess: options.last)
     try vault.requireAccess()
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.33"
     let server = Server(vault: vault, version: version)
