@@ -156,10 +156,10 @@ struct LiveNote: NSViewRepresentable {
     private static let bundledAssets = Result {
         let resources = Self.resources
         var replacements = [String:String]()
-        for name in ["canvas-navigation.js","vendor/mermaid.min.js","vendor/temml.min.js","preview-editor.js","json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js"] {
-            let script = try String(contentsOf:resources.appendingPathComponent(name),encoding:.utf8)
-            let safe = script.replacingOccurrences(of:"</script",with:"<\\/script",options:.caseInsensitive)
-            replacements["<script src='\(name)'></script>"] = "<script>\(safe)</script>"
+        for name in ["canvas-navigation.js","vendor/mermaid.min.js","vendor/temml.min.js","preview-editor.js",
+                     "json-table.js","canvas-geometry.js","canvas-shapes.js","canvas-editor.js","sequence-editor.js","canvas-export.js"] {
+            let script = try Data(contentsOf:resources.appendingPathComponent(name)).base64EncodedString()
+            replacements["<script defer src='\(name)'></script>"] = "<script defer src='data:text/javascript;base64,\(script)'></script>"
         }
         let fontNames = ["Fraunces-Variable.ttf","Inter-Variable.ttf","CascadiaCode-Regular.ttf",
                          "AzarMehr-DS2-Thin.ttf","AzarMehr-DS2-ExtraLight.ttf","AzarMehr-DS2-Light.ttf",

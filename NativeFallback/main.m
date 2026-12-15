@@ -2208,19 +2208,27 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 }
 - (NSString *)previewDocument:(NSString *)html mode:(NSInteger)mode generation:(NSUInteger)generation {
     NSData *sourceData = [NSJSONSerialization dataWithJSONObject:@[self.renderMarkdown ?: self.editor.string] options:0 error:nil];
-    NSString *sourceJSON = [[[NSString alloc] initWithData:sourceData encoding:NSUTF8StringEncoding] stringByReplacingOccurrencesOfString:@"</" withString:@"<\\/"];
+    NSString *sourceJSON = [[[NSString alloc] initWithData:sourceData encoding:NSUTF8StringEncoding] stringByReplacingOccurrencesOfString:@"<" withString:@"\\u003c"];
     NSMutableString *head = [NSMutableString stringWithString:@"<link rel='stylesheet' href='workspace.css'><link rel='stylesheet' href='json-grid.css'>"];
     if ((self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark)) {
         [head appendString:@"<link rel='stylesheet' href='un8.css'>"];
     }
     [head appendFormat:@"<script type='application/json' id='agentmd-source'>%@</script>", sourceJSON];
-    // Select All in Live Edit can include every child of the editable body.
-    NSMutableString *document = [html mutableCopy];
-    [document insertString:head atIndex:[html rangeOfString:@"</head>"].location];
-    [document appendFormat:@"<script src='json-table.js'></script><script>document.body.dataset.previewGeneration='%lu'</script><script src='canvas-geometry.js'></script><script src='canvas-shapes.js'></script><script src='canvas-editor.js'></script><script src='sequence-editor.js'></script><script src='canvas-export.js'></script>", (unsigned long)generation];
-    [document appendFormat:@"<script>document.body.dataset.diagramEditable='%@'</script>", mode != 1 ? @"true" : @"false"];
+    // Keep application assets outside the editable body. The HTML parser moves
+    // scripts written after </body> back into the body.
+    NSArray<NSString *> *editorScripts = [self isFeatureDocument] ? @[@"preview-editor.js"] :
+        @[@"canvas-navigation.js", @"vendor/mermaid.min.js", @"vendor/temml.min.js", @"preview-editor.js"];
+    NSArray<NSString *> *tools = @[@"json-table.js", @"canvas-geometry.js", @"canvas-shapes.js",
+                                  @"canvas-editor.js", @"sequence-editor.js", @"canvas-export.js"];
+    for (NSString *script in [editorScripts arrayByAddingObjectsFromArray:tools]) {
+        [head appendFormat:@"<script defer src='%@'></script>", script];
+    }
+    NSMutableString *attributes = [NSMutableString stringWithFormat:@" data-preview-generation='%lu'", (unsigned long)generation];
     NSColor *accent = self.renderMarkdown ? nil : [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    if (accent) [document appendFormat:@"<script>document.body.style.setProperty('--system-accent','rgb(%.0f,%.0f,%.0f)')</script>",accent.redComponent*255,accent.greenComponent*255,accent.blueComponent*255];
+    if (accent) [attributes appendFormat:@" style='--system-accent:rgb(%.0f,%.0f,%.0f)'", accent.redComponent * 255, accent.greenComponent * 255, accent.blueComponent * 255];
+    NSMutableString *document = [html mutableCopy];
+    [document insertString:attributes atIndex:NSMaxRange([html rangeOfString:@"<body"])];
+    [document insertString:head atIndex:[html rangeOfString:@"</head>"].location];
     return document;
 }
 - (void)loadPreviewHTML:(NSString *)html {
@@ -2932,12 +2940,12 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [html appendFormat:@"}.code-wrap{position:relative;margin:18px 0}.code-wrap pre{margin:0}.copy-code{position:absolute;right:10px;top:9px;z-index:2;border:1px solid;border-radius:7px;padding:5px 10px;font:600 12px -apple-system;cursor:pointer}code,pre{font-family:'Cascadia Mono Local','Cascadia Code',ui-monospace,monospace}code{font-size:13px;padding:2px 5px;border-radius:5px}blockquote{border-left:3px solid;padding:10px 14px;margin-left:0;border-radius:0 8px 8px 0}li{margin:4px 0}table{width:100%%;border-collapse:collapse;margin:18px 0}td,th{border-bottom:1px solid;padding:9px 12px;text-align:left}.table-grid,.notion-table table{width:100%%}.add-column{left:calc(100%% + 9px)}.add-row{width:100%%}.preview-reader .add-row,.preview-reader .add-column{display:none}%@h4{font-family:'Fraunces Local',Georgia,serif;font-weight:400;color:#00A693}body{font-family:'Inter Local',Inter,-apple-system,sans-serif}.add-row,.add-column{-webkit-appearance:none!important;appearance:none!important;border:0!important;background:transparent!important;box-shadow:none!important;color:transparent!important;outline:none!important}.table-add-glyph{display:grid;place-items:center;width:28px;height:28px;border:1px solid #D1CDBF;border-radius:8px;background:#F9F8F3;color:#185F53;font:500 21px/1 -apple-system;transition:background 120ms ease,border-color 120ms ease}.add-row:hover .table-add-glyph,.add-column:hover .table-add-glyph,.add-row:focus-visible .table-add-glyph,.add-column:focus-visible .table-add-glyph{background:#FFFFFF;border-color:#00A693}.notion-table:focus-within .add-row,.notion-table:focus-within .add-column{opacity:0}.add-row:focus,.add-column:focus{opacity:1!important}%@</style></head><body %@>", [self previewThemeCSS], affordanceCSS, previewBody];
     if (featureDocument) {
         [html appendString:[self featureHTMLForLines:lines]];
-        [html appendString:@"</body><script src='preview-editor.js'></script></html>"];
+        [html appendString:@"</body></html>"];
         return html;
     }
     if ([self isJSONDocument]) [html appendFormat:@"<div class='code-wrap'><button class='copy-code' aria-label='Copy code'>Copy</button><pre spellcheck='false' class='language-json'>\n%@</pre></div>", [self escape:source]];
     else [html appendString:[self markdownFragment:renderSource]];
-    [html appendString:@"</body><script src='canvas-navigation.js'></script><script src='vendor/mermaid.min.js'></script><script src='vendor/temml.min.js'></script><script src='preview-editor.js'></script></html>"];
+    [html appendString:@"</body></html>"];
     return html;
 }
 - (BOOL)usesPortableMarkdown {

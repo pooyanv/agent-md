@@ -65,6 +65,8 @@ int main(void) {
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
         app.window.releasedWhenClosed = NO;
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id previousHexDisplay = [defaults objectForKey:AgentHexCodeBackground];
+        [defaults setBool:NO forKey:AgentHexCodeBackground];
         id previousLayout = [defaults objectForKey:@"AgentMD.modernNavigation"];
         [defaults setBool:NO forKey:@"AgentMD.modernNavigation"];
         [app buildMenu]; [app buildContent];
@@ -1207,6 +1209,14 @@ int main(void) {
         js(app.preview, @"document.querySelector('.table-select-row').click(); document.querySelector('.table-delete').click(); true"); pump(.3);
         check(![app.editor.string containsString:@"five"] && [app.editor.string containsString:@"two"], @"Deleting a row updates Markdown");
         app.themeMode = AgentThemeClassic;
+        app.editor.string = @"First paragraph\n\nSecond paragraph";
+        [app applyTheme]; [app updatePreview]; waitForPreview(app);
+        check([js(app.preview, @"!!document.head.querySelector('script[src$=\"preview-editor.js\"]') && !document.body.querySelector('script,style,link')") boolValue],
+              @"Application scripts stay outside the editable document");
+        js(app.preview, @"(()=>{const paragraph=document.querySelector('p');const nested=document.createElement('span');nested.innerHTML='<script>INTERNAL_SCRIPT_SENTINEL</script><style>INTERNAL_STYLE_SENTINEL</style>';paragraph.append(nested);document.body.focus();getSelection().collapse(paragraph.firstChild,paragraph.firstChild.length);document.execCommand('insertText',false,' edited');return true;})()");
+        pump(.3);
+        check([[app.editor.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] isEqualToString:@"First paragraph edited\n\nSecond paragraph"],
+              @"Editing preserves note text and omits nested application assets");
         app.editor.string = @"# Style\n\nPrimary #5645d4 and `#AABBCC`, but #1234567.\n\n| Header | Value |\n| --- | :---: |\n| Item | Tall cell |";
         [app applyTheme]; [app updatePreview]; waitForPreview(app);
         pump(.1);
@@ -1304,6 +1314,8 @@ int main(void) {
         [app setModernLayoutEnabled:NO];
         if (previousLayout) [defaults setObject:previousLayout forKey:@"AgentMD.modernNavigation"];
         else [defaults removeObjectForKey:@"AgentMD.modernNavigation"];
+        if (previousHexDisplay) [defaults setObject:previousHexDisplay forKey:AgentHexCodeBackground];
+        else [defaults removeObjectForKey:AgentHexCodeBackground];
         [NSFileManager.defaultManager removeItemAtURL:fixture error:nil];
         [app.window orderOut:nil];
         printf("PASS: %u navigation, editing, and HTML export checks\n", checks);

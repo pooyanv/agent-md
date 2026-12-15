@@ -347,9 +347,10 @@
     return -1;
   };
   const text = (node) => node.textContent.replace(/\u00a0/g, " ").trim();
+  const editorInfrastructure = "script, style, link, .slash-command-menu, .agentmd-hex-picker";
   const inline = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.parentElement?.matches("[data-agentmd-caret]") ? node.nodeValue.replaceAll("\u200b", "") : node.nodeValue;
-    if (node.matches?.(".table-select-row,.table-select-column,.table-column-resize")) return "";
+    if (node.matches?.(editorInfrastructure) || node.matches?.(".table-select-row,.table-select-column,.table-column-resize")) return "";
     if (node.dataset?.mdSource !== undefined) return node.dataset.mdSource;
     const value = [...node.childNodes].map(inline).join("");
     if (node.tagName === "IMG" || node.tagName === "A") {
@@ -950,7 +951,7 @@
   };
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
-    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    if (node.nodeType !== Node.ELEMENT_NODE || node.matches(editorInfrastructure)) return "";
     if (node.dataset.mdSource !== undefined) return node.dataset.mdSource;
     if (node.matches(".md-footnotes")) return "";
     if (node.matches?.(".gherkin-block")) {
@@ -1001,7 +1002,6 @@
   const markdown = () => document.body.classList.contains("gherkin-preview")
     ? featureSource(document.body.querySelector(".gherkin-document") || document.body)
     : [...document.body.childNodes]
-    .filter((node) => !node.matches?.("script, style, link, .slash-command-menu, .agentmd-hex-picker"))
     .map(block)
     .filter(Boolean)
     .join("\n\n");
