@@ -163,7 +163,9 @@ int main(void) {
     waitSheet(app);
     check([js(app.reviewWeb,@"$('agent').value") isEqual:@"@codex"],@"Chip click opens the existing agent interface");
     [app closeReview];pump(.25);
-    js(app.preview,@"(()=>{const p=document.querySelector('.agent-inline-prompt');p.textContent=' Correct the grammar.';p.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.agent-inline-actions button').click()})()");
+    js(app.preview,@"(()=>{const p=document.querySelector('.agent-inline-prompt');p.textContent=' Correct the grammar.';p.dispatchEvent(new Event('input',{bubbles:true}));p.focus();return true})()");
+    check([js(app.preview,@"(()=>{const body=document.body, original=body.className, prompt=body.querySelector('.agent-inline-prompt'), send=body.querySelector('.agent-inline-actions button');try{body.className='live-editor housh-default';prompt.focus();const flat=getComputedStyle(prompt).outlineStyle==='none';const light=getComputedStyle(send).color;body.className='live-editor housh-dark';const dark=getComputedStyle(send).color;return flat&&light==='rgb(24, 95, 83)'&&dark==='rgb(142, 170, 255)'}finally{body.className=original}})()") boolValue],@"Composer follows Housh theme colors and focused prompt has no outline");
+    js(app.preview,@"document.querySelector('.agent-inline-actions button').click()");
     for(int i=0;i<100 && ![app.editor.string isEqual:@"Old text\n\nNew"];i++)pump(.07);
     check([app.editor.string isEqual:@"Old text\n\nNew"] && !app.reviewWeb,[NSString stringWithFormat:@"Unchecked inserts a plain reply after the original: %@",app.editor.string]);
     waitForPreview(app);

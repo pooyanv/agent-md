@@ -64,7 +64,11 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
     for (NSString *key in [[changes allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
         NSDictionary *change = changes[key];
         NSString *target = change[@"target"];
-        if ([@[@"toolbar", @"sidebar", @"chrome-ink", @"chrome-accent"] containsObject:target]) continue;
+        if ([target isEqual:@"chrome-accent"]) {
+            [css appendFormat:@"body#agentmd-custom-theme{--agent-custom-accent:%@}",change[@"value"]];
+            continue;
+        }
+        if ([@[@"toolbar", @"sidebar", @"chrome-ink"] containsObject:target]) continue;
         if ([target containsString:@".md-callout-codex"]) {
             target = [target stringByAppendingFormat:@",%@", [target stringByReplacingOccurrencesOfString:@".md-callout-codex" withString:@".md-callout-claude"]];
         }
@@ -106,7 +110,7 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
     NSURL *resources = NSBundle.mainBundle.resourceURL;
     NSMutableDictionary *assets = [NSMutableDictionary dictionary];
     NSArray<NSString *> *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:resources.path error:nil];
-    NSArray *designAssets = @[@"icons/Phosphor.woff2", @"AgentUI/user.svg", @"AgentUI/actions.svg", @"AgentUI/check.svg"];
+    NSArray *designAssets = @[@"icons/Phosphor.woff2", @"AgentUI/user.svg", @"AgentUI/check.svg"];
     for (NSString *name in [names arrayByAddingObjectsFromArray:designAssets]) {
         BOOL bundledFont = [designAssets containsObject:name] || ([name.pathExtension isEqual:@"ttf"] &&
             ([name hasPrefix:@"AzarMehr-DS"] || [@[@"Fraunces-Variable.ttf",@"Inter-Variable.ttf",@"CascadiaCode-Regular.ttf"] containsObject:name]));
