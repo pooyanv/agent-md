@@ -653,10 +653,6 @@ body.live-editor {
 body:not(.dark):not(.evening) blockquote {
   display: block;
 }
-body:not(.dark):not(.evening) blockquote::before {
-  display: inline-block;
-  margin-inline-end: .6em;
-}
 
 body.lavender {
   --theme-canvas: #FCFBFF;
@@ -721,9 +717,6 @@ body:is(.lavender,.paper):not(.dark):not(.evening) :is(blockquote,.slash-command
   border: 1px solid var(--theme-line);
   border-radius: var(--theme-radius);
   box-shadow: none;
-}
-body:is(.lavender,.paper):not(.dark):not(.evening) blockquote::before {
-  color: var(--theme-accent);
 }
 body:is(.lavender,.paper):not(.dark):not(.evening) :is(table,td,th) {
   border-color: var(--theme-line);
@@ -1025,7 +1018,7 @@ body .md-callout-warning { --md-alert-light:#835911; --md-alert-dark:#efc56f; }
 body .md-callout-caution { --md-alert-light:#973f38; --md-alert-dark:#f1aba4; }
 body:is(.dark,.evening,.slate,.macos,.un8-dark) .md-callout { --md-alert: var(--md-alert-dark); }
 body .md-callout-title { color: var(--md-alert); font-weight: 650; margin-bottom: .3em; }
-body .md-callout-title::before { content:"✦"; margin-inline-end:.55em; }
+body .md-callout-title::before { margin-inline-end:.55em; }
 body .md-callout > :last-child { margin-bottom: 0 !important; }
 body .md-details { border:1px solid var(--table-line,#d8d5c9); border-radius:8px; padding: 10px 14px; margin: 14px 0; }
 body .md-details > summary { cursor:pointer; font-weight:600; }
@@ -1416,7 +1409,26 @@ body.classic-theme:not(.dark):not(.evening) code:not(pre code) {
   color:#c33831; background:#f2f2f2;
 }
 body.classic-theme .notion-table .table-grid th:not([data-md-align]) { text-align:start; }
-body :is(.md-callout-codex,.md-callout-claude) .md-callout-title::before { content:"@"; font:600 1em -apple-system; margin-inline-end:.25em; }
-body .md-callout-claude { --md-alert-light:#a24724; --md-alert-dark:#f6aa82; }
-body .md-callout-codex { --md-alert-light:#246555; --md-alert-dark:#77d6b2; }
-body :is(.md-callout-codex,.md-callout-claude) > p:first-of-type { font-weight:600; padding-bottom:.6em; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+body :is(.md-callout-codex,.md-callout-claude) .md-callout-title::before { content:"✦"; font:600 1em -apple-system; margin-inline-end:.45em; }
+body :is(.md-callout-codex,.md-callout-claude) {
+  --md-alert-light: var(--table-accent);
+  --md-alert-dark: var(--table-accent);
+  --agent-callout-line: color-mix(in srgb, var(--md-alert) 24%, transparent);
+  background: color-mix(in srgb, var(--md-alert) 8%, transparent);
+}
+body.housh-default :is(.md-callout-codex,.md-callout-claude) {
+  background: color-mix(in srgb, var(--md-alert) 7%, #fff);
+}
+body.glassy-pioneer:not(.dark):not(.evening) :is(.md-callout-codex,.md-callout-claude) {
+  background: color-mix(in srgb, var(--md-alert) 6%, rgba(255,255,255,.66));
+  border-inline-start-color: var(--agent-callout-line);
+}
+body :is(.md-callout-codex,.md-callout-claude) > p:first-of-type {
+  font-weight: 600;
+  padding-bottom: .6em;
+  border-bottom: 1px solid var(--agent-callout-line);
+}
+body .slash-command-menu.agent-mentions { width:210px; padding:5px; border-radius:12px; box-shadow:0 6px 26px #0002; }
+body .agent-mentions button { font:500 14px -apple-system; padding:8px 10px; border-radius:7px; }
+body .agent-mentions button:last-child { border-top:1px solid color-mix(in srgb,currentColor 14%,transparent); font-size:13px; }
+body .agent-mentions:not(:hover):not(:focus-within) button:first-child:not(:last-child) { background:color-mix(in srgb,currentColor 10%,transparent); }

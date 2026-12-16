@@ -4,6 +4,7 @@
 
 - (void)textViewDidChangeSelection:(NSNotification *)note {
     if (note.object!=self.editor) return;
+    if (self.sourceMentions && (self.editor.selectedRange.length || self.editor.selectedRange.location!=NSMaxRange(self.mentionRange))) [self dismissSourceMentions];
     self.selectionAsk.hidden=YES;
     NSRange range=self.editor.selectedRange;
     if (self.mode!=0 || !range.length || self.syncingPreview || self.reviewWeb || self.window.firstResponder!=self.editor) return;
@@ -47,6 +48,9 @@
 
 - (void)handleAgentUI:(NSDictionary *)body {
     if (![body[@"generation"] isKindOfClass:NSNumber.class] || [body[@"generation"] unsignedIntegerValue]!=self.previewGeneration || self.reviewWeb) return;
+    if ([body[@"direct"] isKindOfClass:NSString.class] && self.mode!=1 && [self canInsertAgentCallout]) {
+        [self startDirectRequest:body[@"direct"]]; return;
+    }
     if ([body[@"ask"] isEqual:@YES]) { [self askAgent:self.preview]; return; }
     NSString *token=body[@"token"], *agent=body[@"agent"];
     if (![token isKindOfClass:NSString.class] || ![agent isKindOfClass:NSString.class] ||

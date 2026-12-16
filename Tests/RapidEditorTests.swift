@@ -118,3 +118,39 @@ for (marker,selector) in [("-","ul > li"),("+","ul > li"),("*","ul > li"),("1.",
     require(js(script) as? Bool == true, "\(marker) followed by Space styles the paragraph")
 }
 print("PASS: Rapid Notes shortcuts and Markdown typing")
+
+for (html,selector) in [
+    ("<blockquote>text</blockquote>","blockquote"),
+    ("<aside class='md-callout'><div class='md-callout-title' contenteditable='false'>Codex</div><p>text</p></aside>","aside p"),
+    ("<div class='code-wrap'><pre>text</pre></div>","pre"),
+    ("<div class='notion-table'><table><tr><td>text</td><td>next</td></tr></table></div>","td")
+] {
+    let test = """
+    (()=>{
+      document.body.innerHTML="\(html)";
+      const wrapper=document.body.firstElementChild, targets=wrapper.parentNode.querySelectorAll("\(selector)");
+      const first=targets[0],last=targets[targets.length-1];
+      function key(el,pos,key,metaKey=false){
+        getSelection().collapse(el.firstChild,pos);
+        const e=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,metaKey});
+        el.dispatchEvent(e);return e.defaultPrevented;
+      }
+      if(key(first,1,'ArrowUp')||key(last,3,'ArrowDown'))return false;
+      if(!key(first,0,'ArrowUp')||!wrapper.previousElementSibling?.contains(getSelection().anchorNode))return false;
+      if(!key(last,4,'ArrowDown')||!wrapper.nextElementSibling?.contains(getSelection().anchorNode))return false;
+      if(!key(first,2,'Enter',true)||!wrapper.nextElementSibling.contains(getSelection().anchorNode))return false;
+      const p=wrapper.previousElementSibling,q=wrapper.nextElementSibling;
+      p.remove();q.remove();
+      for(const above of [true,false]){
+        const rect=wrapper.getBoundingClientRect();
+        const e=new MouseEvent('mousedown',{clientY:above?Math.floor(rect.top)-2:Math.ceil(rect.bottom)+2,bubbles:true,cancelable:true});
+        document.body.dispatchEvent(e);
+        const target=above?wrapper.previousElementSibling:wrapper.nextElementSibling;
+        if(!e.defaultPrevented||!target?.contains(getSelection().anchorNode))return false;
+      }
+      return true;
+    })()
+    """
+    require(js(test) as? Bool == true, "Block boundaries for \(selector)")
+}
+print("PASS: bidirectional block navigation and pointer placement")

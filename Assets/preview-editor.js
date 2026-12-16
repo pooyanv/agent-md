@@ -1027,7 +1027,7 @@
   const commands = [
     ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
     ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table with horizontal headers", "table"], ["Table with vertical headers", "vertical-table"], ["Table with both headers", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
-    ["Agent callout", "agent"], [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
+    ["Agent callout", "agent"], ["Ask agent", "ask-agent"], [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
   ];
   let slashMenu;
   let savedRange;
@@ -1711,41 +1711,38 @@
     selection.removeAllRanges();
     selection.addRange(range);
   };
-  const escapableBlocks = ".code-wrap,blockquote,.notion-table,table,.mermaid-block,.gherkin-block";
-  const canExitWithDownArrow = (block, element) => {
-    if (!element.isContentEditable || element.closest(".inline-json-grid")) return false;
-    const selection = window.getSelection();
-    if (!selection?.rangeCount || !selection.isCollapsed) return false;
-
-    let end = block;
-    if (block.matches(".code-wrap")) {
-      end = element.closest("pre");
-    } else if (block.matches("table")) {
-      const lastRow = block.rows[block.rows.length - 1];
-      end = lastRow?.cells[lastRow.cells.length - 1];
-    } else if (!block.matches("blockquote")) {
-      return false;
+  const escapableBlocks = ".code-wrap,blockquote,.md-callout,.notion-table,table,.mermaid-block,.gherkin-block,.md-indented-code,.md-details";
+  const atBlockEdge = (block, element, above) => {
+    const selection = getSelection();
+    if (!element.isContentEditable || element.closest(".inline-json-grid") ||
+        !selection?.rangeCount || !selection.isCollapsed) return false;
+    let edge = block;
+    if (block.matches(".code-wrap")) edge = element.closest("pre");
+    if (block.matches("table")) {
+      const row = block.rows[above ? 0 : block.rows.length-1];
+      edge = row?.cells[above ? 0 : row.cells.length-1];
     }
-
-    const remaining = selection.getRangeAt(0).cloneRange();
-    if (!end?.contains(remaining.startContainer)) return false;
-    remaining.setEnd(end, end.childNodes.length);
-    const text = remaining.toString().replaceAll("\u200b", "").trimEnd();
-    if (!text) return true;
-    // A soft break in a callout does not appear in Range.toString().
-    return /^\S+$/.test(text) && !remaining.cloneContents().querySelector("br");
+    const rest = selection.getRangeAt(0).cloneRange();
+    if (!edge?.contains(rest.startContainer)) return false;
+    if (above) rest.setStart(edge,0);
+    else rest.setEnd(edge,edge.childNodes.length);
+    const fragment = rest.cloneContents();
+    fragment.querySelectorAll(".md-callout-title,button,.code-line-gutter").forEach(n=>n.remove());
+    if (fragment.textContent.replaceAll("\u200b","").length || fragment.querySelector("img,hr,table")) return false;
+    // A final BR can be the editor's placeholder for an empty line.
+    const breaks = fragment.querySelectorAll("br");
+    return !breaks.length || (breaks.length===1 && (!above || !edge.textContent));
   };
-  const exitBlock = (wrapper) => {
-    if (wrapper.matches("table") && wrapper.closest(".notion-table")) wrapper = wrapper.closest(".notion-table");
-    const existing = wrapper.nextElementSibling;
-    if (existing?.matches("p,div:not([class])") && !existing.textContent.trim() && !existing.querySelector("img,table,hr")) {
-      placeCaret(existing,true);
-    } else {
-      const paragraph = document.createElement("p");
-      wrapper.after(paragraph);
-      placeCaret(paragraph,true);
+  const exitBlock = (wrapper, above=false) => {
+    if (wrapper.matches("table")) wrapper = wrapper.closest(".notion-table") || wrapper;
+    let paragraph = above ? wrapper.previousElementSibling : wrapper.nextElementSibling;
+    if (!paragraph?.matches("p,div:not([class])") || !paragraph.isContentEditable ||
+        paragraph.querySelector("img,table,hr")) {
+      paragraph=document.createElement("p");
+      if (above) wrapper.before(paragraph); else wrapper.after(paragraph);
     }
-    selectionElement()?.scrollIntoView({block:"nearest"});
+    placeCaret(paragraph,!above);
+    paragraph.scrollIntoView({block:"nearest"});
   };
   const listItem = (task, checked = false) => {
     const item = document.createElement("li");
@@ -1794,6 +1791,17 @@
     if (node.nodeType !== Node.TEXT_NODE || offset < 1) return;
     const blockNode = node.parentElement?.closest("p,h1,h2,h3,h4,li,blockquote,div");
     if (kind === "agent") return openAgentAt(range,savedSlashLength,"");
+    if (kind === "ask-agent" || kind.startsWith("@")) {
+      const token=node.data.slice(offset-savedSlashLength,offset);
+      if (!token.startsWith("@") && !token.startsWith("/")) return dismissSlashMenu();
+      dismissSlashMenu();
+      node.deleteData(offset-savedSlashLength,savedSlashLength);
+      getSelection().collapse(node,offset-savedSlashLength);
+      clearTimeout(timer); timer=null;
+      bridge(markdown());
+      window.webkit.messageHandlers.agentUI.postMessage({generation:Number(document.body.dataset.previewGeneration),direct:kind});
+      return;
+    }
     range.setStart(node, offset - savedSlashLength);
     range.deleteContents();
     if(['page','attachment','link'].includes(kind)){
@@ -1874,7 +1882,7 @@
     if (kind === "mermaid") { renderMermaidBlocks(); installDiagramControls(); document.dispatchEvent(new Event('agentmd-diagrams-created')); }
     sync();
   };
-  const showSlashMenu = (range,query="") => {
+  const showSlashMenu = (range,query="",mentions=false) => {
     dismissSlashMenu();
     savedRange = range.cloneRange();
     savedSlashLength=query.length+1;
@@ -1883,11 +1891,19 @@
     slashMenu.setAttribute("role", "menu");
     const queryText = query.toLowerCase();
     const rapidNotes = document.body.dataset.rapidNotes === "true";
-    commands.filter(([label, kind]) =>
-      (kind !== "agent" || !!window.webkit?.messageHandlers?.agentUI) &&
+    const options = mentions ? [
+      ...(window.agentMDInstalledAgents || []).filter(name=>name.startsWith("@"+queryText)).map(name=>[name,name]),
+      ["MCP Setup…","@setup"]
+    ] : commands;
+    if (mentions) {
+      slashMenu.classList.add("agent-mentions");
+      slashMenu.contentEditable="false";
+    }
+    options.filter(([label, kind]) =>
+      (!["agent","ask-agent"].includes(kind) || !!window.webkit?.messageHandlers?.agentUI) &&
       (!portable || !["task", "table", "vertical-table", "row-table", "mermaid"].includes(kind)) &&
       (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
-      (label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
+      (mentions || label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
     ).forEach(([label, kind]) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1899,7 +1915,7 @@
     document.body.appendChild(slashMenu);
     const rect = range.getBoundingClientRect();
     const availableHeight = Math.max(32, window.innerHeight - 16);
-    const menuHeight = Math.min(310, availableHeight);
+    const menuHeight = Math.min(mentions ? slashMenu.offsetHeight : 310, availableHeight);
     const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8));
     slashMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - slashMenu.offsetWidth - 8))}px`;
     slashMenu.style.top = `${top}px`;
@@ -1912,6 +1928,10 @@
     const range = selectionRange();
     if (!range) return dismissSlashMenu();
     const before = range.startContainer.nodeValue.slice(0, range.startOffset);
+    const mention=before.match(/(?:^|\s)@([a-z]*)$/i);
+    if (mention && window.webkit?.messageHandlers?.agentUI && !selectionElement()?.closest("[contenteditable=false],a")) {
+      return showSlashMenu(range,mention[1],true);
+    }
     const command=before.match(/(?:^|\s)\/([a-z]*)$/i);
     if (command) showSlashMenu(range,command[1]);
     else if (slashMenu) dismissSlashMenu();
@@ -1996,7 +2016,7 @@
   });
   document.body.addEventListener('beforeinput', event => {
     if (event.defaultPrevented || event.inputType !== 'insertParagraph' || !event.cancelable || event.isComposing) return;
-    const block = selectionElement()?.closest(".code-wrap pre,blockquote");
+    const block = selectionElement()?.closest(".code-wrap pre,blockquote,.md-callout,td,th");
     if (!block?.isContentEditable) return;
     event.preventDefault();
     document.execCommand('insertLineBreak');
@@ -2062,15 +2082,20 @@
   };
   document.body.addEventListener("keydown", event => {
     if (event.isComposing) return;
-    if (editable() && window.webkit?.messageHandlers?.agentUI && [" ","Enter"].includes(event.key) &&
-        !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
-        !document.body.matches(".gherkin-preview") && !selectionElement()?.closest("pre,code,table,blockquote,aside,.code-wrap,[contenteditable=false]")) {
+    if (editable() && window.webkit?.messageHandlers?.agentUI && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
+        !document.body.matches(".gherkin-preview") && !selectionElement()?.closest("pre,code,table,a,.code-wrap,[contenteditable=false]")) {
       const r=selectionRange();
-      const mention=r?.startContainer.nodeValue?.slice(0,r.startOffset).match(/(?:^|\s)(@codex|@claude)$/i);
-      if (mention && r.collapsed) {
-        event.preventDefault();
-        openAgentAt(r,mention[1].length,mention[1].toLowerCase());
-        return;
+      const mention=r?.startContainer.nodeValue?.slice(0,r.startOffset).match(/(?:^|\s)(@[a-z]*)$/i);
+      if (mention && ["Tab","Enter"," "].includes(event.key)) {
+        const name=mention[1].toLowerCase();
+        const match=(window.agentMDInstalledAgents||[]).find(agent=>event.key==="Tab"?agent.startsWith(name):agent===name);
+        if (match) {
+          event.preventDefault();
+          savedRange=r.cloneRange();savedSlashLength=name.length;
+          insertElement(match);
+          return;
+        }
+        if (slashMenu?.classList.contains("agent-mentions")) { dismissSlashMenu(); return; }
       }
     }
     if (event.key === " " && !event.metaKey && !event.altKey && !event.ctrlKey && applySpaceShortcut(event)) return;
@@ -2087,31 +2112,39 @@
       exitBlock(block);
       return;
     }
-    if (!slashMenu && editable() && block && event.key === "ArrowDown" &&
+    if (!slashMenu && editable() && block && ["ArrowUp","ArrowDown"].includes(event.key) &&
         !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey &&
-        !event.target.closest("button,input,textarea,select") && canExitWithDownArrow(block, element)) {
+        !event.target.closest("button,input,textarea,select") && atBlockEdge(block, element, event.key==="ArrowUp")) {
       event.preventDefault();
-      exitBlock(block);
+      exitBlock(block,event.key==="ArrowUp");
       return;
     }
     if (!slashMenu) return;
     const buttons=[...slashMenu.querySelectorAll('button')];
     if(!buttons.length)return;
-    if(event.key==='Enter'){event.preventDefault();(slashMenu.contains(document.activeElement)?document.activeElement:buttons[0]).click();}
+    if(event.key==='Enter'||(event.key==='Tab'&&slashMenu.classList.contains('agent-mentions'))){event.preventDefault();(slashMenu.contains(document.activeElement)?document.activeElement:buttons[0]).click();}
     else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();const index=buttons.indexOf(document.activeElement),delta=event.key==='ArrowDown'?1:-1;
       buttons[(index+delta+buttons.length)%buttons.length].focus();
     }
   });
   document.body.addEventListener("keyup", (event) => { if (event.key === "Escape") dismissSlashMenu(); else if(!slashMenu?.contains(document.activeElement)) checkSlash(); });
-  document.body.addEventListener("mousedown", (event) => {
-    if (!editable() || event.target !== document.body || event.button !== 0) return;
-    const previous = [...document.body.children].reverse().find(node =>
-      !node.matches("script,style,link,.slash-command-menu") && node.getBoundingClientRect().bottom <= event.clientY
-    );
-    if (!previous?.matches(escapableBlocks)) return;
+  document.addEventListener("mousedown", event => {
+    if (!editable() || ![document.body,document.documentElement].includes(event.target) ||
+        event.button!==0 || event.shiftKey || event.metaKey || event.ctrlKey) return;
+    let before, after;
+    for (const child of document.body.children) {
+      if (child.matches(editorInfrastructure) || !child.offsetHeight || getComputedStyle(child).position==="fixed") continue;
+      const rect=child.getBoundingClientRect();
+      if (rect.bottom<=event.clientY) before=child;
+      else if (rect.top>=event.clientY) { after=child;break; }
+      else return;
+    }
+    const up=after?.matches(escapableBlocks), down=before?.matches(escapableBlocks);
+    if (!up && !down) return;
+    const above=up && (!down || after.getBoundingClientRect().top-event.clientY < event.clientY-before.getBoundingClientRect().bottom);
     event.preventDefault();
-    exitBlock(previous);
+    exitBlock(above?after:before,above);
   });
   document.body.addEventListener("click", (event) => {
     if (slashMenu && !event.target.closest(".slash-command-menu")) dismissSlashMenu();
