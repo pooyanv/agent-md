@@ -49,7 +49,9 @@
 - (void)handleAgentUI:(NSDictionary *)body {
     if (![body[@"generation"] isKindOfClass:NSNumber.class] || [body[@"generation"] unsignedIntegerValue]!=self.previewGeneration || self.reviewWeb) return;
     if ([body[@"direct"] isKindOfClass:NSString.class] && self.mode!=1 && [self canInsertAgentCallout]) {
-        [self startDirectRequest:body[@"direct"]]; return;
+        if ([body[@"request"] isKindOfClass:NSString.class]) [self startInlineEdit:body[@"direct"] request:body[@"request"]];
+        else [self startDirectRequest:body[@"direct"]];
+        return;
     }
     if ([body[@"ask"] isEqual:@YES]) { [self askAgent:self.preview]; return; }
     NSString *token=body[@"token"], *agent=body[@"agent"];

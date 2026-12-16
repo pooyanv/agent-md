@@ -184,7 +184,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 @property(nonatomic,copy) NSString *mentionToken;
 @property(nonatomic) NSRange mentionRange;
 @property(nonatomic,strong) NSPopover *calloutComposer;
-@property(nonatomic,copy) NSString *calloutAgent, *calloutQuestion;
+@property(nonatomic,copy) NSString *calloutAgent, *calloutQuestion, *inlineEditRequest;
 @property(nonatomic,strong) NSPanel *reviewPanel;
 @property(nonatomic,strong) WKWebView *reviewWeb;
 @property(nonatomic,strong) NSTask *agentProcess;
@@ -2037,7 +2037,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         accent = [self colorWithHex:0x34568C];
     }
     if (self.themeMode >= AgentThemeChiefDark && self.themeMode <= AgentThemeNotionDark) {
-        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xc8dbe2, 0xe7f1f5, 0x142238, 0x17223f}, {0x252629, 0x191a1c, 0xe8e5df, 0x8eaaff}, {0x202020, 0x191919, 0xf0efed, 0x2783de}};
+        const unsigned int palette[][4] = {{0x242c36, 0x191e25, 0xedf0f4, 0xadcaff}, {0xebe0c5, 0xf6eedb, 0x392b22, 0x843b30}, {0xf0ede3, 0xfffcf3, 0x181b20, 0x154c79}, {0x272c32, 0x191c20, 0xf6f2e8, 0xbbdcff}, {0xc8dbe2, 0xe7f1f5, 0x142238, 0x17223f}, {0x252629, 0x191a1c, 0xd1cdbf, 0x8eaaff}, {0x202020, 0x191919, 0xf0efed, 0x2783de}};
         const unsigned int *colors = palette[self.themeMode - AgentThemeChiefDark];
         canvas = [self colorWithHex:colors[0]]; surface = [self colorWithHex:colors[1]];
         body = title = [self colorWithHex:colors[2]]; accent = [self colorWithHex:colors[3]];
@@ -2684,16 +2684,18 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if (!active) self.slashMenuVisible = NO;
 }
 - (BOOL)portableBlock:(NSString *)title {
-    return ![title hasPrefix:@"Table"] && ![@[@"Checklist", @"Mermaid diagram"] containsObject:title];
+    return ![@[@"Insert table", @"Checklist", @"Diagram Canvas"] containsObject:title];
 }
 - (void)showSlashMenu {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slash commands"];
     NSArray *items = @[
-        @[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "],
-        @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"],
-        @[@"Agent callout", @"agent:callout"], @[@"Ask agent", @"agent:ask"], @[@"Divider", @"\n---\n"],
-        @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "],
-        @[@"Code block", @"```\n\n```"], @[@"Mermaid diagram", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"]
+        @[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "],
+        @[@"Insert table", @"| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"],
+        @[@"Code block", @"```\n\n```"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Link", @"resource:link"],
+        @[@"Divider", @"\n---\n"], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "],
+        @[@"Agent callout", @"agent:callout"], @[@"Ask agent", @"agent:ask"],
+        @[@"Diagram Canvas", @"```mermaid\nflowchart LR\n  A[Start] --> B[Work]\n```"],
+        @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"]
     ];
     for (NSArray *pair in items) {
         BOOL portable = [self usesPortableMarkdown];
@@ -2847,7 +2849,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 }
 - (void)insertBlock:(id)sender {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Block"];
-    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Table with horizontal headers", @"| Column | Value |\n| --- | --- |\n|  |  |"], @[@"Table with vertical headers", @"<!-- agentmd-vertical-headers -->\n| Row 1 |  |\n| --- | --- |\n| Row 2 |  |"], @[@"Table with both headers", @"<!-- agentmd-row-headers -->\n| Name | Value |\n| --- | --- |\n| Row 1 |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
+    NSArray *items = @[@[@"Heading 1", @"# "], @[@"Heading 2", @"## "], @[@"Heading 3", @"### "], @[@"Heading 4", @"#### "], @[@"Bulleted list", @"- "], @[@"Checklist", @"- [ ] "], @[@"Insert table", @"| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"], @[@"Page (subpage)", @"resource:page"], @[@"Attach files", @"resource:attachment"], @[@"Link", @"resource:link"], @[@"Callout", @"> [!NOTE]\n> "], @[@"Code block", @"```\n\n```"]];
     for (NSArray *pair in items) {
         BOOL portable = [self usesPortableMarkdown];
         NSString *title = pair[0];

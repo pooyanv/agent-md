@@ -118,7 +118,7 @@
     [self.reviewWeb.configuration.userContentController removeScriptMessageHandlerForName:@"assistant"];
     if (self.calloutComposer) [self.calloutComposer close];
     else [self.window endSheet:self.reviewPanel];
-    self.calloutComposer=nil; self.calloutAgent=nil; self.calloutQuestion=nil;
+    self.calloutComposer=nil; self.calloutAgent=nil; self.calloutQuestion=nil; self.inlineEditRequest=nil;
     self.reviewWeb=nil; self.reviewPanel=nil; self.reviewSource=nil; self.reviewEntry=nil; self.reviewResult=nil; self.reviewFile=nil;
     [self refreshAgentBadge];
 }
@@ -131,6 +131,7 @@
             @"inline":@(self.calloutComposer!=nil),@"canKeep":@([self canInsertAgentCallout]),
             @"agent":self.calloutAgent?:[NSUserDefaults.standardUserDefaults stringForKey:@"AgentMD.lastAssistant"]?:@"@codex"} mutableCopy];
         if (p) [data addEntriesFromDictionary:@{@"edit":p[@"new"],@"reason":p[@"reason"],@"stale":@(self.reviewStale)}];
+        if (self.inlineEditRequest) data[@"inlineEditRequest"]=self.inlineEditRequest;
         [self sendToReview:data]; return;
     }
     if ([action isEqual:@"close"]) { [self closeReview]; return; }
@@ -142,8 +143,13 @@
             (self.fileURL && ![[NSString stringWithContentsOfURL:self.fileURL encoding:NSUTF8StringEncoding error:nil] isEqual:self.lastSavedText])) {
             [self sendToReview:@{@"error":@"The file changed. Close this review and reload the latest version.",@"stale":@YES}]; return;
         }
+        NSString *accepted=body[@"text"] ?: self.reviewResult;
+        if (![accepted isKindOfClass:NSString.class] ||
+            accepted.length>self.reviewRange.length+self.reviewResult.length) {
+            [self sendToReview:@{@"error":@"The selected changes could not be applied."}]; return;
+        }
         [self.editor breakUndoCoalescing];
-        [self.editor insertText:self.reviewResult replacementRange:self.reviewRange];
+        [self.editor insertText:accepted replacementRange:self.reviewRange];
         [self.editor breakUndoCoalescing];
         [self updatePreview];
         if (self.fileURL && ![self writeToURL:self.fileURL]) {

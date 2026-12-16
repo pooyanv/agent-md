@@ -11,7 +11,15 @@ button:hover,select{background:var(--panel)}button:disabled{opacity:.55;cursor:d
 section{flex:1;min-height:0;display:flex;gap:10px;flex-direction:column}
 article,textarea{border-radius:10px;border:1px solid var(--line);padding:13px;font:14px/1.55 -apple-system;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;margin:0;background:var(--panel);color:inherit;flex:1;min-height:0;user-select:text}
 textarea{background:var(--bg);resize:none;flex:none;height:96px}textarea:focus{outline:2px solid var(--brand);outline-offset:-1px}
-.before{color:var(--del)}.after{color:var(--add)}mark{color:inherit;background:color-mix(in srgb,var(--tone) 17%,transparent);border-radius:3px}#old{--tone:var(--del)}#updated{--tone:var(--add)}
+#review-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,30%);gap:10px;flex:1;min-height:0}
+#changes{min-width:0}#review-controls{min-width:0;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#review-controls nav{justify-content:space-between}
+del,ins{border-radius:3px}
+del{color:var(--del);background:color-mix(in srgb,var(--del) 13%,transparent)}
+ins{color:var(--add);background:color-mix(in srgb,var(--add) 13%,transparent);text-decoration:underline}
+.edit-change{cursor:pointer}.edit-change[aria-current="true"]{outline:2px solid var(--brand);outline-offset:2px}
+.edit-change[data-rejected] del{color:inherit;text-decoration:none;background:none}
+.edit-change[data-rejected] ins{display:none}
 [hidden]{display:none!important}#status{flex:1;overflow:auto;max-height:54px}#why{max-height:54px;overflow:auto;overflow-wrap:anywhere}#reject{color:var(--del)}
 .inline body{padding:14px 16px;gap:10px}.inline header{padding-bottom:8px}.inline b{font-size:15px}
 .inline #context,.inline #mode,.inline #scope,.inline #file,.inline #back,.inline #keep{display:none}
@@ -24,7 +32,17 @@ textarea{background:var(--bg);resize:none;flex:none;height:96px}textarea:focus{o
 <article id="context" dir="auto"></article>
 <textarea id="promptBox" dir="auto" placeholder="Ask about this text, or type @claude to switch agents." aria-label="Request"></textarea>
 </section>
-<section id="review" hidden><div id="why"></div><strong class="before">−  Original</strong><article id="old" dir="auto"></article><strong class="after">+  Proposed</strong><article id="updated" dir="auto"></article></section>
+<section id="review" hidden>
+<div id="why"></div>
+<div id="review-layout">
+<article id="changes" dir="auto" aria-label="Document with proposed changes"></article>
+<aside id="review-controls" aria-label="Change review">
+<small>Deletions are crossed out. Insertions are underlined.</small>
+<nav><button id="previous" aria-label="Previous change">‹</button><small id="position" aria-live="polite"></small><button id="next" aria-label="Next change">›</button></nav>
+<button id="include">Exclude this change</button>
+</aside>
+</div>
+</section>
 <section id="answer" hidden><article id="reply" dir="auto"></article></section>
 <footer><span id="status" role="status"></span><button hidden id="keep">Save as callout</button><button hidden id="back">New request</button><button hidden id="reject">Reject</button><button id="submit" class="primary">Send</button></footer>
 <script>
@@ -35,7 +53,7 @@ function page(name,title,info){
  for(const id of ['compose','review','answer']) $(id).hidden=name!==id;
  $('heading').textContent=title;$('status').textContent=info;
  $('keep').hidden=name!=='answer'||!state.canKeep; $('back').hidden=name!=='answer';$('reject').hidden=name!=='review';
- $('submit').textContent={compose:'Send  ⌘↵',review:'Accept change',answer:'Copy answer'}[name];
+ $('submit').textContent={compose:'Send  ⌘↵',review:'Apply changes',answer:'Copy answer'}[name];
  $('submit').disabled=false;
  for(const id of ['agent','mode','promptBox']) $(id).disabled=false;
 }
@@ -44,35 +62,81 @@ function compose(){
  else page('compose','Ask an agent','Your request and the text above go to the selected CLI and its AI provider.');
  $('promptBox').focus()
 }
-function difference(a,b){
- // Compare words for short passages. Bound memory on very large rewrites.
- const words=s=>s.match(/[\p{L}\p{N}\p{M}]+|\s+|./gu)||[];
- const x=words(a),y=words(b);
- if(x.length && y.length && x.length+y.length<4000 && x.length*y.length<=1000000){
-  const grid=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
-  for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)
-   grid[i][j]=x[i]===y[j]?1+grid[i+1][j+1]:Math.max(grid[i+1][j],grid[i][j+1]);
-  const left=$('old'),right=$('updated');left.replaceChildren();right.replaceChildren();
-  const add=(node,t)=>{let m=node.lastChild;if(m?.nodeName!=='MARK')node.append(m=document.createElement('mark'));m.append(t)};
-  let i=0,j=0;
-  while(i<x.length||j<y.length){
-   if(i<x.length&&j<y.length&&x[i]===y[j]){left.append(x[i++]);right.append(y[j++])}
-   else if(j===y.length||(i<x.length&&grid[i+1][j]>=grid[i][j+1]))add(left,x[i++]);
-   else add(right,y[j++])
+let parts=[], edits=[], current=0, reviewStale=false;
+function difference(original, proposed){
+ const tokenize=text=>text.match(/[\p{L}\p{N}\p{M}]+|\s+|./gu)||[];
+ const lines=text=>text.match(/[^\n]*\n|[^\n]+$/g)||[];
+ const fits=(a,b)=>a.length+b.length<4000 && a.length*b.length<=1000000;
+ const split=(a,b)=>{
+  const grid=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+   grid[i][j]=a[i]===b[j]?1+grid[i+1][j+1]:Math.max(grid[i+1][j],grid[i][j+1]);
+  const result=[];
+  let old='', replacement='', i=0, j=0;
+  const flush=()=>{if(old||replacement){result.push({old,replacement});old='';replacement=''}};
+  while(i<a.length||j<b.length){
+   if(i<a.length&&j<b.length&&a[i]===b[j]){flush();result.push(a[i++]);j++}
+   else if(j===b.length||(i<a.length&&grid[i+1][j]>=grid[i][j+1]))old+=a[i++];
+   else replacement+=b[j++];
   }
-  for(const node of [left,right]){const m=node.querySelector('mark');node.scrollTop=m?m.offsetTop-node.offsetTop-28:0}
-  return
- }
-
- let i=0,j=0;
- while(i<a.length&&i<b.length&&a[i]===b[i])i++;
- while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
- for(const [id,s] of [['old',a],['updated',b]]){
-  const node=$(id),mark=document.createElement('mark');
-  mark.textContent=s.slice(i,s.length-j)||'∅';node.replaceChildren(s.slice(0,i),mark,s.slice(s.length-j));
-  node.scrollTop=mark.offsetTop-node.offsetTop-28
- }
+  flush();
+  return result
+ };
+ const words=(a,b)=>{
+  if(a===b)return [a];
+  const x=tokenize(a),y=tokenize(b);
+  if(fits(x,y))return split(x,y);
+  let start=0,end=0;
+  while(start<a.length&&start<b.length&&a[start]===b[start])start++;
+  while(end<a.length-start&&end<b.length-start&&a[a.length-1-end]===b[b.length-1-end])end++;
+  return [a.slice(0,start),{old:a.slice(start,a.length-end),replacement:b.slice(start,b.length-end)},a.slice(a.length-end)]
+ };
+ const x=lines(original),y=lines(proposed);
+ return fits(x,y)?split(x,y).flatMap(part=>typeof part==='string'?[part]:words(part.old,part.replacement)):words(original,proposed)
 }
+function selectChange(index,scroll=true){
+ current=index;
+ for(const [i,edit] of edits.entries())edit.element.setAttribute('aria-current',String(i===index));
+ const edit=edits[index];
+ $('position').textContent=edit?(index+1)+' / '+edits.length:'No changes';
+ $('previous').disabled=index<=0;
+ $('next').disabled=index>=edits.length-1;
+ $('include').disabled=!edit||reviewStale;
+ $('include').textContent=edit?.accepted?'Exclude this change':'Include this change';
+ if(scroll)edit?.element.scrollIntoView({block:'nearest'});
+ $('submit').disabled=reviewStale||!edits.some(item=>item.accepted);
+}
+function showChanges(original,proposed){
+ parts=difference(original,proposed);
+ edits=[];
+ const article=$('changes'), fragment=document.createDocumentFragment();
+ for(const part of parts){
+  if(typeof part==='string'){fragment.append(part);continue}
+  const index=edits.length;
+  const change=document.createElement('span');
+  change.className='edit-change';
+  change.tabIndex=0;
+  change.setAttribute('role','button');
+  change.setAttribute('aria-label','Review change '+(index+1));
+  for(const [tag,text] of [['del',part.old],['ins',part.replacement]]){
+   if(!text)continue;
+   const node=document.createElement(tag);node.textContent=text;change.append(node)
+  }
+  change.onclick=()=>selectChange(index);
+  change.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectChange(index)}};
+  part.element=change;part.accepted=true;edits.push(part);fragment.append(change);
+ }
+ article.replaceChildren(fragment);
+ selectChange(0);
+}
+$('previous').onclick=()=>selectChange(current-1);
+$('next').onclick=()=>selectChange(current+1);
+$('include').onclick=()=>{
+ const edit=edits[current];
+ edit.accepted=!edit.accepted;
+ edit.element.toggleAttribute('data-rejected',!edit.accepted);
+ selectChange(current,false)
+};
 function receive(data){
  if(data.error){$('status').textContent=data.error;busy=false;$('submit').disabled=!!data.stale;
  for(const id of ['agent','mode','promptBox']) $(id).disabled=false;return}
@@ -80,10 +144,16 @@ function receive(data){
   state=data;document.documentElement.classList.toggle('inline',data.inline);if(data.inline)$('promptBox').placeholder='Ask a question…';document.documentElement.classList.toggle('dark',data.dark);$('file').textContent=data.file;$('file').title=data.file;
   $('scope').textContent=(data.selection?'Selection':'Whole document')+' · '+data.text.length.toLocaleString()+' characters';
   $('context').textContent=data.text;$('agent').value=data.agent;compose()
+  if(data.inlineEditRequest){
+   $('mode').selectedIndex=1;
+   $('promptBox').value=data.inlineEditRequest;
+   $('submit').click()
+  }
  }
  if(data.edit!==undefined){
-  page('review','Review change',data.stale?(state.text===data.edit?'No changes suggested.':'Source changed. Request a fresh edit.'):'Accept to replace the original text with the proposed text.');
-  $('why').textContent=data.reason||'Suggested edit';difference(state.text,data.edit);$('submit').disabled=!!data.stale
+  reviewStale=!!data.stale;
+  page('review','Review changes',reviewStale?(state.text===data.edit?'No changes suggested.':'Source changed. Request a fresh edit.'):'Choose which edits to apply.');
+  $('why').textContent=data.reason||'Suggested edit';showChanges(state.text,data.edit)
  }
  if(data.answer!==undefined){page('answer','Agent answer','Document unchanged');$('reply').textContent=data.answer}
 }
@@ -92,7 +162,11 @@ $('closePanel').onclick=()=>post('close');$('reject').onclick=()=>post('reject')
 $('promptBox').oninput=()=>{const m=$('promptBox').value.match(/^@(codex|claude)\s+/i);if(m){$('agent').value='@'+m[1].toLowerCase();$('promptBox').value=$('promptBox').value.slice(m[0].length)}};
 $('submit').onclick=()=>{
  if(busy)return;
- if(phase==='review'){$('submit').disabled=true;post('accept');return}
+ if(phase==='review'){
+  $('submit').disabled=true;
+  const text=parts.map(part=>typeof part==='string'?part:part.accepted?part.replacement:part.old).join('');
+  post('accept',{text});return
+ }
  if(phase==='answer'){post('copy');$('status').textContent='Answer copied';return}
  const request=$('promptBox').value.trim();if(!request){$('promptBox').focus();return}
  busy=true;$('status').textContent='Waiting for '+$('agent').value+'… Close to cancel.';

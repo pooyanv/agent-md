@@ -1025,9 +1025,11 @@
   };
 
   const commands = [
-    ["Heading 1", "h1"], ["Heading 2", "h2"], ["Heading 3", "h3"], ["Heading 4", "h4"],
-    ["Bulleted list", "bulleted"], ["Checklist", "task"], ["Table with horizontal headers", "table"], ["Table with vertical headers", "vertical-table"], ["Table with both headers", "row-table"], ["Divider", "divider"], ["Link", "link"], ["Subpage", "page"], ["Attach files", "attachment"],
-    ["Agent callout", "agent"], ["Ask agent", "ask-agent"], [portable ? "Blockquote" : "Callout", "callout"], ["Code block", "code"], ["Mermaid diagram", "mermaid"]
+    ["Heading 1", "h1"], ["Heading 2", "h2"], ["Bulleted list", "bulleted"], ["Checklist", "task"],
+    ["Insert table", "table"], ["Code block", "code"], [portable ? "Blockquote" : "Callout", "callout"],
+    ["Link", "link"], ["Divider", "divider"], ["Heading 3", "h3"], ["Heading 4", "h4"],
+    ["Agent callout", "agent"], ["Ask agent", "ask-agent"], ["Diagram Canvas", "mermaid"],
+    ["Subpage", "page"], ["Attach files", "attachment"]
   ];
   let slashMenu;
   let savedRange;
@@ -1820,25 +1822,11 @@
       if (kind === "task") list.className = "task-list";
       list.append(listItem(kind === "task"));
       element = list;
-    } else if (["table", "vertical-table", "row-table"].includes(kind)) {
+    } else if (kind === "table") {
       const template = document.createElement("template");
       template.innerHTML = tableMarkup("<tr><th scope='col'>Column 1</th><th scope='col'>Column 2</th><th scope='col'>Column 3</th></tr>" +
         "<tr><td></td><td></td><td></td></tr>".repeat(2));
       element = template.content.firstElementChild;
-      if (kind !== "table") {
-        const grid = element.querySelector("table");
-        const vertical = kind === "vertical-table";
-        if (vertical) {
-          grid.dataset.verticalHeaders = "";
-          for (const cell of [...grid.rows[0].cells]) cell.replaceWith(document.createElement("td"));
-        } else grid.dataset.rowHeaders = "";
-        for (const [index, row] of [...grid.rows].slice(vertical ? 0 : 1).entries()) {
-          const header = document.createElement("th");
-          header.scope = "row";
-          header.textContent = `Row ${index + 1}`;
-          row.cells[0].replaceWith(header);
-        }
-      }
     } else if (kind === "link") {
       element = document.createElement("p");
       element.innerHTML = `<a href="https://">link text</a>`;
@@ -1901,7 +1889,7 @@
     }
     options.filter(([label, kind]) =>
       (!["agent","ask-agent"].includes(kind) || !!window.webkit?.messageHandlers?.agentUI) &&
-      (!portable || !["task", "table", "vertical-table", "row-table", "mermaid"].includes(kind)) &&
+      (!portable || !["task", "table", "mermaid"].includes(kind)) &&
       (!rapidNotes || !["page", "attachment", "link"].includes(kind)) &&
       (mentions || label.toLowerCase().includes(queryText) || kind.startsWith(queryText) || (kind === "task" && "task list".startsWith(queryText)))
     ).forEach(([label, kind]) => {
@@ -2064,6 +2052,31 @@
     sync();
   });
   let selectedCode;
+  const submitInlineAgentEdit = event => {
+    if (event.key !== "Enter") return false;
+    const bridgeHandler = window.webkit?.messageHandlers?.agentUI;
+    const selection = getSelection();
+    const paragraph = selectionElement()?.closest("p,div");
+    if (!bridgeHandler || !selection?.isCollapsed || !selection.rangeCount ||
+        paragraph?.parentElement !== document.body || !paragraph.matches("p,div:not([class])") ||
+        paragraph.querySelector("br,code,a,[contenteditable=false]")) return false;
+    const tail = selection.getRangeAt(0).cloneRange();
+    tail.setEnd(paragraph, paragraph.childNodes.length);
+    if (tail.toString()) return false;
+    const match = paragraph.textContent.match(/^@(codex|claude)[ \t]+(\S.*)$/i);
+    if (!match) return false;
+    const name = "@" + match[1].toLowerCase();
+    if (!(window.agentMDInstalledAgents || []).includes(name) || markdown().length - match[0].length > 120000) return false;
+    event.preventDefault();
+    dismissSlashMenu();
+    paragraph.replaceChildren();
+    placeCaret(paragraph, false);
+    clearTimeout(timer);
+    timer = null;
+    bridge(markdown());
+    bridgeHandler.postMessage({generation:Number(document.body.dataset.previewGeneration),direct:name,request:match[2].trim()});
+    return true;
+  };
   window.agentMDSelectCode = () => {
     const pre = selectionElement()?.closest(".code-wrap pre");
     const selection = getSelection();
@@ -2084,9 +2097,10 @@
     if (event.isComposing) return;
     if (editable() && window.webkit?.messageHandlers?.agentUI && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
         !document.body.matches(".gherkin-preview") && !selectionElement()?.closest("pre,code,table,a,.code-wrap,[contenteditable=false]")) {
+      if (submitInlineAgentEdit(event)) return;
       const r=selectionRange();
       const mention=r?.startContainer.nodeValue?.slice(0,r.startOffset).match(/(?:^|\s)(@[a-z]*)$/i);
-      if (mention && ["Tab","Enter"," "].includes(event.key)) {
+      if (mention && ["Tab","Enter"].includes(event.key)) {
         const name=mention[1].toLowerCase();
         const match=(window.agentMDInstalledAgents||[]).find(agent=>event.key==="Tab"?agent.startsWith(name):agent===name);
         if (match) {

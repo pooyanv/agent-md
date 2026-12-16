@@ -76,7 +76,7 @@ int main(void) {
     js(app.reviewWeb,@"$('back').click();$('agent').value='@codex';$('mode').selectedIndex=1;$('submit').click()");
     for (int i=0;i<100;i++){ pump(.06); if(app.reviewResult && !app.agentProcess && [js(app.reviewWeb,@"phase!=='compose'") boolValue]) break; }
 
-    check([js(app.reviewWeb,@"$('updated').textContent") isEqual:@"New"],@"Suggestion");
+    check([js(app.reviewWeb,@"$('changes').querySelector('ins').textContent") isEqual:@"New"],@"Suggestion");
     check([app.editor.string isEqual:@"Old text"],@"No automatic edit");
     js(app.reviewWeb,@"$('submit').click()"); pump(.5);
     check([app.editor.string isEqual:@"New text"],@"Accept only selection");
@@ -162,6 +162,26 @@ int main(void) {
     for(int i=0;i<100 && !app.reviewResult;i++) pump(.07);
     js(app.reviewWeb,@"$('keep').click()");pump(.5);
     check([app.editor.string isEqual:@"Original paragraph.\n\n> **Claude**\n>\n> Explain\n>\n> Explanation\n\nNext paragraph."],app.editor.string);
+    NSURL *inlineDoc=[vault URLByAppendingPathComponent:@"Inline.md"];
+    [@"Old text" writeToURL:inlineDoc atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    check([app openURL:inlineDoc],@"Open the inline request fixture");
+    app.mode=0;[app applyWorkspaceMode]; [app.window makeFirstResponder:app.editor];
+    [app.editor insertText:@"\n\n@codex Correct the grammar." replacementRange:NSMakeRange(app.editor.string.length,0)];
+    check([app textView:app.editor doCommandBySelector:@selector(insertNewline:)],@"Return submits a source request");
+    waitSheet(app);
+    for (int i=0;i<100 && !app.reviewResult;i++) pump(.07);
+    check([js(app.reviewWeb,@"phase==='review' && state.text.trim()==='Old text' && $('promptBox').value==='Correct the grammar.' && !!$('changes').querySelector('del') && !!$('changes').querySelector('ins')") boolValue],@"Source command automatically requests a whole-document review");
+    js(app.reviewWeb,@"$('include').click();true");
+    check([js(app.reviewWeb,@"$('submit').disabled") boolValue],@"Excluding the only change disables apply");
+    js(app.reviewWeb,@"$('reject').click()");pump(.4);
+    check([[app.editor.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] isEqual:@"Old text"],@"Reject preserves document text");
+    app.mode=2;[app applyWorkspaceMode];[app updatePreview];waitForPreview(app);
+    js(app.preview,@"(()=>{const p=document.createElement('p');p.textContent='@codex Correct the grammar.';document.body.append(p);getSelection().collapse(p.firstChild,p.textContent.length);p.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))})()");
+    waitSheet(app);
+    for (int i=0;i<100 && !app.reviewResult;i++) pump(.07);
+    check([js(app.reviewWeb,@"phase==='review' && state.text.trim()==='Old text'") boolValue],@"Live Edit command excludes its request from the document");
+    js(app.reviewWeb,@"$('submit').click()");pump(.4);
+    check([app.editor.string isEqual:@"New"],@"Apply writes accepted changes");
     [fm removeItemAtURL:root error:nil];printf("PASS: %u checks, agent review and cloud vaults\n",checks);
  }
  return 0;
