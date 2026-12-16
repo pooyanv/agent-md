@@ -184,7 +184,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 @property(nonatomic,copy) NSString *mentionToken;
 @property(nonatomic) NSRange mentionRange;
 @property(nonatomic,strong) NSPopover *calloutComposer;
-@property(nonatomic,copy) NSString *calloutAgent, *calloutQuestion, *inlineEditRequest;
+@property(nonatomic,copy) NSString *calloutAgent, *calloutQuestion, *agentRequestPrefill;
 @property(nonatomic,strong) NSPanel *reviewPanel;
 @property(nonatomic,strong) WKWebView *reviewWeb;
 @property(nonatomic,strong) NSTask *agentProcess;

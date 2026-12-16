@@ -2,6 +2,73 @@
     return ![self isJSONDocument] && ![self isFeatureDocument] && ![self isMermaidDocument];
 }
 
+- (void)inlineAgentStatus:(NSString *)status request:(NSString *)request generation:(NSUInteger)generation {
+    if (generation != self.previewGeneration) return;
+    [self.preview callAsyncJavaScript:@"window.agentMDInlineStatus?.(request,status)"
+        arguments:@{@"request":request,@"status":status} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+
+- (NSString *)plainInlineAgentMarkdown:(NSString *)text {
+    NSString *normalized=[[text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];
+    NSMutableString *escaped=[NSMutableString string];
+    NSCharacterSet *markdown=[NSCharacterSet characterSetWithCharactersInString:@"\\`*_{}[]<>()#+-.!|~^=$>"];
+    for (NSUInteger i=0;i<normalized.length;i++) {
+        unichar c=[normalized characterAtIndex:i];
+        if ([markdown characterIsMember:c]) [escaped appendString:@"\\"];
+        [escaped appendString:[normalized substringWithRange:NSMakeRange(i,1)]];
+    }
+    return [escaped stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+}
+
+- (void)submitInlineAgentDraft:(NSDictionary *)body {
+    NSString *idValue=body[@"id"], *agent=body[@"agent"], *prompt=body[@"prompt"], *token=body[@"token"];
+    if (self.mode!=2 || ![self canInsertAgentCallout] || ![idValue isKindOfClass:NSString.class] || idValue.length>100 ||
+        ![@[@"@codex",@"@claude"] containsObject:agent] || ![prompt isKindOfClass:NSString.class] ||
+        ![token isKindOfClass:NSString.class] || ![token isEqual:[NSString stringWithFormat:@"%@ %@",agent,prompt]] ||
+        ![body[@"location"] isKindOfClass:NSNumber.class]) return;
+    NSUInteger generation=self.previewGeneration;
+    void (^status)(NSString *)=^(NSString *message){ [self inlineAgentStatus:message request:idValue generation:generation]; };
+    if (self.agentProcess || self.reviewWeb || self.window.attachedSheet) { status(@"Wait for the other agent request to finish."); return; }
+    if (!prompt.length || prompt.length>12000) { status(@"Enter a prompt of up to 12,000 characters."); return; }
+    NSString *source=self.editor.string.copy;
+    NSUInteger location=[body[@"location"] unsignedIntegerValue];
+    if (location>source.length || token.length>source.length-location ||
+        ![[source substringWithRange:NSMakeRange(location,token.length)] isEqual:token]) {
+        status(@"The prompt changed. Send it again."); return;
+    }
+    NSRange range=NSMakeRange(location,token.length);
+    NSString *context=[source stringByReplacingCharactersInRange:range withString:@""];
+    if (context.length>120000) { status(@"This request supports up to 120,000 document characters."); return; }
+    NSURL *file=self.fileURL;
+    BOOL callout=[body[@"callout"] isEqual:@YES];
+    [self performAssistant:agent prompt:prompt context:context
+        instruction:@"Return only the requested reply or revised passage as plain text. The editor will insert the reply after the original text. Do not edit files."
+        completion:^(NSString *answer, NSString *error) {
+            if (error) { status(error); return; }
+            NSString *reply=[self plainInlineAgentMarkdown:answer];
+            if (!reply.length) { status(@"The agent returned an empty reply. Try again."); return; }
+            [self flushPreviewThen:^{
+                BOOL sameFile=self.fileURL==file || [self.fileURL isEqual:file];
+                BOOL diskMatches=!file || [[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil] isEqual:self.lastSavedText];
+                if (!sameFile || generation!=self.previewGeneration || ![self.editor.string isEqual:source] || !diskMatches) {
+                    status(@"The document changed. Send the prompt again when ready."); return;
+                }
+                NSString *insert=reply;
+                if (callout) {
+                    NSString *name=[agent isEqual:@"@codex"]?@"CODEX":@"CLAUDE";
+                    NSString *title=[self usesPortableMarkdown]?[NSString stringWithFormat:@"**%@**\n\n",name.capitalizedString]:[NSString stringWithFormat:@"[!%@]\n",name];
+                    NSString *content=[NSString stringWithFormat:@"%@%@\n\n%@",title,[self plainInlineAgentMarkdown:prompt],reply];
+                    NSMutableArray *lines=[NSMutableArray array];
+                    for (NSString *line in [content componentsSeparatedByString:@"\n"])
+                        [lines addObject:line.length ? [@"> " stringByAppendingString:line] : @">"];
+                    insert=[lines componentsJoinedByString:@"\n"];
+                }
+                [self applyLiveMarkdown:[source stringByReplacingCharactersInRange:range withString:insert]];
+                [self updatePreview];
+            } ifPreviewChanged:^{ status(@"The document changed. Send the prompt again when ready."); }];
+        }];
+}
+
 - (void)textViewDidChangeSelection:(NSNotification *)note {
     if (note.object!=self.editor) return;
     if (self.sourceMentions && (self.editor.selectedRange.length || self.editor.selectedRange.location!=NSMaxRange(self.mentionRange))) [self dismissSourceMentions];
@@ -47,10 +114,14 @@
 }
 
 - (void)handleAgentUI:(NSDictionary *)body {
-    if (![body[@"generation"] isKindOfClass:NSNumber.class] || [body[@"generation"] unsignedIntegerValue]!=self.previewGeneration || self.reviewWeb) return;
+    if (![body[@"generation"] isKindOfClass:NSNumber.class] || [body[@"generation"] unsignedIntegerValue]!=self.previewGeneration) return;
+    if ([body[@"inline"] isEqual:@YES]) { [self submitInlineAgentDraft:body]; return; }
+    if (self.reviewWeb || self.agentProcess) return;
     if ([body[@"direct"] isKindOfClass:NSString.class] && self.mode!=1 && [self canInsertAgentCallout]) {
-        if ([body[@"request"] isKindOfClass:NSString.class]) [self startInlineEdit:body[@"direct"] request:body[@"request"]];
-        else [self startDirectRequest:body[@"direct"]];
+        NSString *prefill=body[@"prefill"];
+        self.agentRequestPrefill=[prefill isKindOfClass:NSString.class] && prefill.length<=12000 ? prefill : nil;
+        [self startDirectRequest:body[@"direct"]];
+        if (!self.reviewWeb) self.agentRequestPrefill=nil;
         return;
     }
     if ([body[@"ask"] isEqual:@YES]) { [self askAgent:self.preview]; return; }

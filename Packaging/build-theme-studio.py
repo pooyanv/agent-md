@@ -29,7 +29,7 @@ def embed_css(text):
   if not path.is_file():return match[0]
   if name.startswith('icons/') and name!='icons/Phosphor.woff2':return 'url(about:blank)'
   if name not in font_cache:
-   mime='font/woff2' if name.endswith('.woff2') else 'font/ttf'
+   mime='image/svg+xml' if name.endswith('.svg') else 'font/woff2' if name.endswith('.woff2') else 'font/ttf'
    font_cache[name]='url("data:'+mime+';base64,'+base64.b64encode(path.read_bytes()).decode()+'")'
   return font_cache[name]
  return re.sub(r"url\(['\"]?([^)'\"]+)['\"]?\)",replace,text)

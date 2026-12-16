@@ -50,6 +50,7 @@ done
 cp "$ROOT_DIR/Assets/agent-review.html" "$ROOT_DIR/Assets/theme-studio.html" "$ROOT_DIR/Assets/theme-studio-roles.json" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Assets/preview-editor.js" "$APP_DIR/Contents/Resources/preview-editor.js"
 cp -R "$ROOT_DIR/Assets/icons" "$APP_DIR/Contents/Resources/icons"
+cp -R "$ROOT_DIR/Assets/AgentUI" "$APP_DIR/Contents/Resources/"
 cp -R "$ROOT_DIR/Assets/AgentVault" "$APP_DIR/Contents/Resources/"
 cp -R "$ROOT_DIR/Assets/AgentPlugins" "$APP_DIR/Contents/Resources/"
 mkdir -p "$APP_DIR/Contents/Resources/AgentGuide"
@@ -99,8 +100,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$DISPLAY_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>3.1.4</string>
-    <key>CFBundleVersion</key><string>131</string>
+    <key>CFBundleShortVersionString</key><string>3.1.5</string>
+    <key>CFBundleVersion</key><string>132</string>
     <key>CFBundleIconFile</key><string>AgentMD.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>Rapid Notes uses the microphone when you start a recording.</string>

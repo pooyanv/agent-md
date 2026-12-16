@@ -310,9 +310,10 @@ if(studioBridge){
  window.agentMDThemeStudioState=state=>{
   if(state.error||state.message)$('status').textContent=state.error||state.message;
   if(!state.initial)return;
-  if(state.fonts){
-   const embedFonts=css=>css.replace(/url\(['"]?([^)'"]+)['"]?\)/g,(url,name)=>state.fonts[name]?'url("'+state.fonts[name]+'")':url);
+  if(state.resources){
+   const embedFonts=css=>css.replace(/url\(['"]?([^)'"]+)['"]?\)/g,(url,name)=>state.resources[name]?'url("'+state.resources[name]+'")':url);
    studioFonts=embedFonts([data.fontCSS,data.workspace,data.un8].flatMap(css=>css.match(/@font-face\s*\{[^}]+\}/g)||[]).join(''));
+   data.workspace=data.workspace.replace(/url\('?(AgentUI\/[^)']+)'?\)/g,(url,name)=>state.resources[name]?'url("'+state.resources[name]+'")':url);
   }
   const index=data.titles.indexOf(state.baseTheme);
   if(index<0)return;

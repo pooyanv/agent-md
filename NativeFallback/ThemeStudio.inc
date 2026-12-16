@@ -102,20 +102,22 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
         inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 
-- (NSDictionary *)themeStudioFonts {
+- (NSDictionary *)themeStudioResources {
     NSURL *resources = NSBundle.mainBundle.resourceURL;
-    NSMutableDictionary *fonts = [NSMutableDictionary dictionary];
+    NSMutableDictionary *assets = [NSMutableDictionary dictionary];
     NSArray<NSString *> *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:resources.path error:nil];
-    for (NSString *name in [names arrayByAddingObject:@"icons/Phosphor.woff2"]) {
-        BOOL bundledFont = [name isEqual:@"icons/Phosphor.woff2"] || ([name.pathExtension isEqual:@"ttf"] &&
+    NSArray *designAssets = @[@"icons/Phosphor.woff2", @"AgentUI/user.svg", @"AgentUI/actions.svg", @"AgentUI/check.svg"];
+    for (NSString *name in [names arrayByAddingObjectsFromArray:designAssets]) {
+        BOOL bundledFont = [designAssets containsObject:name] || ([name.pathExtension isEqual:@"ttf"] &&
             ([name hasPrefix:@"AzarMehr-DS"] || [@[@"Fraunces-Variable.ttf",@"Inter-Variable.ttf",@"CascadiaCode-Regular.ttf"] containsObject:name]));
         if (!bundledFont) continue;
         NSData *bytes = [NSData dataWithContentsOfURL:[resources URLByAppendingPathComponent:name]];
         if (!bytes) continue;
-        NSString *mime = [name.pathExtension isEqual:@"woff2"] ? @"font/woff2" : @"font/ttf";
-        fonts[name] = [NSString stringWithFormat:@"data:%@;base64,%@", mime, [bytes base64EncodedStringWithOptions:0]];
+        NSString *mime = [name.pathExtension isEqual:@"svg"] ? @"image/svg+xml" :
+            [name.pathExtension isEqual:@"woff2"] ? @"font/woff2" : @"font/ttf";
+        assets[name] = [NSString stringWithFormat:@"data:%@;base64,%@", mime, [bytes base64EncodedStringWithOptions:0]];
     }
-    return fonts;
+    return assets;
 }
 
 - (void)exportCustomTheme:(NSDictionary *)theme {
@@ -138,7 +140,7 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
     NSDictionary *body = message.body;
     if ([body[@"action"] isEqual:@"ready"]) {
         NSInteger index = MAX(0, MIN(self.themeMode, (NSInteger)self.builtInThemeNames.count - 1));
-        NSMutableDictionary *state = [@{@"initial":@YES, @"baseTheme":self.builtInThemeNames[index], @"fonts":self.themeStudioFonts} mutableCopy];
+        NSMutableDictionary *state = [@{@"initial":@YES, @"baseTheme":self.builtInThemeNames[index], @"resources":self.themeStudioResources} mutableCopy];
         if (self.activeCustomTheme) state[@"active"] = self.activeCustomTheme;
         [self sendThemeStudioState:state];
         return;

@@ -953,6 +953,7 @@
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
     if (node.nodeType !== Node.ELEMENT_NODE || node.matches(editorInfrastructure)) return "";
     if (node.dataset.mdSource !== undefined) return node.dataset.mdSource;
+    if (node.matches(".agent-inline-draft")) return node.dataset.agentMarker || draftMarkdown(node);
     if (node.matches(".md-footnotes")) return "";
     if (node.matches?.(".gherkin-block")) {
       return "```" + node.dataset.language + "\n" + featureSource(node.querySelector(".gherkin-document")) + "\n```";
@@ -1785,6 +1786,128 @@
     handler.postMessage({generation:Number(document.body.dataset.previewGeneration),
       location, token:source.slice(location,location+token.length).trimEnd(), agent, x:rect.left,y:rect.top});
   };
+  const supportedMentions = ["@codex", "@claude"];
+  const draftPrompt = draft => draft.querySelector(".agent-inline-prompt").innerText
+    .replaceAll("\u200b", "").replace(/\s+/g, " ").trim();
+  const draftMarkdown = draft => [draft.dataset.agent, draftPrompt(draft)].filter(Boolean).join(" ");
+  const agentMessage = message => window.webkit.messageHandlers.agentUI.postMessage({
+    generation: Number(document.body.dataset.previewGeneration), ...message
+  });
+  const flushAgentDraft = () => {
+    clearTimeout(timer);
+    timer = null;
+    bridge(markdown());
+  };
+  window.agentMDInlineStatus = (id, message) => {
+    const draft = [...document.querySelectorAll(".agent-inline-draft")].find(node => node.dataset.requestId === id);
+    if (!draft) return;
+    draft.querySelector(".agent-inline-status").textContent = message;
+    draft.querySelectorAll("button,input").forEach(control => { control.disabled = false; });
+    draft.querySelector(".agent-inline-prompt").contentEditable = "true";
+    delete draft.dataset.requestId;
+  };
+  const submitAgentDraft = draft => {
+    const prompt = draftPrompt(draft);
+    if (!prompt || draft.dataset.requestId) return;
+    const token = draftMarkdown(draft);
+    const id = "agentmd" + crypto.getRandomValues(new Uint32Array(4)).join("");
+    draft.dataset.agentMarker = id;
+    const location = markdown().indexOf(id);
+    delete draft.dataset.agentMarker;
+    if (location < 0) return;
+    const source = markdown();
+    if (source.slice(location, location + token.length) !== token) return;
+    draft.dataset.requestId = id;
+    draft.querySelector(".agent-inline-status").textContent = "Waiting for " + draft.dataset.agent + "…";
+    draft.querySelectorAll("button,input").forEach(control => { control.disabled = true; });
+    draft.querySelector(".agent-inline-prompt").contentEditable = "false";
+    flushAgentDraft();
+    agentMessage({inline: true, id, location, token, agent: draft.dataset.agent, prompt,
+      callout: draft.querySelector("input").checked});
+  };
+  const makeAgentDraft = (paragraph, agent, request = "", focus = true) => {
+    const draft = document.createElement("div");
+    draft.className = "agent-inline-draft";
+    draft.dataset.agent = agent;
+    draft.contentEditable = "false";
+    const line = document.createElement("div");
+    line.className = "agent-inline-line";
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "agent-inline-chip";
+    chip.textContent = agent;
+    chip.title = "Open agent window";
+    chip.onclick = () => {
+      flushAgentDraft();
+      agentMessage({direct: agent, prefill: draftPrompt(draft)});
+    };
+    const prompt = document.createElement("span");
+    prompt.className = "agent-inline-prompt";
+    prompt.contentEditable = "true";
+    prompt.setAttribute("role", "textbox");
+    prompt.setAttribute("aria-label", "Agent prompt");
+    prompt.textContent = request ? " " + request : " \u200b";
+    line.append(chip, prompt);
+    const footer = document.createElement("div");
+    footer.className = "agent-inline-footer";
+    const status = document.createElement("span");
+    status.className = "agent-inline-status";
+    status.setAttribute("role", "status");
+    const actions = document.createElement("span");
+    actions.className = "agent-inline-actions";
+    const callout = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    callout.append(checkbox, "callout");
+    const send = document.createElement("button");
+    send.type = "button";
+    send.setAttribute("aria-label", "Send");
+    send.title = "Send (Return)";
+    send.onclick = () => submitAgentDraft(draft);
+    actions.append(callout, send);
+    footer.append(status, actions);
+    draft.append(line, footer);
+    const refresh = () => { draft.classList.toggle("composing", !!draftPrompt(draft)); };
+    prompt.addEventListener("input", () => { refresh(); sync(); });
+    prompt.addEventListener("keydown", event => {
+      if (event.isComposing) return;
+      if (event.key === "Enter" && !event.shiftKey && draftPrompt(draft)) {
+        event.preventDefault();
+        event.stopPropagation();
+        submitAgentDraft(draft);
+      } else if (event.key === "Backspace" && !draftPrompt(draft)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const plain = document.createElement("p");
+        plain.textContent = agent.slice(0, -1);
+        draft.replaceWith(plain);
+        placeCaret(plain);
+        sync();
+      }
+    });
+    paragraph.replaceWith(draft);
+    refresh();
+    if (focus) {
+      dismissSlashMenu();
+      prompt.focus({preventScroll: true});
+      getSelection().collapse(prompt.firstChild, request ? prompt.textContent.length : 1);
+      sync();
+    }
+  };
+  const topLevelAgentLine = node => {
+    const paragraph = node?.parentElement?.closest("p,div");
+    return paragraph?.parentElement === document.body && paragraph.matches("p,div:not([class])") &&
+      !paragraph.children.length ? paragraph : null;
+  };
+  const recognizeAgentDraft = (node, completion = null) => {
+    const paragraph = node?.parentElement === document.body ? node : topLevelAgentLine(node);
+    if (!paragraph) return false;
+    const match = paragraph.textContent.match(/^(@(?:codex|claude))(?:[ \t]+(.*))?$/i);
+    if (!completion && !match) return false;
+    makeAgentDraft(paragraph, completion || match[1].toLowerCase(), completion ? "" : match[2] || "");
+    return true;
+  };
+
   const insertElement = (kind, language = "") => {
     if (!savedRange) return;
     const range = savedRange.cloneRange();
@@ -1793,6 +1916,16 @@
     if (node.nodeType !== Node.TEXT_NODE || offset < 1) return;
     const blockNode = node.parentElement?.closest("p,h1,h2,h3,h4,li,blockquote,div");
     if (kind === "agent") return openAgentAt(range,savedSlashLength,"");
+    if (supportedMentions.includes(kind)) {
+      if (!recognizeAgentDraft(node, kind)) {
+        const start = offset - savedSlashLength;
+        node.replaceData(start, savedSlashLength, kind);
+        getSelection().collapse(node, start + kind.length);
+        dismissSlashMenu();
+        sync();
+      }
+      return;
+    }
     if (kind === "ask-agent" || kind.startsWith("@")) {
       const token=node.data.slice(offset-savedSlashLength,offset);
       if (!token.startsWith("@") && !token.startsWith("/")) return dismissSlashMenu();
@@ -1917,6 +2050,8 @@
     if (!range) return dismissSlashMenu();
     const before = range.startContainer.nodeValue.slice(0, range.startOffset);
     const mention=before.match(/(?:^|\s)@([a-z]*)$/i);
+    if (window.webkit?.messageHandlers?.agentUI && range.startOffset === range.startContainer.length &&
+        recognizeAgentDraft(range.startContainer)) return;
     if (mention && window.webkit?.messageHandlers?.agentUI && !selectionElement()?.closest("[contenteditable=false],a")) {
       return showSlashMenu(range,mention[1],true);
     }
@@ -1927,7 +2062,7 @@
 
   const dirtyCodeBlocks = new WeakSet();
   document.body.addEventListener("input", event => {
-    if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid, .agentmd-hex-picker")) return;
+    if (event.target.closest?.(".diagram-editor, .code-language-menu, .inline-json-grid, .agentmd-hex-picker, .agent-inline-draft")) return;
     const pre = event.target.closest?.(".code-wrap pre") || selectionElement()?.closest(".code-wrap pre");
     if (pre) {
       dirtyCodeBlocks.add(pre);
@@ -2052,31 +2187,6 @@
     sync();
   });
   let selectedCode;
-  const submitInlineAgentEdit = event => {
-    if (event.key !== "Enter") return false;
-    const bridgeHandler = window.webkit?.messageHandlers?.agentUI;
-    const selection = getSelection();
-    const paragraph = selectionElement()?.closest("p,div");
-    if (!bridgeHandler || !selection?.isCollapsed || !selection.rangeCount ||
-        paragraph?.parentElement !== document.body || !paragraph.matches("p,div:not([class])") ||
-        paragraph.querySelector("br,code,a,[contenteditable=false]")) return false;
-    const tail = selection.getRangeAt(0).cloneRange();
-    tail.setEnd(paragraph, paragraph.childNodes.length);
-    if (tail.toString()) return false;
-    const match = paragraph.textContent.match(/^@(codex|claude)[ \t]+(\S.*)$/i);
-    if (!match) return false;
-    const name = "@" + match[1].toLowerCase();
-    if (!(window.agentMDInstalledAgents || []).includes(name) || markdown().length - match[0].length > 120000) return false;
-    event.preventDefault();
-    dismissSlashMenu();
-    paragraph.replaceChildren();
-    placeCaret(paragraph, false);
-    clearTimeout(timer);
-    timer = null;
-    bridge(markdown());
-    bridgeHandler.postMessage({generation:Number(document.body.dataset.previewGeneration),direct:name,request:match[2].trim()});
-    return true;
-  };
   window.agentMDSelectCode = () => {
     const pre = selectionElement()?.closest(".code-wrap pre");
     const selection = getSelection();
@@ -2097,12 +2207,11 @@
     if (event.isComposing) return;
     if (editable() && window.webkit?.messageHandlers?.agentUI && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
         !document.body.matches(".gherkin-preview") && !selectionElement()?.closest("pre,code,table,a,.code-wrap,[contenteditable=false]")) {
-      if (submitInlineAgentEdit(event)) return;
       const r=selectionRange();
       const mention=r?.startContainer.nodeValue?.slice(0,r.startOffset).match(/(?:^|\s)(@[a-z]*)$/i);
-      if (mention && ["Tab","Enter"].includes(event.key)) {
+      if (mention && event.key === "Tab") {
         const name=mention[1].toLowerCase();
-        const match=(window.agentMDInstalledAgents||[]).find(agent=>event.key==="Tab"?agent.startsWith(name):agent===name);
+        const match=(window.agentMDInstalledAgents||[]).find(agent=>agent.startsWith(name)) || supportedMentions.find(agent=>agent.startsWith(name));
         if (match) {
           event.preventDefault();
           savedRange=r.cloneRange();savedSlashLength=name.length;
@@ -2268,6 +2377,12 @@
     if (previous?.isConnected && previous !== current) refreshEditedCode(previous);
   });
   preparePastedBlocks();
+  if (editable() && window.webkit?.messageHandlers?.agentUI && !document.body.matches(".gherkin-preview")) {
+    for (const paragraph of document.body.querySelectorAll(":scope > p")) {
+      const match = !paragraph.children.length && paragraph.textContent.match(/^(@(?:codex|claude))(?:[ \t]+(.*))?$/i);
+      if (match) makeAgentDraft(paragraph, match[1].toLowerCase(), match[2] || "", false);
+    }
+  }
   installHexSwatches();
   document.querySelectorAll(".notion-table table").forEach(installTableControls);
   document.body.addEventListener("change", (event) => {

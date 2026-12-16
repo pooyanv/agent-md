@@ -144,11 +144,7 @@ function receive(data){
   state=data;document.documentElement.classList.toggle('inline',data.inline);if(data.inline)$('promptBox').placeholder='Ask a question…';document.documentElement.classList.toggle('dark',data.dark);$('file').textContent=data.file;$('file').title=data.file;
   $('scope').textContent=(data.selection?'Selection':'Whole document')+' · '+data.text.length.toLocaleString()+' characters';
   $('context').textContent=data.text;$('agent').value=data.agent;compose()
-  if(data.inlineEditRequest){
-   $('mode').selectedIndex=1;
-   $('promptBox').value=data.inlineEditRequest;
-   $('submit').click()
-  }
+  if(data.prefill)$('promptBox').value=data.prefill;
  }
  if(data.edit!==undefined){
   reviewStale=!!data.stale;

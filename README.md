@@ -88,9 +88,9 @@ The static site is in [`website/`](website/README.md). It includes a live browse
 
 ## Ask an agent in MD Pad
 
-Type `@` in Edit or Live Edit. Click an installed agent or type `@codex` or `@claude` and press Tab. You can also choose **Ask agent** from the slash menu. Enter your prompt and review the document before you send it. **MCP Setup** manages vault access. Direct requests use the signed-in Codex or Claude Code CLI.
+In Live Edit, type `@codex` on a line of its own. You can also type `@cod` and press Tab, or use `@claude`. The mention becomes a chip. Click it to open the existing agent window, or type the prompt beside it and send it directly from the document.
 
-On a line of its own, type `@codex Correct the grammar in this document.` and press Return. You can also use `@claude`. The app sends the current document and your request, then marks proposed deletions and insertions. Select a change to include or exclude it before you apply the edits.
+Leave **callout** unchecked to insert the reply as text while keeping the original above it. Check **callout** to insert the prompt and reply together in an Agent Callout. The inline request sends the current note for context. Direct requests use the signed-in Codex or Claude Code CLI. **MCP Setup** manages vault access.
 
 Choose **Agent callout** from the slash menu to save a question and its answer together. Only your question goes to the agent. The result is a named callout in Modern and a blockquote in Classic. Reopening the file does not run the request again.
 
