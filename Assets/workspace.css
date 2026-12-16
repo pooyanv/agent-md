@@ -1124,10 +1124,10 @@ body:is(.easy-read,.easy-read-dark):not(.dark):not(.evening) { font-size:22px; l
 body:is(.easy-read,.easy-read-dark) :is(td,th,pre) { font-size: .92em; }
 body:is(.chief-dark,.easy-read-dark) { color-scheme:dark; --code-muted:#bbc5cf; --code-key:#a6cfff; --code-string:#ace1be; --code-number:#f3be91; --code-keyword:#dfbeff; }
 body.glassy-pioneer:not(.dark):not(.evening) { background:linear-gradient(145deg,#d7e8ef 0%,#edf6f9 52%,#cfdee8 100%); background-attachment:fixed; }
-body.glassy-pioneer :is(.code-wrap,.md-callout,.notion-table) { border-radius:12px; box-shadow:0 1px 5px #36506918; }
+body.glassy-pioneer :is(.code-wrap,.md-callout:where(:not(.md-callout-codex,.md-callout-claude)),.notion-table) { border-radius:12px; box-shadow:0 1px 5px #36506918; }
 body.old-fashioned:not(.dark):not(.evening) :is(h1,h2) { color:#843b30; font-weight:500; }
 body.old-fashioned h1 { border-bottom:3px double #ac8950; padding-bottom:.3em; }
-body.glassy-pioneer:not(.dark):not(.evening) :is(blockquote,.md-callout,.md-details,.slash-command-menu) {
+body.glassy-pioneer:not(.dark):not(.evening) :is(blockquote,.md-callout:where(:not(.md-callout-codex,.md-callout-claude)),.md-details,.slash-command-menu) {
   background:rgba(255,255,255,.66);
   -webkit-backdrop-filter:blur(18px) saturate(125%);
   backdrop-filter:blur(18px) saturate(125%);
@@ -1139,7 +1139,7 @@ body:is(.chief-dark,.easy-read-dark):not(.dark):not(.evening) :is(.slash-command
 }
 body:is(.chief-dark,.easy-read-dark) .slash-command-menu button { color:var(--new-ink); }
 
-body.glassy-pioneer:not(.dark):not(.evening) :is(.code-wrap,.md-details,blockquote,.md-callout,.notion-table) {
+body.glassy-pioneer:not(.dark):not(.evening) :is(.code-wrap,.md-details,blockquote,.md-callout:where(:not(.md-callout-codex,.md-callout-claude)),.notion-table) {
   border:1px solid rgba(255,255,255,.86);
   border-radius:16px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 25px rgba(58,85,110,.12);
@@ -1409,41 +1409,31 @@ body.classic-theme:not(.dark):not(.evening) code:not(pre code) {
   color:#c33831; background:#f2f2f2;
 }
 body.classic-theme .notion-table .table-grid th:not([data-md-align]) { text-align:start; }
-body :is(.md-callout-codex,.md-callout-claude) .md-callout-title::before { content:"✦"; font:600 1em -apple-system; margin-inline-end:.45em; }
 body :is(.md-callout-codex,.md-callout-claude) {
   --md-alert-light: var(--table-accent);
   --md-alert-dark: var(--table-accent);
+  --agent-marker-ink: var(--md-alert);
+  --agent-title-ink: var(--md-alert);
+  --agent-person-ink: var(--md-alert);
   --agent-callout-line: color-mix(in srgb, var(--md-alert) 24%, transparent);
   --agent-question-ink: color-mix(in srgb, currentColor 82%, var(--table-body));
   background: color-mix(in srgb, var(--md-alert) 8%, transparent);
-  border-inline-start-width: 3px;
+  font: 400 16px/1.3 'Inter Local', Inter, sans-serif;
+  border: 0;
+  border-inline-start: 5px solid var(--agent-marker-ink);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: 12px;
+  border-end-end-radius: 12px;
+  padding-block: 12px 27px;
+  padding-inline: 12px 17px;
 }
 body.glassy-pioneer:not(.dark):not(.evening) :is(.md-callout-codex,.md-callout-claude) {
   background: color-mix(in srgb, var(--md-alert) 6%, rgba(255,255,255,.66));
-  border-inline-start-color: var(--agent-callout-line);
-}
-body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title {
-  margin-bottom: .6em;
-}
-body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p {
-  margin: 0 0 .8em;
-  padding: .5em 0;
-  border-block: 1px solid var(--agent-callout-line);
-  color: var(--agent-question-ink);
-}
-body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
-  content: "\e4c4";
-  font: 1.15em/1 Phosphor;
-  margin-inline-end: .45em;
-  vertical-align: -.1em;
-  color: var(--md-alert);
-  pointer-events: none;
 }
 body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) {
-  font: 400 16px/1.3 'Inter Local', Inter, sans-serif;
-  border-inline-start: 5px solid #B39122;
-  border-radius: 0 12px 12px 0;
-  padding: 12px 17px 27px 12px;
+  --agent-marker-ink: #B39122;
+  --agent-person-ink: #6F6D65;
 }
 body.housh-default :is(.md-callout-codex,.md-callout-claude) {
   --agent-title-ink: #555450;
@@ -1459,7 +1449,7 @@ body.housh-dark :is(.md-callout-codex,.md-callout-claude) {
   background: #2A2A2A;
   color: #ABA79C;
 }
-body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > .md-callout-title {
+body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title {
   color: var(--agent-title-ink);
   font-size: 16px;
   font-weight: 700;
@@ -1467,19 +1457,22 @@ body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > 
   margin: 0 0 12px;
   margin-inline-start: -2px;
 }
-body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > .md-callout-title::before {
-  color: #B39122;
+body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title::before {
+  content: "✦";
+  color: var(--agent-marker-ink);
   font: 400 16px/1 'Inter Local', Inter, sans-serif;
   margin-inline-end: 4px;
   vertical-align: 0;
 }
-body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p {
+body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p {
   position: relative;
   padding: 8px 0;
   padding-inline-start: 20px;
+  border-block: 1px solid var(--agent-callout-line);
   margin: 0 0 12px;
+  color: var(--agent-question-ink);
 }
-body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
+body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
   content: "";
   position: absolute;
   inset-inline-start: -4px;
@@ -1487,9 +1480,12 @@ body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > 
   width: 20px;
   height: 20px;
   margin: 0;
-  background: url('AgentUI/user.svg') no-repeat center;
+  pointer-events: none;
+  background: var(--agent-person-ink);
+  mask: url('AgentUI/user.svg') no-repeat center;
 }
-body:is(.housh-default,.housh-dark) :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p ~ * {
+body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p ~ * {
+  margin-block: 0 12px;
   margin-inline-start: 5px;
 }
 body .agent-inline-draft {
