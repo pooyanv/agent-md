@@ -1858,7 +1858,10 @@
     const callout = document.createElement("label");
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    callout.append(checkbox, "callout");
+    const checkmark = document.createElement("span");
+    checkmark.className = "agent-inline-checkmark";
+    checkmark.setAttribute("aria-hidden", "true");
+    callout.append(checkbox, checkmark, "callout");
     const send = document.createElement("button");
     send.type = "button";
     send.setAttribute("aria-label", "Send");
