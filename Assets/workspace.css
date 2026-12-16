@@ -1551,14 +1551,15 @@ body .agent-inline-actions input:checked {
 body .agent-inline-checkmark {
   display:none;
   position:absolute;
-  inset-inline-start:1.5px;
+  inset-inline-start:5px;
   top:50%;
-  transform:translateY(-50%);
-  width:12px;
-  height:12px;
+  transform:translateY(-64%) rotate(45deg);
+  box-sizing:border-box;
+  width:5px;
+  height:9px;
   pointer-events:none;
-  background:var(--agent-accent);
-  mask:url('AgentUI/check.svg') center no-repeat;
+  border:solid var(--agent-accent);
+  border-width:0 2px 2px 0;
 }
 body .agent-inline-actions input:checked + .agent-inline-checkmark { display:block; }
 body .agent-inline-actions button {
