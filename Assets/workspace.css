@@ -1442,6 +1442,20 @@ body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
   color: var(--md-alert);
   pointer-events: none;
 }
+body.housh-default :is(.md-callout-codex,.md-callout-claude) {
+  --agent-question-ink: #ABA79C;
+  --agent-callout-line: #C3D3CD;
+  border-inline-start-color: #B39122;
+  color: #896E17;
+}
+body.housh-dark :is(.md-callout-codex,.md-callout-claude) {
+  --md-alert-light: #D4AF37;
+  --md-alert-dark: #D4AF37;
+  --agent-question-ink: #B39122;
+  --agent-callout-line: #5F5D56;
+  background: #282723;
+  color: #D1CDBF;
+}
 body .slash-command-menu.agent-mentions { width:210px; padding:5px; border-radius:12px; box-shadow:0 6px 26px #0002; }
 body .agent-mentions button { font:500 14px -apple-system; padding:8px 10px; border-radius:7px; }
 body .agent-mentions button:last-child { border-top:1px solid color-mix(in srgb,currentColor 14%,transparent); font-size:13px; }

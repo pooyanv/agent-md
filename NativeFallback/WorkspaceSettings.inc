@@ -78,7 +78,8 @@
     self.settingsWrap = [NSButton checkboxWithTitle:@"Wrap code" target:self action:@selector(toggleWrap:)];
     self.settingsRestoreVault = [NSButton checkboxWithTitle:@"Reopen the last vault" target:self action:@selector(changeStartupSettings:)];
     self.settingsRestoreTabs = [NSButton checkboxWithTitle:@"Reopen saved file tabs" target:self action:@selector(changeStartupSettings:)];
-    NSStackView *general = [self settingsPage:@"Editor" rows:@[options, self.settingsWrap,
+    NSStackView *general = [self settingsPage:@"Editor" rows:@[options,
+        [self button:@"Theme Studio…" action:@selector(showThemeStudio:)], self.settingsWrap,
         [self label:@"On startup" size:14 weight:NSFontWeightSemibold], self.settingsRestoreVault, self.settingsRestoreTabs]];
 
     NSMutableArray<NSButton *> *visibility = [NSMutableArray array];

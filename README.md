@@ -173,3 +173,7 @@ If that recovery copy cannot be created, the save fails and the edited text rema
 The Markdown preview handles headings, lists, task lists, tables, dividers, code blocks, callouts, links, images, and local Mermaid rendering for common flowcharts and sequence diagrams. Type `---`, `***`, or `___` on its own line, or choose `/Divider` in Editing mode. The Gherkin preview recognizes feature and scenario headings, steps, tags, comments, tables, and doc strings without converting `.feature` content to Markdown. The app is dependency-free and works offline. Mermaid source remains recoverable in split editing. Dark code blocks use a plum editor palette with orange keywords and lavender operators, based on the supplied reference.
 
 Use **Search Vault** or **Command-Shift-F** to find filenames and text across the current vault. Use the arrow keys and Return to open a result. Open **Quick Access** to see the last ten files for this vault. Pin the current file to keep it in Quick Access across vaults. MD Pad uses Favorites for pins. Drag a file between rows in the same folder to change the order. In Quick Notes, drop a file on another row. Each tool saves its own order and pins.
+
+## Custom themes
+
+Open Settings → Editor → Theme Studio. Choose a base and a component, then adjust its colors and typography. Use Save copy to keep a named version, or export it as JSON. Apply to MD Pad activates the custom theme. Use built-in theme restores the selected base.

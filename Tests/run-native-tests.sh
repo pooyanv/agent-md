@@ -22,7 +22,7 @@ cp "$PROJECT_DIR/Assets/canvas-navigation.js" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/workspace.css" "$PROJECT_DIR/Assets/un8.css" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/json-table.html" "$PROJECT_DIR/Assets/json-table.js" "$PROJECT_DIR/Assets/json-grid.css" "$TEST_APP/Contents/Resources/"
 
-cp "$PROJECT_DIR/Assets/agent-review.html" "$TEST_APP/Contents/Resources/"
+cp "$PROJECT_DIR/Assets/agent-review.html" "$PROJECT_DIR/Assets/theme-studio.html" "$PROJECT_DIR/Assets/theme-studio-roles.json" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR/Assets/preview-editor.js" "$PROJECT_DIR/Assets/Inter-Variable.ttf" "$PROJECT_DIR/Assets/Fraunces-Variable.ttf" "$PROJECT_DIR/Assets/CascadiaCode-Regular.ttf" "$TEST_APP/Contents/Resources/"
 cp "$PROJECT_DIR"/Assets/AzarMehr-DS[23]-*.ttf "$TEST_APP/Contents/Resources/"
 clang -fobjc-arc -mmacosx-version-min=14.0 -framework Cocoa -framework WebKit -framework AVFoundation -framework UniformTypeIdentifiers \

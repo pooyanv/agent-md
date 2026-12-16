@@ -257,6 +257,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 @property(nonatomic,strong) NSStackView *tabStrip;
 @property(nonatomic,strong) NSScrollView *tabScroll;
 @property(nonatomic,strong) NSWindow *settingsWindow;
+@property(nonatomic,strong) NSWindow *themeStudioWindow;
 @property(nonatomic,strong) NSArray<NSView *> *settingsPages;
 @property(nonatomic,strong) NSArray<NSButton *> *settingsSections;
 @property(nonatomic,strong) NSView *settingsDetail;
@@ -380,6 +381,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 #include "NaturalVoice.inc"
 #include "ReadAloud.inc"
 #include "DocumentTabs.inc"
+#include "ThemeStudio.inc"
 #include "WorkspaceSettings.inc"
 #include "MCPSetup.inc"
 #include "AgentVault.inc"
@@ -2042,6 +2044,12 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         canvas = [self colorWithHex:colors[0]]; surface = [self colorWithHex:colors[1]];
         body = title = [self colorWithHex:colors[2]]; accent = [self colorWithHex:colors[3]];
     }
+    NSColor *editorSurface = [self customThemeColor:@"page" fallback:surface];
+    NSColor *editorInk = [self customThemeColor:@"body" fallback:body];
+    surface = [self customThemeColor:@"toolbar" fallback:surface];
+    body = [self customThemeColor:@"chrome-ink" fallback:body];
+    title = [self customThemeColor:@"chrome-ink" fallback:title];
+    accent = [self customThemeColor:@"chrome-accent" fallback:accent];
     for (NSView *view in @[self.window.contentView, self.headerView, self.modeToolbar, self.pagePathBar]) {
         view.wantsLayer = YES;
         view.layer.backgroundColor = (view == self.window.contentView ? canvas : surface).CGColor;
@@ -2050,6 +2058,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if (self.themeMode == 7 || un8 || self.themeMode == AgentThemeClassic || self.themeMode == AgentThemeGarden || self.themeMode == AgentThemeChief) sidebarColor = canvas;
     if (self.themeMode == AgentThemeNotionDark) sidebarColor = canvas;
     if (self.themeMode == 8) sidebarColor = [self colorWithHex:0xEEEDE7];
+    sidebarColor = [self customThemeColor:@"sidebar" fallback:sidebarColor];
     self.vaultSidebar.layer.backgroundColor = sidebarColor.CGColor;
     self.vaultOutline.backgroundColor = sidebarColor;
     self.tabSurface = sidebarColor;
@@ -2072,9 +2081,9 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     self.pagePathState = nil;
     [self refreshPagePath];
     [self reloadVault];
-    self.editor.backgroundColor = surface;
+    self.editor.backgroundColor = editorSurface;
     [self applyDocumentDirection];
-    self.editor.textColor = body;
+    self.editor.textColor = editorInk;
     self.fileLabel.textColor = title;
     self.statusLabel.textColor = body;
     self.slashHint.textColor = body;
@@ -2104,7 +2113,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 }
 
 - (void)populateEditorThemes:(NSPopUpButton *)picker {
-    NSArray *titles = @[@"Housh UI", @"Deep Dreams", @"Khesht", @"Midnight Slate", @"macOS Dark", @"Notion", @"Clean", @"Lavender", @"Paper", @"Un8 Light", @"Un8 Dark", @"Garden", @"Classic", @"Chief", @"Chief Dark", @"Old-fashioned", @"Easy to Read", @"Easy to Read Dark", @"Glassy Pioneer", @"Housh Dark", @"Notion Dark"];
+    NSArray *titles = self.builtInThemeNames;
     NSArray *groups = @[@[@"Light", @[@0,@5,@6,@7,@8,@9,@11,@12,@13,@15,@16,@18]],
                         @[@"Dark", @[@1,@2,@3,@4,@10,@14,@17,@19,@20]]];
     for (NSArray *group in groups) {
@@ -2125,6 +2134,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [self flushPreviewThen:^{
         self.themeMode = theme;
         [self.themePopup selectItemWithTag:theme];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:AgentMDActiveThemeKey];
         [NSUserDefaults.standardUserDefaults setInteger:theme forKey:@"AgentMD.theme"];
         [self applyTheme];
         [self updatePreview];
@@ -2246,6 +2256,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if ((self.themeMode == AgentThemeUn8Light || self.themeMode == AgentThemeUn8Dark)) {
         [head appendString:@"<link rel='stylesheet' href='un8.css'>"];
     }
+    [head appendString:self.activeCustomThemeStyle];
     [head appendFormat:@"<script type='application/json' id='agentmd-source'>%@</script>", sourceJSON];
     // Keep application assets outside the editable body. The HTML parser moves
     // scripts written after </body> back into the body.
@@ -2257,6 +2268,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         [head appendFormat:@"<script defer src='%@'></script>", script];
     }
     NSMutableString *attributes = [NSMutableString stringWithFormat:@" data-preview-generation='%lu'", (unsigned long)generation];
+    if (self.activeCustomTheme) [attributes appendString:@" id='agentmd-custom-theme'"];
     NSColor *accent = self.renderMarkdown ? nil : [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (accent) [attributes appendFormat:@" style='--system-accent:rgb(%.0f,%.0f,%.0f)'", accent.redComponent * 255, accent.greenComponent * 255, accent.blueComponent * 255];
     NSMutableString *document = [html mutableCopy];
@@ -3264,6 +3276,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     reply([self markdownFragment:source], nil);
 }
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqual:@"themeStudio"]) { [self handleThemeStudioMessage:message]; return; }
     if ([message.name isEqual:@"agentUI"]) {
         if (message.webView==self.preview && message.frameInfo.mainFrame && [message.body isKindOfClass:NSDictionary.class]) [self handleAgentUI:message.body];
         return;
