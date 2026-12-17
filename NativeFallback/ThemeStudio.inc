@@ -1,3 +1,4 @@
+static NSString *const AgentMDQuickTypographyKey = @"AgentMD.quickTypography";
 static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
 
 - (NSDictionary *)themeStudioManifest {
@@ -15,6 +16,92 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
     NSDictionary *theme = [NSUserDefaults.standardUserDefaults dictionaryForKey:AgentMDActiveThemeKey];
     return (self.themeMode >= 0 && self.themeMode < self.builtInThemeNames.count &&
             [theme[@"baseTheme"] isEqual:self.builtInThemeNames[self.themeMode]]) ? theme : nil;
+}
+
+- (NSDictionary *)effectiveThemeOverrides {
+    if (self.renderMarkdown || self.themeMode < 0 || self.themeMode >= self.builtInThemeNames.count) return @{};
+    if (self.activeCustomTheme) return self.activeCustomTheme[@"overrides"];
+    return [NSUserDefaults.standardUserDefaults dictionaryForKey:AgentMDQuickTypographyKey][self.builtInThemeNames[self.themeMode]] ?: @{};
+}
+
+- (void)updateQuickTypographyChecks:(NSMenu *)menu {
+    NSDictionary *overrides = self.effectiveThemeOverrides;
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.submenu) [self updateQuickTypographyChecks:item.submenu];
+        NSDictionary *choice = item.representedObject;
+        if (![choice isKindOfClass:NSDictionary.class] || !choice[@"role"]) continue;
+        id value = overrides[choice[@"role"]] ?: NSNull.null;
+        item.state = [value isEqual:choice[@"value"]] ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+}
+
+- (void)changeQuickTypography:(NSMenuItem *)sender {
+    NSDictionary *choice = sender.representedObject;
+    NSString *base = self.builtInThemeNames[self.themeMode];
+    [self flushPreviewThen:^{
+        if (![base isEqual:self.builtInThemeNames[self.themeMode]]) return;
+        NSMutableDictionary *overrides = [self.effectiveThemeOverrides mutableCopy];
+        if (choice[@"value"] == NSNull.null) [overrides removeObjectForKey:choice[@"role"]];
+        else overrides[choice[@"role"]] = choice[@"value"];
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        if (self.activeCustomTheme) {
+            NSMutableDictionary *profile = [self.activeCustomTheme mutableCopy];
+            profile[@"overrides"] = overrides;
+            [defaults setObject:profile forKey:AgentMDActiveThemeKey];
+        } else {
+            NSMutableDictionary *profiles = [[defaults dictionaryForKey:AgentMDQuickTypographyKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+            profiles[base] = overrides;
+            [defaults setObject:profiles forKey:AgentMDQuickTypographyKey];
+        }
+        [self updateQuickTypographyChecks:self.themePopup.menu];
+        [self updateQuickTypographyChecks:self.settingsTheme.menu];
+        [self updatePreview];
+    }];
+}
+
+- (void)addTypographyChoice:(NSString *)title role:(NSString *)role value:(id)value toMenu:(NSMenu *)menu {
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:@selector(changeQuickTypography:) keyEquivalent:@""];
+    item.target = self;
+    item.representedObject = @{@"role":role, @"value":value ?: NSNull.null};
+    [menu addItem:item];
+}
+
+- (void)showThemeStudioFromMenu:(NSMenuItem *)sender {
+    [self.themePopup selectItemWithTag:self.themeMode];
+    [self.settingsTheme selectItemWithTag:self.themeMode];
+    [self showThemeStudio:sender];
+}
+
+- (void)appendQuickTypographyMenus:(NSMenu *)menu {
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *heading = [[NSMenuItem alloc] initWithTitle:@"Heading font" action:nil keyEquivalent:@""];
+    heading.tag = -2;
+    heading.submenu = [[NSMenu alloc] initWithTitle:heading.title];
+    [self addTypographyChoice:@"Theme default" role:@"heading-font" value:nil toMenu:heading.submenu];
+    for (NSString *font in @[@"Inter", @"Fraunces", @"System", @"Georgia", @"AzarMehr", @"Cascadia Mono"]) {
+        [self addTypographyChoice:font role:@"heading-font" value:font toMenu:heading.submenu];
+    }
+    [heading.submenu addItem:NSMenuItem.separatorItem];
+    [self addTypographyChoice:@"Default weight" role:@"heading-weight" value:nil toMenu:heading.submenu];
+    [self addTypographyChoice:@"Regular" role:@"heading-weight" value:@400 toMenu:heading.submenu];
+    [self addTypographyChoice:@"Bold" role:@"heading-weight" value:@700 toMenu:heading.submenu];
+    [menu addItem:heading];
+
+    NSMenuItem *body = [[NSMenuItem alloc] initWithTitle:@"Body weight" action:nil keyEquivalent:@""];
+    body.tag = -3;
+    body.submenu = [[NSMenu alloc] initWithTitle:body.title];
+    [self addTypographyChoice:@"Theme default" role:@"body-weight" value:nil toMenu:body.submenu];
+    NSDictionary *weights = self.themeStudioManifest[@"weights"];
+    for (NSNumber *weight in @[@100,@200,@300,@400,@500,@600,@700,@800,@900,@950]) {
+        NSString *title = [NSString stringWithFormat:@"%@ · %@", weight, weights[weight.stringValue]];
+        [self addTypographyChoice:title role:@"body-weight" value:weight toMenu:body.submenu];
+    }
+    [menu addItem:body];
+    NSMenuItem *design = [[NSMenuItem alloc] initWithTitle:@"Theme Design…" action:@selector(showThemeStudioFromMenu:) keyEquivalent:@""];
+    design.tag = -4;
+    design.target = self;
+    [menu addItem:design];
+    [self updateQuickTypographyChecks:menu];
 }
 
 - (BOOL)isThemeHex:(id)value {
@@ -58,7 +145,7 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
 }
 
 - (NSString *)activeCustomThemeStyle {
-    NSDictionary *changes = [self customThemeCSSValues:self.activeCustomTheme[@"overrides"]];
+    NSDictionary *changes = [self customThemeCSSValues:self.effectiveThemeOverrides];
     if (!changes.count) return @"";
     NSMutableString *css = [NSMutableString stringWithString:@"<style>"];
     for (NSString *key in [[changes allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
@@ -146,6 +233,9 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
         NSInteger index = MAX(0, MIN(self.themeMode, (NSInteger)self.builtInThemeNames.count - 1));
         NSMutableDictionary *state = [@{@"initial":@YES, @"baseTheme":self.builtInThemeNames[index], @"resources":self.themeStudioResources} mutableCopy];
         if (self.activeCustomTheme) state[@"active"] = self.activeCustomTheme;
+        else if (self.effectiveThemeOverrides.count) state[@"active"] = @{
+            @"schemaVersion":@1, @"baseTheme":state[@"baseTheme"],
+            @"name":[state[@"baseTheme"] stringByAppendingString:@" Custom"], @"overrides":self.effectiveThemeOverrides};
         [self sendThemeStudioState:state];
         return;
     }
@@ -166,7 +256,12 @@ static NSString *const AgentMDActiveThemeKey = @"AgentMD.activeCustomTheme";
     [self flushPreviewThen:^{
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         if (apply) [defaults setObject:@{@"schemaVersion":@1,@"baseTheme":base,@"name":name,@"overrides":theme[@"overrides"]} forKey:AgentMDActiveThemeKey];
-        else [defaults removeObjectForKey:AgentMDActiveThemeKey];
+        else {
+            [defaults removeObjectForKey:AgentMDActiveThemeKey];
+            NSMutableDictionary *profiles = [[defaults dictionaryForKey:AgentMDQuickTypographyKey] mutableCopy];
+            [profiles removeObjectForKey:base];
+            if (profiles) [defaults setObject:profiles forKey:AgentMDQuickTypographyKey];
+        }
         self.themeMode = index;
         [defaults setInteger:index forKey:@"AgentMD.theme"];
         [self applyTheme];

@@ -2090,6 +2090,8 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     self.themePopup.contentTintColor = accent;
     self.directionPopup.contentTintColor = accent;
     [self.themePopup selectItemWithTag:self.themeMode];
+    [self updateQuickTypographyChecks:self.themePopup.menu];
+    [self updateQuickTypographyChecks:self.settingsTheme.menu];
     [self.directionPopup selectItemAtIndex:self.directionMode];
     self.modeSelector.selectedSegmentBezelColor = accent;
     ((AgentModeControl *)self.modeSelector).khesht = evening;
@@ -2125,6 +2127,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
             picker.lastItem.tag = item.integerValue;
         }
     }
+    [self appendQuickTypographyMenus:picker.menu];
     [picker selectItemWithTag:0];
 }
 
@@ -2268,7 +2271,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         [head appendFormat:@"<script defer src='%@'></script>", script];
     }
     NSMutableString *attributes = [NSMutableString stringWithFormat:@" data-preview-generation='%lu'", (unsigned long)generation];
-    if (self.activeCustomTheme) [attributes appendString:@" id='agentmd-custom-theme'"];
+    if (self.activeCustomTheme || self.effectiveThemeOverrides.count) [attributes appendString:@" id='agentmd-custom-theme'"];
     NSColor *accent = self.renderMarkdown ? nil : [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (accent) [attributes appendFormat:@" style='--system-accent:rgb(%.0f,%.0f,%.0f)'", accent.redComponent * 255, accent.greenComponent * 255, accent.blueComponent * 255];
     NSMutableString *document = [html mutableCopy];

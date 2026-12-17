@@ -1473,7 +1473,9 @@ body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p {
   color: var(--agent-question-ink);
 }
 body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
-  content: "";
+  content: "\e4c4";
+  font: 400 20px/1 Phosphor;
+  color: var(--agent-person-ink);
   position: absolute;
   inset-inline-start: -4px;
   top: 8px;
@@ -1481,8 +1483,7 @@ body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p::before {
   height: 20px;
   margin: 0;
   pointer-events: none;
-  background: var(--agent-person-ink);
-  mask: url('AgentUI/user.svg') no-repeat center;
+  background: none;
 }
 body :is(.md-callout-codex,.md-callout-claude) > .md-callout-title + p ~ * {
   margin-block: 0 12px;
