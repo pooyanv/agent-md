@@ -957,9 +957,10 @@ body > blockquote {
   width: 100%;
   margin-inline: 0;
 }
-body .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: left; }
-body[dir="rtl"] .notion-table table:is([data-row-headers],[data-vertical-headers]) { direction: rtl; }
-body[dir="rtl"] .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: right; }
+body .notion-table .table-grid table:is([data-row-headers],[data-vertical-headers]) th { text-align: start; }
+body .notion-table:has(table[dir="rtl"]) { direction: rtl; }
+body .notion-table:has(table[dir="ltr"]) { direction: ltr; }
+body .notion-table table[dir] td:not([data-md-align]) { text-align: start; }
 
 .diagram-toolbar .canvas-export {
   background: var(--canvas-card, var(--table-body));

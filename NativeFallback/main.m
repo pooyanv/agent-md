@@ -92,6 +92,18 @@
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
     NSEventModifierFlags flags = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
     NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+    if ([key isEqualToString:@"a"] && (flags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift)) == NSEventModifierFlagCommand) {
+        NSView *view = [self.firstResponder isKindOfClass:NSView.class] ? (NSView *)self.firstResponder : nil;
+        while (view && ![view isKindOfClass:AgentMDPreviewWebView.class]) view = view.superview;
+        if (view) {
+            WKWebView *web = (WKWebView *)view;
+            NSResponder *responder = self.firstResponder;
+            [web evaluateJavaScript:@"window.agentMDSelectAll?.() || false" completionHandler:^(id handled, NSError *error) {
+                if (![handled boolValue] && self.firstResponder == responder) [responder tryToPerform:@selector(selectAll:) with:nil];
+            }];
+            return YES;
+        }
+    }
     BOOL deleteWord = [key isEqualToString:@"\x7f"] && !(flags & (NSEventModifierFlagShift | NSEventModifierFlagOption));
     if ((flags & NSEventModifierFlagCommand) && !(flags & NSEventModifierFlagControl) &&
         (deleteWord || [@[@"s", @"n", @"o", @"b", @"i", @"k", @"e", @"f", @"g", @"\\"] containsObject:key] || ([key isEqualToString:@"v"] && (flags & NSEventModifierFlagShift)) || ([key isEqualToString:@"c"] && (flags & NSEventModifierFlagOption)))) {
@@ -3058,6 +3070,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         NSString *columnWidths = nil;
         NSString *widthPrefix = @"<!-- agentmd-column-widths: ";
         BOOL headerRow = YES, headerColumn = NO, middle = NO;
+        NSString *tableDirection = nil;
         NSUInteger tableIndex = lineIndex;
         while (!portable && tableIndex < lines.count) {
             NSString *marker = lines[tableIndex];
@@ -3069,6 +3082,10 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
                 headerRow = NO; headerColumn = NO;
             } else if ([marker isEqualToString:@"<!-- agentmd-cell-align: middle -->"]) {
                 middle = YES;
+            } else if ([marker isEqualToString:@"<!-- agentmd-table-direction: rtl -->"]) {
+                tableDirection = @"rtl";
+            } else if ([marker isEqualToString:@"<!-- agentmd-table-direction: ltr -->"]) {
+                tableDirection = @"ltr";
             } else if ([marker hasPrefix:widthPrefix] && [marker hasSuffix:@" -->"]) {
                 NSString *value = [marker substringWithRange:NSMakeRange(widthPrefix.length, marker.length - widthPrefix.length - 4)];
                 if ([value rangeOfString:@"^[1-9][0-9]{0,3}(,[1-9][0-9]{0,3})*$" options:NSRegularExpressionSearch].location != 0) break;
@@ -3084,6 +3101,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
             if (headerColumn) [html appendString:headerRow ? @" data-row-headers" : @" data-vertical-headers"];
             else if (!headerRow) [html appendString:@" data-no-headers"];
             if (middle) [html appendString:@" data-cell-align='middle'"];
+            if (tableDirection) [html appendFormat:@" dir='%@'", tableDirection];
             if (columnWidths) {
                 NSArray<NSString *> *parts = [columnWidths componentsSeparatedByString:@","];
                 NSInteger total = 0;

@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>Rapid Notes</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>RapidNotes</string>
-<key>CFBundleShortVersionString</key><string>3.1.10</string>
-<key>CFBundleVersion</key><string>137</string>
+<key>CFBundleShortVersionString</key><string>3.1.11</string>
+<key>CFBundleVersion</key><string>138</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Rapid Notes Settings</string><key>CFBundleURLSchemes</key><array><string>agentmd-rapidnotes</string></array></dict></array>
 <key>LSUIElement</key><true/>

@@ -35,7 +35,7 @@ extension NSWindow {
         }
         if key == "a" {
             let responder = firstResponder
-            web.evaluateJavaScript("window.agentMDSelectCode?.() || document.execCommand('selectAll')") { [weak self, weak responder] handled, _ in
+            web.evaluateJavaScript("window.agentMDSelectAll?.() || document.execCommand('selectAll')") { [weak self, weak responder] handled, _ in
                 guard let responder, self?.firstResponder === responder, (handled as? Bool) != true else { return }
                 _ = responder.tryToPerform(#selector(NSResponder.selectAll(_:)), with:nil)
             }

@@ -48,6 +48,10 @@ struct LiveNote: NSViewRepresentable {
                 let updated = text.replacingCharacters(in:matches[index].range(at:1),with:source + "\n")
                 renderedText = updated
                 desk.edit(updated,in:tab)
+            } else if message.name == "openLink", let destination = message.body as? String,
+                      let url = URL(string:destination, relativeTo:loadedFile)?.absoluteURL,
+                      ["http","https","mailto","file"].contains(url.scheme?.lowercased() ?? "") {
+                NSWorkspace.shared.open(url)
             } else if message.name == "copyCode", let code = message.body as? String {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(code,forType:.string)
@@ -100,6 +104,7 @@ struct LiveNote: NSViewRepresentable {
         config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "renderMarkdownPaste")
         config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "sampleHexColor")
         config.userContentController.add(context.coordinator,name:"copyCode")
+        config.userContentController.add(context.coordinator,name:"openLink")
         config.userContentController.add(context.coordinator,name:"mermaidEdited")
         config.userContentController.addUserScript(WKUserScript(source:"document.body.dataset.rapidNotes='true'; document.body.style.padding='12px'; document.body.style.maxWidth='none';",injectionTime:.atDocumentEnd,forMainFrameOnly:true))
         let web = WKWebView(frame:.zero,configuration:config)
@@ -209,6 +214,7 @@ struct LiveNote: NSViewRepresentable {
             controller.removeScriptMessageHandler(forName:"renderMarkdownPaste", contentWorld: .page)
             controller.removeScriptMessageHandler(forName:"sampleHexColor", contentWorld: .page)
             controller.removeScriptMessageHandler(forName:"copyCode")
+            controller.removeScriptMessageHandler(forName:"openLink")
             controller.removeScriptMessageHandler(forName:"mermaidEdited")
         }
     }

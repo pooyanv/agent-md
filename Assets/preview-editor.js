@@ -649,15 +649,22 @@
       settings.innerHTML = '<summary title="Table settings">Table settings</summary><div class="table-settings-menu">' +
         '<label>Header row <input type="checkbox" role="switch" name="header-row"></label>' +
         '<label>Header column <input type="checkbox" role="switch" name="header-column"></label>' +
-        '<label>Cell alignment <select name="cell-align"><option value="top">Top</option><option value="middle">Middle</option></select></label></div>';
+        '<label>Cell alignment <select name="cell-align"><option value="top">Top</option><option value="middle">Middle</option></select></label>' +
+        '<label>Direction <select name="table-direction"><option value="auto">Document</option><option value="ltr">LTR</option><option value="rtl">RTL</option></select></label></div>';
       const rowSwitch = settings.querySelector('[name="header-row"]');
       const columnSwitch = settings.querySelector('[name="header-column"]');
-      const alignment = settings.querySelector("select");
+      const alignment = settings.querySelector('[name="cell-align"]');
+      const direction = settings.querySelector('[name="table-direction"]');
+      direction.value = node.getAttribute("dir") || "auto";
       rowSwitch.checked = hasHeaderRow(node);
       columnSwitch.checked = hasHeaderColumn(node);
       alignment.value = node.dataset.cellAlign || "top";
       settings.addEventListener("change", event => {
-        if (event.target === alignment) {
+        if (event.target === direction) {
+          if (direction.value === "auto") node.removeAttribute("dir");
+          else node.setAttribute("dir", direction.value);
+          refresh();
+        } else if (event.target === alignment) {
           if (alignment.value === "middle") node.dataset.cellAlign = "middle";
           else delete node.dataset.cellAlign;
         } else {
@@ -935,7 +942,10 @@
   const table = (tableNode) => {
     const rows = [...tableNode.rows];
     if (!rows.length) return "";
-    const cells = (row) => [...row.cells].map((cell) => [...cell.childNodes].map(inline).join("").trim().replaceAll("|", "\\|").replaceAll("\n", " "));
+    const cells = row => [...row.cells].map(cell => {
+      if (cell.childNodes.length === 1 && cell.firstChild.tagName === "BR" && !cell.firstChild.dataset.mdSource) return "";
+      return [...cell.childNodes].map(inline).join("").trim().replaceAll("|", "\\|").replaceAll("\n", "<br>");
+    });
     const headers = cells(rows[0]);
     const markers = {left:":---", center:":---:", right:"---:"};
     const output = [`| ${headers.join(" | ")} |`,
@@ -947,7 +957,8 @@
       tableNode.hasAttribute("data-row-headers") ? "<!-- agentmd-row-headers -->\n" :
       tableNode.hasAttribute("data-no-headers") ? "<!-- agentmd-no-headers -->\n" : "";
     const alignment = tableNode.dataset.cellAlign === "middle" ? "<!-- agentmd-cell-align: middle -->\n" : "";
-    return metadata + headersMode + alignment + output.join("\n");
+    const direction = ["ltr", "rtl"].includes(tableNode.dir) ? `<!-- agentmd-table-direction: ${tableNode.dir} -->\n` : "";
+    return metadata + headersMode + alignment + direction + output.join("\n");
   };
   const block = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
@@ -1395,12 +1406,13 @@
     return pasteTags.has(tag) ? `<${tag}>${children}</${tag}>` : children;
   };
   const markdownInline = text => {
-    const tokens = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/g;
+    const tokens = /<br[ \t]*\/?>|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/g;
     const output = [];
     let offset = 0;
     for (const match of text.matchAll(tokens)) {
       output.push(escapeHTML(text.slice(offset, match.index)));
-      if (match[1]) output.push(`<code>${escapeHTML(match[1])}</code>`);
+      if (/^<br/i.test(match[0])) output.push("<br>");
+      else if (match[1]) output.push(`<code>${escapeHTML(match[1])}</code>`);
       else if (match[2] || match[3]) output.push(`<strong>${escapeHTML(match[2] || match[3])}</strong>`);
       else if (match[4] || match[5]) output.push(`<em>${escapeHTML(match[4] || match[5])}</em>`);
       else output.push(`<a href="${escapeHTML(match[7])}">${escapeHTML(match[6])}</a>`);
@@ -1420,7 +1432,7 @@
     let recognized = false;
     for (let index = 0; index < lines.length; index++) {
       let line = lines[index];
-      let tableIndex = index, widths = "", headerMode = "", cellAlign = "";
+      let tableIndex = index, widths = "", headerMode = "", cellAlign = "", tableDirection = "";
       while (tableIndex < lines.length) {
         const marker = lines[tableIndex];
         const widthMatch = marker.match(/^<!-- agentmd-column-widths: ((?:[1-9]\d{0,3},)*[1-9]\d{0,3}) -->$/);
@@ -1428,6 +1440,7 @@
         if (widthMatch) widths = widthMatch[1];
         else if (header) headerMode = header[1];
         else if (marker === "<!-- agentmd-cell-align: middle -->") cellAlign = "middle";
+        else if (/^<!-- agentmd-table-direction: (rtl|ltr) -->$/.test(marker)) tableDirection = marker.includes("rtl") ? "rtl" : "ltr";
         else break;
         tableIndex++;
       }
@@ -1436,7 +1449,7 @@
         index = tableIndex;
         line = lines[index];
       } else {
-        widths = headerMode = cellAlign = "";
+        widths = headerMode = cellAlign = tableDirection = "";
       }
       const headerRow = headerMode !== "vertical" && headerMode !== "no";
       const headerColumn = headerMode === "row" || headerMode === "vertical";
@@ -1475,7 +1488,7 @@
         index++;
         while (/^\|.*\|[ \t]*$/.test(lines[index + 1] || "")) rows.push(row(lines[++index], false));
         const attributes = (headerMode ? ` data-${headerMode}-headers` : "") +
-          (widths ? ` data-column-widths="${widths}"` : "") + (cellAlign ? ' data-cell-align="middle"' : "");
+          (widths ? ` data-column-widths="${widths}"` : "") + (cellAlign ? ' data-cell-align="middle"' : "") + (tableDirection ? ` dir="${tableDirection}"` : "");
         output.push(tableMarkup(rows.join(""), attributes));
         recognized = true;
       } else if (/^(?:[-*+]|\d+[.)]) +/.test(line)) {
@@ -1536,12 +1549,27 @@
     sync();
   };
   const pasteRendered = (plain, html, extension = "") => {
-    if (selectionElement()?.closest("pre, .gherkin-grid, .table-grid :is(td,th)")) {
+    const element = selectionElement();
+    if (element?.closest(".table-grid :is(td,th)") && !element.closest("pre,code")) {
+      const markup = escapeHTML(plain).replace(/&lt;br[ \t]*\/?&gt;|\r\n?|\n/gi, '<br data-md-source="&lt;br&gt;">');
+      insertRenderedPaste(plain, markup);
+      return;
+    }
+    if (element?.closest("pre, .gherkin-grid, .table-grid :is(td,th)")) {
       window.agentMDPastePlainText(plain);
       return;
     }
     const isFeature = document.body.classList.contains("gherkin-preview");
     let markup;
+    if (!isFeature && /^[\s]*[\[{]/.test(plain)) {
+      try {
+        const value = JSON.parse(plain);
+        if (value && typeof value === "object") {
+          insertRenderedPaste(plain, `<div class="code-wrap" data-code-language="JSON"><button contenteditable="false" class="copy-code" aria-label="Copy code">Copy</button><pre spellcheck="false" class="language-json">${escapeHTML(plain.trim())}</pre></div>`);
+          return;
+        }
+      } catch {}
+    }
     if (isFeature && !plain.includes("\n")) {
       window.agentMDPastePlainText(plain);
       return;
@@ -2191,19 +2219,37 @@
   });
   let selectedCode;
   window.agentMDSelectCode = () => {
-    const pre = selectionElement()?.closest(".code-wrap pre");
     const selection = getSelection();
-    if (!editable() || !pre || !selection?.rangeCount ||
+    const pre = selectionElement()?.closest(".code-wrap pre");
+    if (!editable() || !selection?.rangeCount ||
         document.activeElement?.closest("input,textarea,select,button")) return false;
-    const code = document.createRange();
-    code.selectNodeContents(pre);
     const current = selection.getRangeAt(0);
-    const secondPress = selectedCode === pre && current.compareBoundaryPoints(Range.START_TO_START, code) === 0 &&
-      current.compareBoundaryPoints(Range.END_TO_END, code) === 0;
-    if (secondPress) code.selectNodeContents(document.body);
+    const code = document.createRange();
+    const previousCode = selectedCode?.isConnected && !current.collapsed && selectedCode.contains(current.commonAncestorContainer);
+    const target = pre || (previousCode ? selectedCode : null);
+    if (!target) return false;
+    code.selectNodeContents(target);
+    const secondPress = selectedCode === target && !current.collapsed && current.toString() === code.toString();
+    if (secondPress) {
+      selectedCode = null;
+      return false;
+    }
     selection.removeAllRanges();
     selection.addRange(code);
-    selectedCode = secondPress ? null : pre;
+    selectedCode = target;
+    return true;
+  };
+  window.agentMDSelectAll = () => {
+    if (!editable() || document.activeElement?.closest("input,textarea,select,button")) return false;
+    if (window.agentMDSelectCode()) return true;
+    const selection = getSelection();
+    const nodes = [...document.body.childNodes].filter(node => !node.matches?.(editorInfrastructure) && !node.matches?.(".agentmd-hex-layer,[data-editor-ui]"));
+    if (!nodes.length) return false;
+    const range = document.createRange();
+    range.setStartBefore(nodes[0]);
+    range.setEndAfter(nodes[nodes.length - 1]);
+    selection.removeAllRanges();
+    selection.addRange(range);
     return true;
   };
   document.body.addEventListener("keydown", event => {
@@ -2227,7 +2273,7 @@
     if (event.key === " " && !event.metaKey && !event.altKey && !event.ctrlKey && applySpaceShortcut(event)) return;
     const element = selectionElement();
     if (editable() && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&
-        event.key.toLowerCase() === "a" && window.agentMDSelectCode()) {
+        event.key.toLowerCase() === "a" && window.agentMDSelectAll()) {
       event.preventDefault();
       return;
     }
@@ -2291,12 +2337,9 @@
         }
         return;
       }
-      const pageLink = document.body.classList.contains('modern-navigation') &&
-        link.protocol === 'file:' && /\.(?:md|markdown|mmd|feature)$/i.test(link.pathname) &&
-        !event.altKey;
-      if(editable() && !pageLink && !event.metaKey && !event.ctrlKey){event.preventDefault();return;}
+      if (event.altKey && editable()) { event.preventDefault(); return; }
       const bridge=window.webkit?.messageHandlers?.openLink;
-      if(bridge){event.preventDefault();bridge.postMessage(link.dataset.markdownHref||link.getAttribute('href')||'');return;}
+      if(bridge){event.preventDefault();bridge.postMessage(link.getAttribute('href')||link.dataset.markdownHref||'');return;}
     }
     const copy = event.target.closest(".copy-code");
     if (copy) {
