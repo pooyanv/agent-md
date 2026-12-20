@@ -106,7 +106,7 @@
     }
     BOOL deleteWord = [key isEqualToString:@"\x7f"] && !(flags & (NSEventModifierFlagShift | NSEventModifierFlagOption));
     if ((flags & NSEventModifierFlagCommand) && !(flags & NSEventModifierFlagControl) &&
-        (deleteWord || [@[@"s", @"n", @"o", @"b", @"i", @"k", @"e", @"f", @"g", @"\\"] containsObject:key] || ([key isEqualToString:@"v"] && (flags & NSEventModifierFlagShift)) || ([key isEqualToString:@"c"] && (flags & NSEventModifierFlagOption)))) {
+        (deleteWord || [@[@"s", @"n", @"o", @"b", @"i", @"k", @"e", @"f", @"g", @"v", @"c", @"\\"] containsObject:key] || ([key isEqualToString:@"v"] && (flags & NSEventModifierFlagShift)) || ([key isEqualToString:@"c"] && (flags & NSEventModifierFlagOption)))) {
         if ([NSApp.mainMenu performKeyEquivalent:event]) return YES;
     }
     return [super performKeyEquivalent:event];
@@ -1671,7 +1671,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [editMenu addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"Z"];
     [editMenu addItem:[NSMenuItem separatorItem]];
     [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
-    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"Copy" action:@selector(copySelection:) keyEquivalent:@"c"].target = self;
     [editMenu addItemWithTitle:@"Paste" action:@selector(pasteFromClipboard:) keyEquivalent:@"v"].target = self;
     NSMenuItem *plainPaste = [editMenu addItemWithTitle:@"Paste Plain Text" action:@selector(pastePlainText:) keyEquivalent:@"V"];
     plainPaste.target = self; plainPaste.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
@@ -1781,6 +1781,25 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     self.matchCase = [NSButton checkboxWithTitle:@"Match case" target:nil action:nil]; self.matchCase.frame = NSMakeRect(16, 48, 140, 24); [view addSubview:self.matchCase];
     self.findStatus = [self label:@"Search this document. Replacement is available in Editing mode." size:11 weight:NSFontWeightRegular]; self.findStatus.frame = NSMakeRect(16, 16, 568, 22); [view addSubview:self.findStatus];
 }
+- (void)copySelection:(id)sender {
+    NSResponder *responder = (NSApp.keyWindow ?: self.window).firstResponder;
+    if (self.mode == 2 && [responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.preview]) {
+        NSUInteger generation = self.previewGeneration;
+        [self.preview evaluateJavaScript:@"window.agentMDCopyWholeDocument?.() ?? null" completionHandler:^(id value, NSError *error) {
+            if (self.previewGeneration != generation) return;
+            if ([value isKindOfClass:NSString.class]) {
+                NSPasteboard *clipboard = NSPasteboard.generalPasteboard;
+                [clipboard clearContents];
+                [clipboard setString:value forType:NSPasteboardTypeString];
+            } else if (self.window.firstResponder == responder) {
+                [responder tryToPerform:@selector(copy:) with:sender];
+            }
+        }];
+        return;
+    }
+    [NSApp sendAction:@selector(copy:) to:nil from:sender];
+}
+
 - (void)pasteFromClipboard:(id)sender {
     NSResponder *responder = self.window.firstResponder;
     if (self.mode == 2 && [responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.preview]) {
@@ -1799,6 +1818,19 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
             [self.preview evaluateJavaScript:[NSString stringWithFormat:@"window.agentMDPasteDocument?.(...%@)", arguments] completionHandler:nil];
             return;
         }
+        NSPasteboard *clipboard = NSPasteboard.generalPasteboard;
+        NSString *plain = [clipboard stringForType:NSPasteboardTypeString] ?: @"";
+        NSString *html = [clipboard stringForType:NSPasteboardTypeHTML] ?: @"";
+        if (plain.length || html.length) {
+            NSUInteger generation = self.previewGeneration;
+            [self.preview callAsyncJavaScript:@"return window.agentMDPasteClipboard?.(plain, html) ?? false"
+                arguments:@{@"plain":plain, @"html":html} inFrame:nil inContentWorld:WKContentWorld.pageWorld
+                completionHandler:^(id handled, NSError *error) {
+                if (![handled boolValue] && self.previewGeneration == generation && self.window.firstResponder == responder)
+                    [responder tryToPerform:@selector(paste:) with:sender];
+            }];
+            return;
+        }
     }
     [NSApp sendAction:@selector(paste:) to:nil from:sender];
 }
@@ -1809,7 +1841,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if (responder == self.editor && self.mode == 0) {
         [self.editor breakUndoCoalescing]; [self.editor insertText:plain replacementRange:self.editor.selectedRange]; [self.editor breakUndoCoalescing];
     } else if ([responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.preview]) {
-        if (self.mode != 0) return;
+        if (self.mode != 2) return;
         NSData *data = [NSJSONSerialization dataWithJSONObject:@[plain] options:0 error:nil];
         [self.preview evaluateJavaScript:[NSString stringWithFormat:@"window.agentMDPastePlainText?.(...%@)", [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]] completionHandler:nil];
     } else [NSApp sendAction:@selector(pasteAsPlainText:) to:nil from:sender];

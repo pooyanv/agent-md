@@ -1387,7 +1387,7 @@
     if (node.nodeType === Node.TEXT_NODE) return escapeHTML(node.nodeValue);
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
     const tag = node.localName;
-    if (ignoredPasteTags.has(tag)) return "";
+    if (ignoredPasteTags.has(tag) || node.matches("button,select,input,.table-settings,.table-manage,.table-range,.table-drop-guide,.code-line-gutter,.code-actions,.agentmd-hex-layer,[data-editor-ui]")) return "";
     if (tag === "img") return escapeHTML(node.getAttribute("alt") || "");
     if (tag === "pre") {
       return `<div class="code-wrap" data-code-language="Plain text"><button contenteditable="false" class="copy-code">Copy</button><pre class="language-">\n${escapeHTML(node.textContent)}</pre></div>`;
@@ -1401,6 +1401,8 @@
     const weight = node.style?.fontWeight;
     if (!["em", "i"].includes(tag) && /^(?:italic|oblique)/.test(node.style?.fontStyle || "")) children = `<em>${children}</em>`;
     if (!["strong", "b"].includes(tag) && (weight === "bold" || Number(weight) >= 600)) children = `<strong>${children}</strong>`;
+    if (tag === "table") return tableMarkup(children);
+    if (node.matches(".notion-table,.table-grid")) return children;
     if (tag === "br" || tag === "hr") return `<${tag}>`;
     if (tag === "h5" || tag === "h6") return `<h4>${children}</h4>`;
     return pasteTags.has(tag) ? `<${tag}>${children}</${tag}>` : children;
@@ -1535,8 +1537,29 @@
     return /^(?: {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$|[ \t]+(?:[-+*]|\d+[.)]) |#{5,6} |>|!!! | {0,3}\[[^\]\n]+\]:|:[ \t]+|    \S|\$\$[ \t]*$)|\[[^\]\n]+\]\[|(?:~~|==|~|\^)[^\s\n]+|\$[^$\s][^$\n]*\$|<(?:https?:\/\/|\/?(?:details|summary|mark|kbd|div|br|sup|sub)\b)|<[^\s<>]+@[^\s<>]+>|!\[[^\]\n]*\]\(|\]\([^\n)]* [\x22']|:[a-z0-9_+-]+:|^\|.*\|[ \t]*:?-+:|^\|[ \t]*:-/im.test(text);
   };
   const insertRenderedPaste = (plain, markup) => {
+    const selection = getSelection();
+    if (!selection?.rangeCount || !document.body.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      document.body.focus();
+      selection?.collapse(document.body, document.body.childNodes.length);
+    }
     const inserted = markup ? document.execCommand("insertHTML", false, markup) : document.execCommand("insertText", false, plain);
-    if (!inserted) return;
+    if (!inserted) {
+      // WebKit can reject a rich insertion at an empty or complex selection.
+      if (!selection?.rangeCount) return false;
+      const range = selection.getRangeAt(0);
+      if (!document.body.contains(range.commonAncestorContainer)) return false;
+      const fragment = document.createElement("template");
+      if (markup) fragment.innerHTML = markup;
+      else fragment.content.append(document.createTextNode(plain));
+      const last = fragment.content.lastChild;
+      if (!last) return false;
+      range.deleteContents();
+      range.insertNode(fragment.content);
+      range.setStartAfter(last);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
     renderMarkdownMath();
     enableTaskCheckboxes();
     preparePastedBlocks();
@@ -1547,6 +1570,7 @@
       document.dispatchEvent(new Event("agentmd-diagrams-created"));
     }
     sync();
+    return true;
   };
   const pasteRendered = (plain, html, extension = "") => {
     const element = selectionElement();
@@ -1598,7 +1622,11 @@
           selection.addRange(range);
           insertRenderedPaste(plain, rendered);
         }).catch(() => {
-          if (editable() && range.startContainer.isConnected) insertRenderedPaste(plain, "");
+          if (editable() && range.startContainer.isConnected && range.endContainer.isConnected) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+            insertRenderedPaste(plain, "");
+          }
         });
         return;
       }
@@ -1611,14 +1639,21 @@
     }
     insertRenderedPaste(plain, markup);
   };
-  window.agentMDPasteDocument = (source, extension) => {
+  window.agentMDPasteClipboard = (plain, html, extension = "") => {
     if (!editable() || !document.body.matches(".live-editor") ||
-        document.activeElement?.closest("input, textarea, select, [contenteditable=false]")) return;
-    pasteRendered(source, "", extension);
+        document.activeElement?.closest("input, textarea, select, button")) return false;
+    if (!plain && !html) return false;
+    if (!getSelection()?.rangeCount) {
+      document.body.focus();
+      getSelection().collapse(document.body, document.body.childNodes.length);
+    }
+    pasteRendered(plain, html, extension);
+    return true;
   };
+  window.agentMDPasteDocument = (source, extension) => window.agentMDPasteClipboard(source, "", extension);
   document.body.addEventListener("paste", (event) => {
     if (!editable() || !document.body.matches(".live-editor") ||
-        event.target.closest("input, textarea, select, [contenteditable=false]")) return;
+        event.target.closest("input, textarea, select, button") || !event.target.isContentEditable) return;
     const clipboard = event.clipboardData;
     const file = [...(clipboard?.files || [])].find(item => /\.(?:feature|md|markdown|mmd)$/i.test(item.name));
     const plain = clipboard?.getData("text/plain") || "";
@@ -2218,6 +2253,7 @@
     sync();
   });
   let selectedCode;
+  let selectedDocumentRange;
   window.agentMDSelectCode = () => {
     const selection = getSelection();
     const pre = selectionElement()?.closest(".code-wrap pre");
@@ -2237,6 +2273,7 @@
     selection.removeAllRanges();
     selection.addRange(code);
     selectedCode = target;
+    selectedDocumentRange = null;
     return true;
   };
   window.agentMDSelectAll = () => {
@@ -2250,8 +2287,24 @@
     range.setEndAfter(nodes[nodes.length - 1]);
     selection.removeAllRanges();
     selection.addRange(range);
+    selectedDocumentRange = selection.getRangeAt(0).cloneRange();
     return true;
   };
+  window.agentMDCopyWholeDocument = () => {
+    const selection = getSelection();
+    if (!selectedDocumentRange || !selection?.rangeCount || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    if (range.compareBoundaryPoints(Range.START_TO_START, selectedDocumentRange) !== 0 ||
+        range.compareBoundaryPoints(Range.END_TO_END, selectedDocumentRange) !== 0) return null;
+    const source = document.getElementById("agentmd-source");
+    return timer ? markdown() : source ? JSON.parse(source.textContent)[0] : markdown();
+  };
+  document.body.addEventListener("copy", event => {
+    const value = window.agentMDCopyWholeDocument();
+    if (value === null || !event.clipboardData) return;
+    event.clipboardData.setData("text/plain", value);
+    event.preventDefault();
+  });
   document.body.addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (editable() && window.webkit?.messageHandlers?.agentUI && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&

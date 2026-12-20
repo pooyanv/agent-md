@@ -62,8 +62,95 @@ int main(void) {
         check([selection[@"first"] boolValue] && [selection[@"second"] boolValue] &&
             [selection[@"text1"] containsString:@"value"] && ![selection[@"text1"] containsString:@"Note"] &&
             [selection[@"text2"] containsString:@"Note"],[NSString stringWithFormat:@"Code first, then document: %@",selection]);
+        NSMutableString *large = [NSMutableString stringWithString:@"# Long document\n\n"];
+        for (int section=0; section<60; section++) {
+            [large appendFormat:@"## Section %d\n\n| Header | Reference |\n| --- | --- |\n",section];
+            for (int row=0; row<12; row++)
+                [large appendFormat:@"| Row %d-%d with substantial text to exercise a large structured selection | [Reference](https://example.com/%d/%d) |\n",section,row,section,row];
+            [large appendString:@"\n"];
+        }
+        [large appendString:@"## Final marker"];
+        NSString *samplePath = NSProcessInfo.processInfo.environment[@"AGENTMD_TEST_CLIPBOARD_SOURCE"];
+        NSString *sample = samplePath ? [NSString stringWithContentsOfFile:samplePath encoding:NSUTF8StringEncoding error:nil] : large;
+        check(sample.length > 60000,@"Large clipboard fixture");
+        app.editor.string=sample;
+        [app updatePreview];
+        waitFor(app.preview,@"!!window.agentMDSelectAll && document.body.innerText.length>50000");
+        id copied = js(app.preview,@"(()=>{document.body.focus();getSelection().collapse(document.body,0);window.agentMDSelectAll();const data=new DataTransfer();document.body.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));return data.getData('text/plain')})()");
+        check([copied isEqualToString:sample],@"Whole-document copy preserves exact Markdown source");
+        app.editor.string=@"";
+        [app updatePreview];
+        waitFor(app.preview,@"!!window.agentMDPasteClipboard && document.body.innerText.length<100");
+        NSData *arguments=[NSJSONSerialization dataWithJSONObject:@[sample] options:0 error:nil];
+        NSString *json=[[NSString alloc] initWithData:arguments encoding:NSUTF8StringEncoding];
+        check([js(app.preview,[NSString stringWithFormat:@"document.body.focus();getSelection().collapse(document.body,0);window.agentMDPasteClipboard(%@[0],'')",json]) boolValue],@"Large Markdown paste accepted");
+        waitFor(app.preview,@"document.body.innerText.length>50000 && document.querySelectorAll('.notion-table').length>0");
+        for (int i=0;i<50;i++) pump();
+        check(app.editor.string.length>60000 && (samplePath || [app.editor.string containsString:@"| Header | Reference |"]),@"Large Markdown paste reached native editor");
+        app.editor.string=@"";
+        [app updatePreview];
+        waitFor(app.preview,@"!!window.agentMDPasteClipboard && document.body.innerText.length<100");
+        check([js(app.preview,@"document.body.focus();getSelection().collapse(document.body,0);window.agentMDPasteClipboard('','<div><h2>Rich paste</h2><table><tr><th>A</th><th>B</th></tr><tr><td>One</td><td>Two</td></tr></table></div>')") boolValue],@"Rich paste accepted");
+        waitFor(app.preview,@"!!document.querySelector('.notion-table table') && document.querySelector('.notion-table table').rows.length===2");
+        for (int i=0;i<25;i++) pump();
+        check([app.editor.string containsString:@"| One | Two |"],@"Rich table paste preserves table syntax");
+        NSString *plainPath=NSProcessInfo.processInfo.environment[@"AGENTMD_TEST_CLIPBOARD_TEXT"];
+        if (plainPath) {
+            NSString *plain=[NSString stringWithContentsOfFile:plainPath encoding:NSUTF8StringEncoding error:nil];
+            check(plain.length>60000,@"Attached plain text fixture");
+            app.editor.string=@"";
+            [app updatePreview];
+            waitFor(app.preview,@"!!window.agentMDPasteClipboard && document.body.innerText.length<100");
+            NSData *data=[NSJSONSerialization dataWithJSONObject:@[plain] options:0 error:nil];
+            NSString *encoded=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            check([js(app.preview,[NSString stringWithFormat:@"document.body.focus();getSelection().collapse(document.body,0);window.agentMDPasteClipboard(%@[0],'')",encoded]) boolValue],@"Pasted attachment accepted");
+            waitFor(app.preview,@"document.body.innerText.length>50000");
+            for (int i=0;i<50;i++) pump();
+            check(app.editor.string.length>60000,@"Pasted attachment reached native editor");
+        }
+        if ([NSProcessInfo.processInfo.environment[@"AGENTMD_TEST_NATIVE_CLIPBOARD"] isEqual:@"1"]) {
+            NSPasteboard *clipboard=NSPasteboard.generalPasteboard;
+            NSMutableArray *backup=[NSMutableArray array];
+            for (NSPasteboardItem *item in clipboard.pasteboardItems) {
+                NSPasteboardItem *copy=[NSPasteboardItem new];
+                for (NSPasteboardType type in item.types) {
+                    NSData *bytes=[item dataForType:type];
+                    if (bytes) [copy setData:bytes forType:type];
+                }
+                [backup addObject:copy];
+            }
+            app.editor.string=@"";
+            [app updatePreview];
+            waitFor(app.preview,@"!!window.agentMDPasteClipboard && document.body.innerText.length<100");
+            [app.window makeKeyAndOrderFront:nil];
+            [app.window makeFirstResponder:app.preview];
+            js(app.preview,@"document.body.focus();getSelection().collapse(document.body,0);true");
+            [clipboard clearContents];
+            [clipboard setString:sample forType:NSPasteboardTypeString];
+            NSEvent *pasteEvent=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:NSEventModifierFlagCommand timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:app.window.windowNumber context:nil characters:@"v" charactersIgnoringModifiers:@"v"
+                isARepeat:NO keyCode:9];
+            BOOL handled=[app.window performKeyEquivalent:pasteEvent];
+            for (int i=0;i<200 && app.editor.string.length<60000;i++) pump();
+            BOOL pasted=app.editor.string.length>60000;
+            NSString *expectedCopy=app.editor.string;
+            js(app.preview,@"document.body.focus();getSelection().collapse(document.body,0);window.agentMDSelectAll()");
+            NSEvent *copyEvent=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:NSEventModifierFlagCommand timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:app.window.windowNumber context:nil characters:@"c" charactersIgnoringModifiers:@"c"
+                isARepeat:NO keyCode:8];
+            NSInteger changeCount=clipboard.changeCount;
+            BOOL copyHandled=[app.window performKeyEquivalent:copyEvent];
+            for (int i=0;i<80 && clipboard.changeCount==changeCount;i++) pump();
+            BOOL copiedFromApp=clipboard.changeCount!=changeCount && [[clipboard stringForType:NSPasteboardTypeString] isEqualToString:expectedCopy];
+            [clipboard clearContents];
+            if (backup.count) [clipboard writeObjects:backup];
+            check(handled && pasted,@"Native Command-V inserts large Markdown from the system pasteboard");
+            check(copyHandled && copiedFromApp,@"Native Command-C preserves whole-document Markdown");
+        }
         if (previous) [defaults setPersistentDomain:previous forName:NSBundle.mainBundle.bundleIdentifier];
         else [defaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
-        puts("PASS: raw JSON paste, table direction and line breaks, links, select all");
+        puts("PASS: JSON, table settings, links, select all, long-document copy and paste, rich table paste");
     }
 }
