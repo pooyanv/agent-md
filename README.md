@@ -120,6 +120,8 @@ With write access, the agent can create files in existing folders and replace on
 
 ## Team installation
 
+Choose **Agent MD > Check for Updates…** to see a new version and its changes. Agent MD also checks once a day when the app is active. **Download Update** opens the installer download in your browser.
+
 The canonical installed app is `/Applications/Agent MD.app`. Older `AgentMD.app` and `AgentMark.app` releases use the same bundle identifier and can conflict with app selection. In this workspace, the two old installed copies and the legacy project build are preserved in `work/Legacy Apps/` with `.app.archived` suffixes. Documents and preferences were not removed. **About Agent MD** shows the running version. Both build scripts now produce the same current native app. DMG builds archive the previous installer under `outputs/releases/` before replacing the current download.
 
 Use the ready-made DMG:

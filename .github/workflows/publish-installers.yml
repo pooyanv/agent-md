@@ -60,8 +60,19 @@ jobs:
             else
               mark_latest=false
               if [[ "$tag" == "$latest" ]]; then mark_latest=true; fi
+              notes="$staging/notes.md"
+              notes_status=$(curl --silent --show-error --location --retry 3 \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H 'Accept: application/vnd.github.raw+json' \
+                "https://api.github.com/repos/$GH_REPO/contents/ReleaseNotes/$tag.md?ref=$tag" \
+                --output "$notes" --write-out '%{http_code}')
+              case "$notes_status" in
+                200) ;;
+                404) printf 'Download %s from Assets to install Agent MD on macOS.\n' "$name" > "$notes" ;;
+                *) printf 'Could not read release notes for %s (HTTP %s)\n' "$tag" "$notes_status" >&2; exit 1 ;;
+              esac
               gh release create "$tag" "$asset" --verify-tag --latest="$mark_latest" \
-                --title "Agent MD $version" --notes "Download $name from Assets to install Agent MD on macOS."
+                --title "Agent MD $version" --notes-file "$notes"
             fi
             printf 'Published %s\n' "$name"
             rm -- "$asset"

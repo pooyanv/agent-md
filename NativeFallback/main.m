@@ -115,20 +115,39 @@
 
 @interface AgentVaultCell : NSTableCellView
 @property(nonatomic,strong) NSButton *hideButton;
-@property(nonatomic,strong) NSTextField *pageIconLabel;
+@property(nonatomic,strong) NSButton *pageIconButton;
 @property(nonatomic,strong) NSButton *moreButton;
 @property(nonatomic,assign) BOOL showsPageActions;
 @property(nonatomic,strong) NSTrackingArea *hoverArea;
 @end
 @implementation AgentVaultCell
+- (void)layout {
+    [super layout];
+    CGFloat width = NSWidth(self.bounds);
+    CGFloat midY = NSMidY(self.bounds);
+    self.pageIconButton.frame = NSMakeRect(4, midY - 12, 24, 24);
+    self.moreButton.frame = NSMakeRect(width - 28, midY - 11, 24, 22);
+    CGFloat hideEdge = self.moreButton.hidden ? width - 4 : width - 30;
+    self.hideButton.frame = NSMakeRect(hideEdge - 24, midY - 11, 24, 22);
+    CGFloat titleEdge = self.hideButton.hidden ? width - 8 : NSMinX(self.hideButton.frame) - 5;
+    self.textField.frame = NSMakeRect(34, midY - 10, MAX(0, titleEdge - 34), 20);
+}
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     if (self.hoverArea) [self removeTrackingArea:self.hoverArea];
     self.hoverArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil];
     [self addTrackingArea:self.hoverArea];
 }
-- (void)mouseEntered:(NSEvent *)event { self.hideButton.hidden = NO; self.moreButton.hidden = !self.showsPageActions; }
-- (void)mouseExited:(NSEvent *)event { self.hideButton.hidden = YES; self.moreButton.hidden = YES; }
+- (void)mouseEntered:(NSEvent *)event {
+    self.hideButton.hidden = NO;
+    self.moreButton.hidden = !self.showsPageActions;
+    self.needsLayout = YES;
+}
+- (void)mouseExited:(NSEvent *)event {
+    self.hideButton.hidden = YES;
+    self.moreButton.hidden = YES;
+    self.needsLayout = YES;
+}
 @end
 
 @interface AgentVaultItem : NSObject
@@ -244,6 +263,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 @property(nonatomic,assign) BOOL agentVaultConnecting;
 @property(nonatomic,strong) NSWindow *iconPickerWindow;
 @property(nonatomic,strong) NSURL *iconPickerURL;
+@property(nonatomic,assign) BOOL checkingForUpdate;
 @property(nonatomic,strong) NSWindow *window;
 @property(nonatomic,strong) NSTextView *editor;
 @property(nonatomic,strong) WKWebView *preview;
@@ -389,6 +409,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 #include "PageResources.inc"
 #include "WorkspaceNavigation.inc"
 #include "AboutAgentMD.inc"
+#include "UpdateCheck.inc"
 #include "HTMLExport.inc"
 #include "NaturalVoice.inc"
 #include "ReadAloud.inc"
@@ -459,6 +480,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [self syncWorkspaceSettings];
     if (self.vaultURL) [self reloadVault];
     [self refreshProjectBoard];
+    [self checkForUpdatesWhenActive];
 }
 - (void)openDocumentURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {
@@ -542,6 +564,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     [NSApp activateIgnoringOtherApps:YES];
     for (NSString *command in self.pendingAppCommands) [self runAppCommand:command];
     self.pendingAppCommands = nil;
+    [self checkForUpdatesWhenActive];
 }
 
 - (void)buildContent {
@@ -1214,25 +1237,13 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if (!cell) {
         cell = [[AgentVaultCell alloc] initWithFrame:NSMakeRect(0, 0, 200, 29)];
         cell.identifier = @"VaultCell";
-        NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(5, 6.5, 16, 16)];
-        icon.imageScaling = NSImageScaleProportionallyDown;
-        [cell addSubview:icon];
-        cell.imageView = icon;
-        cell.pageIconLabel = [self label:@"" size:13 weight:NSFontWeightRegular];
-        cell.pageIconLabel.frame = NSMakeRect(2, 6, 22, 17);
-        cell.pageIconLabel.alignment = NSTextAlignmentCenter;
-        [cell addSubview:cell.pageIconLabel];
         NSButton *iconButton = [self button:@"" action:@selector(choosePageIconFromRow:)];
-        iconButton.frame = NSMakeRect(2,2,25,25);
         iconButton.bordered = NO;
-        iconButton.toolTip = @"Change page icon";
-        iconButton.accessibilityLabel = @"Change page icon";
+        iconButton.imagePosition = NSImageOnly;
+        iconButton.imageScaling = NSImageScaleProportionallyDown;
+        cell.pageIconButton = iconButton;
         [cell addSubview:iconButton];
         NSTextField *name = [NSTextField labelWithString:@""];
-        name.frame = NSMakeRect(28, 6, 134, 17);
-        name.autoresizingMask = NSViewWidthSizable;
-        name.lineBreakMode = NSLineBreakByTruncatingMiddle;
-        name.font = [NSFont systemFontOfSize:12];
         [cell addSubview:name];
         cell.textField = name;
         NSButton *hide = [self button:@"−" action:@selector(hideFileRow:)];
@@ -1240,12 +1251,9 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
         hide.font = [NSFont systemFontOfSize:18];
         hide.hidden = YES;
         cell.hideButton = hide;
-        hide.frame = NSMakeRect(166, 3, 28, 24);
-        hide.autoresizingMask = NSViewMinXMargin;
         hide.toolTip = @"Hide from Sidebar. Keep the file on disk.";
         [cell addSubview:hide];
         cell.moreButton = [self button:@"⋯" action:@selector(showPageRowMenu:)];
-        cell.moreButton.autoresizingMask = NSViewMinXMargin;
         cell.moreButton.accessibilityLabel = @"Page actions";
         cell.moreButton.hidden = YES;
         [cell addSubview:cell.moreButton];
@@ -1253,25 +1261,19 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     AgentVaultItem *node = item;
     cell.textField.stringValue = self.modernNavigation ? [self pageTitleForURL:node.url directory:node.directory] : node.url.lastPathComponent;
     cell.textField.textColor = self.modernNavigation ? self.pageInk : NSColor.labelColor;
+    cell.textField.font = [NSFont systemFontOfSize:self.modernNavigation ? 13 : 12];
+    cell.textField.lineBreakMode = self.modernNavigation ? NSLineBreakByTruncatingTail : NSLineBreakByTruncatingMiddle;
     cell.showsPageActions = self.modernNavigation && !node.directory;
     cell.moreButton.hidden = YES;
-    CGFloat right = NSWidth(cell.bounds);
-    cell.moreButton.frame = NSMakeRect(right - 28,3,24,24);
-    cell.hideButton.frame = NSMakeRect(right - (cell.showsPageActions ? 54 : 30),3,26,24);
-    cell.textField.frame = NSMakeRect(28,6,MAX(10,right - (cell.showsPageActions ? 83 : 61)),17);
     cell.hideButton.hidden = YES;
     cell.hideButton.contentTintColor = cell.textField.textColor;
     cell.hideButton.accessibilityLabel = [@"Hide from Sidebar: " stringByAppendingString:node.url.lastPathComponent];
     cell.toolTip = node.url.path;
-    NSString *symbol = node.directory ? @"folder" : ([node.url.pathExtension.lowercaseString isEqualToString:@"feature"] ? @"curlybraces" : @"doc.text");
-    cell.imageView.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-    cell.imageView.contentTintColor = self.modernNavigation ? self.pageInk : nil;
-    NSString *pageIcon = !node.directory ? [self pageIconForURL:node.url] : nil;
-    NSImage *phosphor = [self phosphorImageForIcon:pageIcon size:16];
-    cell.pageIconLabel.stringValue = phosphor ? @"" : (pageIcon ?: @"");
-    cell.pageIconLabel.hidden = !pageIcon.length || phosphor != nil;
-    if (phosphor) cell.imageView.image = phosphor;
-    cell.imageView.hidden = pageIcon.length > 0 && phosphor == nil;
+    cell.pageIconButton.image = [self sidebarIconForURL:node.url directory:node.directory];
+    cell.pageIconButton.contentTintColor = cell.pageIconButton.image.isTemplate ? cell.textField.textColor : nil;
+    cell.pageIconButton.toolTip = node.directory ? @"Expand or collapse folder" : @"Change page icon";
+    cell.pageIconButton.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", cell.pageIconButton.toolTip, cell.textField.stringValue];
+    cell.needsLayout = YES;
     return cell;
 }
 - (void)hideFileRow:(NSButton *)sender {
@@ -1651,6 +1653,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     NSMenuItem *app = [[NSMenuItem alloc] initWithTitle:@"Agent MD" action:nil keyEquivalent:@""];
     NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Agent MD"];
     [appMenu addItemWithTitle:@"About Agent MD" action:@selector(showAboutAgentMD:) keyEquivalent:@""].target = self;
+    [appMenu addItemWithTitle:@"Check for Updates…" action:@selector(checkForUpdates:) keyEquivalent:@""].target = self;
     [appMenu addItemWithTitle:@"Settings" action:@selector(showWorkspaceSettings:) keyEquivalent:@","].target = self;
     NSMenuItem *mcpSetup = [appMenu addItemWithTitle:@"MCP Setup" action:@selector(showMCPSetup:) keyEquivalent:@""];
     mcpSetup.target = self;
@@ -2831,6 +2834,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(checkForUpdates:)) return !self.checkingForUpdate;
     if (item.action == @selector(choosePageIcon:)) {
         return self.modernNavigation && [self contextVaultFile] != nil;
     }

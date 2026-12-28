@@ -520,7 +520,7 @@
     title = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!title.length) return nil;
     NSString *first = [title substringWithRange:[title rangeOfComposedCharacterSequenceAtIndex:0]];
-    return [first rangeOfString:@"[\\p{Emoji_Presentation}\\p{Extended_Pictographic}\\x{20E3}]"
+    return [first rangeOfString:@"[\\p{Emoji_Presentation}\\p{Extended_Pictographic}\\p{Regional_Indicator}\\x{20E3}]"
                        options:NSRegularExpressionSearch].location != NSNotFound ? first : nil;
 }
 
@@ -540,9 +540,19 @@
     for (NSUInteger trim = 0; !prefix && trim < MIN(data.length, 4); trim++) {
         prefix = [[NSString alloc] initWithBytes:data.bytes length:data.length - trim encoding:NSUTF8StringEncoding];
     }
+    if ([prefix hasPrefix:@"\uFEFF"]) prefix = [prefix substringFromIndex:1];
+    BOOL firstLine = YES, frontMatter = NO;
     for (NSString *line in [prefix componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
-        if (![[line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] length]) continue;
-        if ([line hasPrefix:@"# "]) return [self leadingPageEmoji:[line substringFromIndex:2]];
+        NSString *text = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!text.length) continue;
+        if ([text isEqualToString:@"---"] && (firstLine || frontMatter)) {
+            frontMatter = !frontMatter;
+            firstLine = NO;
+            continue;
+        }
+        firstLine = NO;
+        if (frontMatter) continue;
+        if ([text hasPrefix:@"# "]) return [self leadingPageEmoji:[text substringFromIndex:2]];
         break;
     }
     return nil;
@@ -613,8 +623,34 @@
 - (void)choosePageIconFromRow:(NSButton *)sender {
     NSInteger row = [self.vaultOutline rowForView:sender];
     AgentVaultItem *item = row >= 0 ? [self.vaultOutline itemAtRow:row] : nil;
-    if (!item || item.directory) return;
+    if (!item) return;
+    if (item.directory) {
+        if ([self.vaultOutline isItemExpanded:item]) [self.vaultOutline collapseItem:item];
+        else [self.vaultOutline expandItem:item];
+        return;
+    }
     [self showPageIconPickerForURL:item.url];
+}
+
+- (NSImage *)sidebarIconForURL:(NSURL *)url directory:(BOOL)directory {
+    NSString *icon = directory ? nil : [self pageIconForURL:url];
+    NSImage *image = [self phosphorImageForIcon:icon size:18];
+    if (image) return image;
+    NSString *emoji = [self leadingPageEmoji:icon];
+    NSFont *font = [NSFont fontWithName:@"Apple Color Emoji" size:15];
+    if (emoji.length && font) {
+        NSDictionary *attributes = @{NSFontAttributeName:font};
+        NSSize glyph = [emoji sizeWithAttributes:attributes];
+        NSSize size = NSMakeSize(MAX(18, ceil(glyph.width)), MAX(18, ceil(glyph.height)));
+        return [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+            [emoji drawAtPoint:NSMakePoint((NSWidth(rect) - glyph.width) / 2, (NSHeight(rect) - glyph.height) / 2)
+                withAttributes:attributes];
+            return YES;
+        }];
+    }
+    NSString *symbol = directory ? @"folder" : ([url.pathExtension.lowercaseString isEqualToString:@"feature"] ? @"curlybraces" : @"doc.text");
+    NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration configurationWithPointSize:16 weight:NSFontWeightRegular];
+    return [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] imageWithSymbolConfiguration:configuration];
 }
 - (void)showPageIconPickerForURL:(NSURL *)url {
     if (!url) return;
@@ -695,6 +731,7 @@
         entry.target = self;
         entry.representedObject = url;
         entry.toolTip = path;
+        entry.image = [self sidebarIconForURL:url directory:NO];
         if (!favorites && menu.numberOfItems == 10) break;
     }
     if (!favorites) {
@@ -705,6 +742,7 @@
             NSMenuItem *pin = [menu insertItemWithTitle:[self pageTitleForURL:url directory:NO] action:@selector(openPageShortcut:) keyEquivalent:@"" atIndex:0];
             pin.target = self; pin.representedObject = url;
             pin.toolTip = path;
+            pin.image = [self sidebarIconForURL:url directory:NO];
         }
         [menu insertItem:[NSMenuItem sectionHeaderWithTitle:@"Pinned"] atIndex:0];
         NSMenu *locations = [[NSMenu alloc] initWithTitle:@"Open File’s Vault"];

@@ -25,7 +25,10 @@ if [[ -f "$DMG_PATH" ]]; then
   mkdir -p "$OUTPUT_DIR/releases"
   RECENT_ARCHIVES=("$OUTPUT_DIR"/releases/*.dmg(Nom[1]))
   if [[ ${#RECENT_ARCHIVES} == 0 ]] || ! cmp -s "$DMG_PATH" "$RECENT_ARCHIVES[1]"; then
-    PREVIOUS_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_DIR/Contents/Info.plist" 2>/dev/null || echo unknown)"
+    PREVIOUS_VERSION=unknown
+    if [[ -f "$APP_DIR/Contents/Info.plist" ]]; then
+      PREVIOUS_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_DIR/Contents/Info.plist" 2>/dev/null || echo unknown)"
+    fi
     ARCHIVE_PATH="$OUTPUT_DIR/releases/AgentMD-$PREVIOUS_VERSION-$(date +%Y%m%d-%H%M%S).dmg"
     cp "$DMG_PATH" "$ARCHIVE_PATH"
   fi
