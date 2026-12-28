@@ -514,6 +514,7 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     self.codeWrap = [NSUserDefaults.standardUserDefaults boolForKey:@"AgentMD.wrapCode"];
     self.slashRange = NSMakeRange(NSNotFound, 0);
     self.window = [[AgentMDWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1120, 760) styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable) backing:NSBackingStoreBuffered defer:NO];
+    self.window.releasedWhenClosed = NO;
     self.window.title = @"Agent MD";
     self.darkMode = NO;
     self.window.minSize = NSMakeSize(760, 520);
