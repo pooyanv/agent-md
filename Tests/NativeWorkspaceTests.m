@@ -497,7 +497,7 @@ int main(int argc, const char *argv[]) {
         }
         app.themeMode = 4; [app applyTheme]; [app updatePreview]; waitForPreview(app,YES);
         app.lastSavedText = app.editor.string;
-        NSURL *actionsFile=[vaultA URLByAppendingPathComponent:@"file-actions.md"];
+        NSURL *actionsFile=[vaultA URLByAppendingPathComponent:@"file actions فارسی.md"];
         NSString *fileText=@"# File actions\n\nKeep bytes and spacing.  \nمتن فارسی\n";
         [fileText writeToURL:actionsFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
         [app reloadVault];[app openURL:actionsFile skipConfirmation:YES];
@@ -507,9 +507,40 @@ int main(int argc, const char *argv[]) {
         check([app renameVaultURL:actionsFile toName:@"renamed-actions.md"],@"Vault rename succeeds");
         check([app.fileURL.lastPathComponent isEqualToString:@"renamed-actions.md"] && ![NSFileManager.defaultManager fileExistsAtPath:actionsFile.path],@"Renaming the active file updates its document URL");
         check([[NSString stringWithContentsOfURL:app.fileURL encoding:NSUTF8StringEncoding error:nil] isEqualToString:fileText],@"Rename preserves bytes");
-        [app copyVaultFile:nil];
-        NSArray<NSURL *> *copied=[NSPasteboard.generalPasteboard readObjectsForClasses:@[NSURL.class] options:@{}];
-        check(copied.count==1 && [copied.firstObject.path.stringByResolvingSymlinksInPath isEqualToString:app.fileURL.path.stringByResolvingSymlinksInPath],@"Copy File places the selected file URL on the clipboard");
+        NSMenu *fileMenu = app.vaultOutline.menu;
+        NSMenuItem *finderItem = [fileMenu itemWithTitle:@"Open in Finder"];
+        NSMenuItem *pathItem = [fileMenu itemWithTitle:@"Copy File Path"];
+        NSMenuItem *copyItem = [fileMenu itemWithTitle:@"Copy File"];
+        check(finderItem.target == app && finderItem.action == @selector(openVaultFileInFinder:) &&
+              [app validateMenuItem:finderItem], @"The vault file menu offers Open in Finder");
+        check(pathItem.target == app && [app validateMenuItem:pathItem], @"The vault file menu offers Copy File Path");
+        check(copyItem.target == app && [app validateMenuItem:copyItem], @"The vault file menu offers Copy File");
+        AgentVaultItem *target = nil;
+        for (AgentVaultItem *item in app.vaultItems) {
+            if ([item.url.path.stringByResolvingSymlinksInPath isEqualToString:copyOne.path.stringByResolvingSymlinksInPath]) {
+                target = item;
+                break;
+            }
+        }
+        NSInteger targetRow = [app.vaultOutline rowForItem:target];
+        check(targetRow >= 0 && targetRow != app.vaultOutline.selectedRow, @"The target row is different from the selected row");
+        [app setVaultSidebarVisible:YES];
+        [app.window.contentView layoutSubtreeIfNeeded];
+        [app.vaultOutline scrollRowToVisible:targetRow];
+        NSRect rowRect = [app.vaultOutline rectOfRow:targetRow];
+        NSPoint point = [app.vaultOutline convertPoint:NSMakePoint(NSMidX(rowRect), NSMidY(rowRect)) toView:nil];
+        NSEvent *rightClick = [NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:point modifierFlags:0
+                                               timestamp:0 windowNumber:app.window.windowNumber context:nil
+                                             eventNumber:0 clickCount:1 pressure:1];
+        check([app.vaultOutline menuForEvent:rightClick] == fileMenu, @"Right-click opens the vault file menu");
+        [fileMenu performActionForItemAtIndex:[fileMenu indexOfItem:pathItem]];
+        NSString *copiedPath = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+        check([copiedPath isEqualToString:target.url.path], @"Copy File Path writes the clicked file's absolute path as plain text");
+        [fileMenu performActionForItemAtIndex:[fileMenu indexOfItem:copyItem]];
+        NSArray<NSURL *> *copied = [NSPasteboard.generalPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+        check(copied.count == 1 &&
+              [copied.firstObject.path.stringByResolvingSymlinksInPath isEqualToString:target.url.path.stringByResolvingSymlinksInPath],
+              @"Copy File writes the clicked file's URL to the clipboard");
         NSURL *trashedFile=app.fileURL;
         __block BOOL trashFinished=NO,trashSucceeded=NO;
         [app moveVaultURLToTrash:trashedFile completion:^(BOOL success){trashSucceeded=success;trashFinished=YES;}];

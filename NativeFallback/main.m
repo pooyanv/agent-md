@@ -841,9 +841,12 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     hide.target = self; restore.target = self;
     [sidebarMenu addItem:[NSMenuItem separatorItem]];
     [sidebarMenu addItemWithTitle:@"Page Icon…" action:@selector(choosePageIcon:) keyEquivalent:@""].target = self;
-    for (NSArray *entry in @[@[@"Rename…", NSStringFromSelector(@selector(renameVaultFile:))], @[@"Duplicate", NSStringFromSelector(@selector(duplicateVaultFile:))], @[@"Copy File", NSStringFromSelector(@selector(copyVaultFile:))], @[@"Move to Trash…", NSStringFromSelector(@selector(trashVaultFile:))]]) {
-        NSMenuItem *action = [sidebarMenu addItemWithTitle:entry[0] action:NSSelectorFromString(entry[1]) keyEquivalent:@""]; action.target = self;
-    }
+    [sidebarMenu addItemWithTitle:@"Open in Finder" action:@selector(openVaultFileInFinder:) keyEquivalent:@""].target = self;
+    [sidebarMenu addItemWithTitle:@"Copy File Path" action:@selector(copyVaultFilePath:) keyEquivalent:@""].target = self;
+    [sidebarMenu addItemWithTitle:@"Copy File" action:@selector(copyVaultFile:) keyEquivalent:@""].target = self;
+    [sidebarMenu addItemWithTitle:@"Rename…" action:@selector(renameVaultFile:) keyEquivalent:@""].target = self;
+    [sidebarMenu addItemWithTitle:@"Duplicate" action:@selector(duplicateVaultFile:) keyEquivalent:@""].target = self;
+    [sidebarMenu addItemWithTitle:@"Move to Trash…" action:@selector(trashVaultFile:) keyEquivalent:@""].target = self;
     [sidebarMenu addItemWithTitle:@"Add to Favorites" action:@selector(togglePageFavorite:) keyEquivalent:@""].target = self;
     outline.menu = sidebarMenu;
     scroll.documentView = outline;
@@ -1342,6 +1345,18 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
 - (void)duplicateVaultFile:(id)sender {
     NSURL *url = [self contextVaultFile].url; if (!url) return;
     [self flushPreviewThen:^{ if (![self isActiveFile:url] || [self writeToURL:url]) [self duplicateVaultURL:url]; }];
+}
+- (void)openVaultFileInFinder:(id)sender {
+    NSURL *url = [self contextVaultFile].url;
+    if (!url) return;
+    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[url]];
+}
+- (void)copyVaultFilePath:(id)sender {
+    NSString *path = [self contextVaultFile].url.path;
+    if (!path) return;
+    NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
+    [pasteboard clearContents];
+    if ([pasteboard setString:path forType:NSPasteboardTypeString]) [self updateStatus:@"File path copied."];
 }
 - (void)copyVaultFile:(id)sender {
     NSURL *url = [self contextVaultFile].url; if (!url) return;
@@ -2818,7 +2833,11 @@ void AgentMDSampleHexColor(void (^completion)(NSString *)) {
     if (item.action == @selector(choosePageIcon:)) {
         return self.modernNavigation && [self contextVaultFile] != nil;
     }
-    if (item.action == @selector(renameVaultFile:) || item.action == @selector(duplicateVaultFile:) || item.action == @selector(copyVaultFile:) || item.action == @selector(trashVaultFile:)) return [self contextVaultFile] != nil;
+    if (item.action == @selector(renameVaultFile:) || item.action == @selector(duplicateVaultFile:) ||
+        item.action == @selector(copyVaultFile:) || item.action == @selector(trashVaultFile:) ||
+        item.action == @selector(openVaultFileInFinder:) || item.action == @selector(copyVaultFilePath:)) {
+        return [self contextVaultFile] != nil;
+    }
     SEL action = item.action;
     if (action == @selector(closeCurrentDocumentTab:)) return self.fileURL != nil || self.untitledTab;
     if (action == @selector(toggleWorkspaceVisibility:)) {
