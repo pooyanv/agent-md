@@ -1,5 +1,7 @@
 # Agent MD
 
+**Download for macOS:** [Latest installer](https://github.com/pooyanv/agent-md/releases/latest) · [All versions](https://github.com/pooyanv/agent-md/releases). Open **Assets** to find the DMG.
+
 A native macOS workspace for AI-generated Markdown and Gherkin. It supports `.md`, `.markdown`, and `.feature` open, save, Save As, safe autosave, a recovery-copy history, Editing mode with source and preview side by side, and a read-only Reading mode. For `.feature` files, the preview highlights Gherkin structure and stays read-only. Edit the source pane to keep the file syntax intact.
 
 The app includes Housh UI, Deep Dreams, Khesht, Midnight Slate, and macOS Dark themes. macOS Dark uses charcoal surfaces and the macOS system accent. Theme choice is saved across launches. Midnight Slate uses slate surfaces and cyan accents. The Text menu supports Auto direction detection, Persian, Arabic, and English LTR. Persian and Arabic documents use the bundled AzarMehr DS2 family across the supplied weights.
