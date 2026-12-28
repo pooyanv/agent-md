@@ -44,8 +44,12 @@ jobs:
             fi
 
             asset="$staging/$name"
-            gh api "repos/$GH_REPO/contents/outputs/AgentMD.dmg?ref=$tag" \
-              -H 'Accept: application/vnd.github.raw+json' > "$asset"
+            printf 'Fetching installer from %s\n' "$tag"
+            curl --fail --silent --show-error --location --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github.raw+json' \
+              "https://api.github.com/repos/$GH_REPO/contents/outputs/AgentMD.dmg?ref=$tag" \
+              --output "$asset"
             if [[ $(tail -c 512 "$asset" | head -c 4) != koly ]]; then
               printf '%s does not contain a valid DMG trailer\n' "$tag" >&2
               exit 1
